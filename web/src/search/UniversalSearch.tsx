@@ -812,6 +812,16 @@ export function UniversalSearch(props: UniversalSearchProps) {
 
     lastHash = hash;
     openAddress(address, 'Resource');
+
+    if (window.location.hash === hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      );
+
+      lastHash = '';
+    }
   }
 
   createEffect(() => {

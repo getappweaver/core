@@ -1,6 +1,6 @@
 {
   "name": "appweaver",
-  "version": "14.27.4",
+  "version": "14.27.5",
   "description": "Open-source app hub for running AI-powered tools from a project or workspace folder you control.",
   "type": "module",
   "workspaces": [
@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "start": "bun run scripts/run-start.ts",
+    "runtime:prepare": "bun run scripts/prepare-runtime.ts",
     "start:tmux": "bash scripts/run-tmux.sh",
     "watch": "bun run scripts/run-with-restart.ts",
     "web:dev": "bunx vite --config web/vite.config.ts",
