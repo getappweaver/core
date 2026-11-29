@@ -1,7 +1,8 @@
 # AppWeaver Alpine Docker Setup
 
 The Alpine image is a reduced runtime for managed hosting. It includes Bun,
-OpenCode, ngit, Piper, Git, and SSH tooling. It intentionally does not include
+OpenCode, ngit, Piper, Git, SSH tooling, and a prebuilt AppWeaver installation
+(locked dependencies and built UI). It intentionally does not include
 Chromium, Playwright browsers, a desktop environment, or VNC. Use
 the existing [`Dockerfile`](Dockerfile) and [`DOCKER.md`](DOCKER.md) when those
 features are required.
@@ -17,23 +18,30 @@ docker build --platform linux/amd64 -f Dockerfile.alpine \
 ```
 
 The selected commit must already be available from the configured remote.
-Application source is fetched at container startup, not copied from the local
+Application source is fetched at image build time, not copied from the local
 build context: uncommitted local application changes are not included in that
 checkout. Commit and make the intended source available on the remote before
 building an image for deployment.
 
-The `Container` GitHub Actions workflow passes its actual checked-out commit as
-`APPWEAVER_GIT_SHA` and sets the OCI revision label (image metadata) to the same
-commit. Published images therefore select their intended application commit by
-default. The SHA must be fetchable from `APPWEAVER_REPO_URL`, which defaults to
-`https://github.com/getappweaver/core.git`.
+To publish an image, go to **Actions → Container → Run workflow** and select the
+pushed branch or release tag to build. Pushes, tags, and pull requests do not
+trigger this workflow automatically. The workflow publishes to GHCR, passing
+its checked-out commit as `APPWEAVER_GIT_SHA` and setting the OCI revision label
+to the same commit. The image fetches that commit, installs with
+`bun install --frozen-lockfile`, and builds the UI under `/opt/appweaver-seed`.
+The SHA must be fetchable from the build argument
+`APPWEAVER_REPO_URL` (default `https://github.com/getappweaver/core.git`). The build
+argument `APPWEAVER_UPDATE_BRANCH` defaults to `main`; the seed starts at the exact
+build SHA on a local branch tracking that remote branch, with full update ancestry.
 
 For managed deployments, pin the image by digest as well: the digest fixes the
-runtime image; `APPWEAVER_GIT_SHA` selects the application checkout in the volume.
+initial runtime and application seed. After `/bot update`, the persistent
+installation can run a newer revision than the image's seed.
 Obtain the digest from CI publication output or
 `docker buildx imagetools inspect ghcr.io/getappweaver/core:alpine`. Verify the
-selected platform is `linux/amd64`, the image embeds the intended SHA, and its
-entrypoint verifies that SHA. An OCI label alone does not verify running source.
+selected platform is `linux/amd64` and the image embeds the intended seed SHA.
+Do not override `APPWEAVER_GIT_SHA` to select another release at runtime; build/use
+the matching image. An OCI label alone does not identify an updated installation.
 
 Run with a persistent volume (replace the digest placeholder):
 
@@ -44,20 +52,33 @@ docker run -d \
   --restart unless-stopped \
   --platform linux/amd64 --read-only --tmpfs /tmp:rw,nosuid,nodev \
   -p 127.0.0.1:5551:5551 \
-  -v appweaver-data:/workspace/appweaver \
+  -v appweaver-data:/workspace \
   ghcr.io/getappweaver/core@sha256:<verified-digest>
 ```
 
 The image runs as UID/GID 1000; provision volume/bind-mount ownership accordingly.
-An empty volume is initialized with an exact-commit fetch and detached checkout.
-On **every container start**, including restarts, the entrypoint verifies that the
-workspace is a Git root, `HEAD` equals `APPWEAVER_GIT_SHA`, and tracked files have
-no staged or unstaged changes before running `bun install --frozen-lockfile` and
-`bun run start`. Missing/invalid SHAs, unavailable commits, revision mismatches,
-and tracked-file changes fail without branch/tag fallback.
-Nonempty incomplete workspaces are refused; a failed initial fetch may leave a
-partial checkout requiring operator inspection. Existing source is never
-automatically reset, cleaned, or upgraded.
+Mount the persistent volume at **`/workspace`**, the parent workspace where users
+keep their files and parent-scoped configuration. The image starts there and the
+non-root entrypoint creates/enters `/workspace/appweaver` for the installation,
+plugins and core data. A fresh installation copies the prepared seed from the image
+through a staging directory; no Git fetch, npm registry, install, or UI build is
+needed. The rest of the container root stays read-only; `/tmp` is temporary.
+
+Both workspace targets retain their normal meaning: `parent` is `/workspace` and
+`appweaver` is `/workspace/appweaver`. Parent configuration such as `.appweaver/`,
+`.opencode/` and `opencode.json` is writable and survives container replacement,
+along with user files. HOME/XDG state stays under `appweaver/.data/` in that volume.
+
+On **every container start**, the entrypoint verifies the image seed SHA and checks
+that the installed core is a Git root on an attached branch with no staged or
+unstaged tracked changes. It logs both seed and installed SHAs. The installed SHA
+may differ after an explicit update. The start runner skips install and build when
+`.appweaver/prepared-commit` matches `HEAD`, including on internal bot restarts.
+The fresh seed already has that marker. A missing or mismatched marker triggers
+preparation before startup, which may need registry access.
+Nonempty incomplete installation directories are refused. A failed seed copy
+leaves its staging directory for inspection. Existing source/data is never
+automatically reset, cleaned, upgraded, or replaced by the seed.
 
 The check covers tracked core files, including dependency manifests and
 lockfiles. It leaves untracked/ignored runtime files alone, including
@@ -84,10 +105,12 @@ need a separate tunnel and are not suitable for managed deployments without one.
 ## Updates and Persistent State
 
 Before updating, stop the application and all other volume writers, then back up
-the **whole volume**, including dotfiles, permissions, and SQLite databases with
+the **whole `/workspace` volume**, including parent-level user files/configuration,
+the `appweaver/` installation, dotfiles, permissions, and SQLite databases with
 their WAL/SHM/journal sidecars. Do not copy live SQLite files independently; online
 backups require SQLite backup APIs and coordinated non-database state snapshots.
-Preserve:
+Paths below are relative to `/workspace/appweaver`; also preserve the parent
+workspace's configuration and user files:
 
 - `.env`, original encryption key material, and externally supplied secrets such
   as `BOT_KEY`, so stored secrets remain decryptable.
@@ -97,14 +120,35 @@ Preserve:
 - `.data/` HOME/XDG credentials/configuration, `.appweaver/`, `.opencode/`, and any
   other workspace data or external mounts.
 
-A new image does not update an existing checkout. With the app stopped, review
-`git status`, preserve local edits/untracked files separately, and fetch the target
-SHA from the trusted repository. Verify the fetched commit, then explicitly run
-`git checkout --no-overwrite-ignore --detach <full-target-sha>`. Resolve conflicts
-without forced checkout/reset/clean; preserve runtime data and plugin-local work.
-Recreate the container with the matching image digest and volume, and confirm its
-logged `HEAD` matches the intended SHA.
+**Old volume layout:** a volume previously mounted at `/workspace/appweaver` has
+installation files at its root. Do not simply remount it at `/workspace`: first
+stop all writers, back it up, and prepare a new parent-layout volume with the
+entire old volume restored under `appweaver/` (including `.git`, `.env`, databases,
+sidecars, plugins and `.data`). Preserve ownership and permissions and any existing
+parent assets separately. Startup refuses a detected legacy root installation;
+it does not migrate data. This layout requires the updated Alpine image entrypoint,
+not the previously published 14.27.4 image.
 
-Database migrations can prevent source-only rollback. Retain the old image/SHA
-pair and pre-upgrade snapshot; restore the complete snapshot with all writers
-stopped if rollback requires it. Restoring a snapshot loses subsequent writes.
+`/bot update` fast-forwards the installation's configured upstream, installs locked
+dependencies, and rebuilds the UI even if only UI source changed. It records
+successful preparation before requesting a bot restart. A failed install/build
+does not request a restart; retry `/bot update` to repair an already-pulled revision.
+Preparation is in place and does not roll back source or generated files on failure.
+See the [runtime preparation contract and progress](docs/RUNTIME_PREPARATION.md).
+
+A new image does not overwrite an existing checkout or its updated dependencies/UI.
+The marker tracks only the commit. If its Bun/platform changes require preparation,
+or to restore deleted artifacts or change UI build mode, stop the app and run
+`bun run runtime:prepare` in the installation using the new image before starting
+normally. This maintenance operation needs registry access when packages are missing.
+For an older detached installation, configure a local branch at its current commit
+and a trusted remote upstream first; do not switch blindly to the remote tip.
+Fetch enough history to fast-forward the old shallow checkout to a revision that
+includes `runtime:prepare` before starting; the published 14.27.4 source does not.
+Preserve local edits and runtime data; never force checkout/reset/clean as part of
+migration.
+
+Database migrations can prevent source-only rollback. Retain the old image digest,
+installed-source SHA, and pre-upgrade snapshot; restore the complete snapshot with
+all writers stopped if rollback requires it. Restoring a snapshot loses subsequent
+writes.

@@ -7,7 +7,8 @@ export function getBotUpdateSubcommandDefinition(
 
   return {
     name: 'update',
-    summary: 'Run git pull --ff-only for AppWeaver and restart if updated.',
+    summary:
+      'Update AppWeaver, install locked dependencies, build the UI, and restart.',
     aliases: [],
     arguments: [],
     options: [],

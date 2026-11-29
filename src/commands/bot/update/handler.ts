@@ -40,12 +40,13 @@ export function handleBotUpdate(
       lines.push(pullOutput);
     }
 
-    if (!result.pulled) {
+    if (!result.pulled && !result.prepared) {
       lines.push('No restart requested because AppWeaver was already current.');
 
       return lines.join('\n');
     }
 
+    lines.push('Locked dependencies and enabled web UI prepared successfully.');
     writeRestartRequestedFile();
 
     lines.push(

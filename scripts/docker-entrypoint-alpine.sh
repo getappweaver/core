@@ -2,55 +2,69 @@
 set -euo pipefail
 
 fail() {
-  echo "AppWeaver source verification failed: $*" >&2
-  echo "No dependencies installed or application started. See ALPINE_DOCKER.md for volume upgrades." >&2
+  echo "AppWeaver initialization failed: $*" >&2
+  echo "No application started. See ALPINE_DOCKER.md for volume upgrades." >&2
   exit 1
 }
 
+seed=/opt/appweaver-seed
 requested_sha="${APPWEAVER_GIT_SHA:-}"
 if [[ ! "$requested_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
-  fail "APPWEAVER_GIT_SHA is required and must be a full 40-character hexadecimal commit SHA."
+  fail "APPWEAVER_GIT_SHA must be the image seed's full 40-character commit SHA."
 fi
 requested_sha="${requested_sha,,}"
+seed_sha="$(git -C "$seed" rev-parse --verify 'HEAD^{commit}')" \
+  || fail "The image has no valid prebuilt seed."
+[ "$seed_sha" = "$requested_sha" ] \
+  || fail "APPWEAVER_GIT_SHA does not match this image's seed; use a matching image rather than overriding its SHA."
+
+[ -w /workspace ] \
+  || fail "Mount a persistent volume writable by UID/GID 1000 at /workspace, not only /workspace/appweaver."
+
+# Refuse an old flat volume layout instead of creating a second installation.
+if [ -e /workspace/.git ] \
+  && [ -f /workspace/src/index.ts ] && [ -f /workspace/scripts/docker-entrypoint-alpine.sh ]; then
+  fail "Legacy installation found at the volume root. Back up the stopped volume and move the installation into an appweaver/ subdirectory before remounting at /workspace. Existing files were left untouched."
+fi
+
+mkdir -p /workspace/appweaver \
+  || fail "Cannot create /workspace/appweaver in the persistent workspace."
+cd /workspace/appweaver \
+  || fail "Cannot enter /workspace/appweaver."
 
 if [ ! -f package.json ]; then
   shopt -s dotglob nullglob
   entries=(*)
   shopt -u dotglob nullglob
+  [ "${#entries[@]}" -eq 0 ] \
+    || fail "Expected an empty installation or existing checkout; existing files were left untouched."
 
-  if [ "${#entries[@]}" -ne 0 ]; then
-    fail "Expected an empty /workspace/appweaver or an existing checkout with package.json; existing files were left untouched."
-  fi
-
-  git init . || fail "Cannot initialize the empty workspace."
-  git remote add origin "${APPWEAVER_REPO_URL}" || fail "Cannot configure APPWEAVER_REPO_URL."
-  git fetch --depth=1 --no-tags origin "$requested_sha" \
-    || fail "Commit $requested_sha is unavailable from ${APPWEAVER_REPO_URL}. A partial checkout may remain; inspect it before retrying."
-  fetched_sha="$(git rev-parse --verify 'FETCH_HEAD^{commit}')" \
-    || fail "Cannot resolve the fetched commit."
-  [ "$fetched_sha" = "$requested_sha" ] || fail "Fetched commit $fetched_sha does not match $requested_sha."
-  git -c advice.detachedHead=false checkout --detach "$requested_sha" \
-    || fail "Cannot check out commit $requested_sha."
+  # Publish only a complete copy. Failed copies remain beside the empty target
+  # for inspection; no existing installation or user data is overwritten.
+  staging="$(mktemp -d /workspace/.appweaver-seed.XXXXXX)" \
+    || fail "Cannot create a seed staging directory."
+  cp -a "$seed/." "$staging/" \
+    || fail "Seed copy failed; inspect $staging."
+  cd /workspace
+  rmdir /workspace/appweaver \
+    || fail "Installation is no longer empty; inspect $staging."
+  mv -T "$staging" /workspace/appweaver \
+    || fail "Cannot publish seed; inspect $staging."
+  cd /workspace/appweaver
 fi
 
-# Verify on every start, including restarts with a persistent checkout.
-repo_root="$(git rev-parse --show-toplevel)" || fail "Existing workspace is not a Git checkout."
+repo_root="$(git rev-parse --show-toplevel)" || fail "Installation is not a Git checkout."
 [ "$(cd "$repo_root" && pwd -P)" = "$(pwd -P)" ] \
-  || fail "The workspace must be the Git repository root."
-actual_sha="$(git rev-parse --verify 'HEAD^{commit}')" || fail "Cannot verify workspace HEAD."
-[ "$actual_sha" = "$requested_sha" ] \
-  || fail "Workspace HEAD is $actual_sha; requested $requested_sha. Source and persistent data were left untouched."
-[ -f package.json ] || fail "Verified commit has no package.json."
-# Check the index and working tree separately so staged edits cannot be hidden
-# by restoring only the working copy. Runtime data and installed plugins are
-# untracked/ignored in the core repository and are deliberately not inspected.
+  || fail "The installation must be the Git repository root."
+git symbolic-ref --quiet HEAD >/dev/null \
+  || fail "Existing checkout is detached. Configure an update branch/upstream and run bun run runtime:prepare explicitly before starting."
 git diff --cached --quiet --no-ext-diff --ignore-submodules=none HEAD -- . \
-  || fail "Tracked files have staged changes or could not be verified. Inspect git diff --cached; preserve your changes before restoring the pinned core source."
+  || fail "Tracked files have staged changes. Preserve/review edits before starting."
 git diff --quiet --no-ext-diff --ignore-submodules=none -- . \
-  || fail "Tracked files have unstaged changes or could not be verified. Inspect git diff; preserve your changes before restoring the pinned core source."
-echo "AppWeaver core HEAD verified: $actual_sha"
+  || fail "Tracked files have unstaged changes. Preserve/review edits before starting."
+[ -f scripts/prepare-runtime.ts ] \
+  || fail "Installed revision predates runtime preparation. Follow the stopped-volume upgrade instructions before starting."
+echo "AppWeaver seed: $seed_sha; installed core: $(git rev-parse HEAD)"
 
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
-
-bun install --frozen-lockfile
 exec bun run start

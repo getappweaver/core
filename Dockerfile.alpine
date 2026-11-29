@@ -11,6 +11,7 @@ ARG PIPER_VERSION=1.7.0-r0
 ARG PIPER_VOICE=en_US-lessac-medium
 ARG PIPER_VOICE_SHA256=5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
 ARG PIPER_VOICE_CONFIG_SHA256=efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
+ARG APPWEAVER_REPO_URL=https://github.com/getappweaver/core.git
 
 ENV BUN_INSTALL=/opt/bun \
     HOME=/workspace/appweaver/.data/home \
@@ -18,7 +19,8 @@ ENV BUN_INSTALL=/opt/bun \
     XDG_DATA_HOME=/workspace/appweaver/.data/xdg/share \
     XDG_CACHE_HOME=/workspace/appweaver/.data/xdg/cache \
     PATH=/opt/bun/bin:/opt/appweaver/.local/bin:/opt/appweaver/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-    APPWEAVER_REPO_URL=https://github.com/getappweaver/core.git \
+    APPWEAVER_REPO_URL=${APPWEAVER_REPO_URL} \
+    BUN_INSTALL_CACHE_DIR=/workspace/appweaver/node_modules/.cache \
     BOT_WEB_HOST=0.0.0.0 \
     BOT_WEB_PORT=5551 \
     BOT_PIPER_BINARY_PATH="python3 -m piper" \
@@ -39,8 +41,8 @@ RUN printf '%s\n' "@testing ${TESTING_REPOSITORY}" >> /etc/apk/repositories \
       unzip \
     && addgroup -g 1000 appweaver \
     && adduser -D -u 1000 -G appweaver appweaver \
-    && mkdir -p /opt/appweaver /opt/bun/bin /opt/piper /workspace/appweaver \
-    && chown -R appweaver:appweaver /opt/appweaver /opt/bun /opt/piper /workspace
+    && mkdir -p /opt/appweaver /opt/appweaver-seed /opt/bun/bin /opt/piper /workspace/appweaver \
+    && chown -R appweaver:appweaver /opt/appweaver /opt/appweaver-seed /opt/bun /opt/piper /workspace
 
 RUN export HOME=/tmp \
       XDG_CONFIG_HOME=/tmp/xdg/config \
@@ -101,9 +103,29 @@ RUN test "${#APPWEAVER_GIT_SHA}" -eq 40 \
     || { echo 'Build requires APPWEAVER_GIT_SHA: a full 40-character hexadecimal commit SHA.' >&2; exit 1; }
 ENV APPWEAVER_GIT_SHA=${APPWEAVER_GIT_SHA}
 
+ARG APPWEAVER_UPDATE_BRANCH=main
+WORKDIR /opt/appweaver-seed
+# Fetch at build time. Keep full update-branch ancestry so later fast-forward
+# updates work even when the seed starts at an older, explicitly pinned commit.
+RUN git check-ref-format --branch "${APPWEAVER_UPDATE_BRANCH}" \
+    && git init . \
+    && git remote add origin "${APPWEAVER_REPO_URL}" \
+    && git fetch --no-tags origin \
+      "+refs/heads/${APPWEAVER_UPDATE_BRANCH}:refs/remotes/origin/${APPWEAVER_UPDATE_BRANCH}" \
+      "${APPWEAVER_GIT_SHA}" \
+    && git checkout -b "${APPWEAVER_UPDATE_BRANCH}" "${APPWEAVER_GIT_SHA}" \
+    && git branch --set-upstream-to="origin/${APPWEAVER_UPDATE_BRANCH}" \
+    && test "$(git rev-parse HEAD)" = "${APPWEAVER_GIT_SHA}" \
+    && HOME=/tmp/build-home XDG_CONFIG_HOME=/tmp/build-config \
+      XDG_DATA_HOME=/tmp/build-data XDG_CACHE_HOME=/tmp/build-cache \
+      BUN_INSTALL_CACHE_DIR=/opt/appweaver-seed/node_modules/.cache \
+      bun run runtime:prepare
+
 COPY --chown=appweaver:appweaver --chmod=755 scripts/docker-entrypoint-alpine.sh /usr/local/bin/appweaver-entrypoint
 
-WORKDIR /workspace/appweaver
+# Start at the volume root so the non-root entrypoint owns newly created
+# installation directories, including on fresh Kubernetes PVCs.
+WORKDIR /workspace
 
 EXPOSE 5551
 

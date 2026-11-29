@@ -1,5 +1,7 @@
 import { log } from '@src/logger';
 
+import { isRuntimePrepared } from './runtime-preparation';
+
 export type CoreUpdateState =
   'checking' | 'available' | 'up_to_date' | 'unavailable';
 
@@ -37,6 +39,7 @@ export type CoreUpdateApplyResult = {
   afterRef: string | null;
   upstream: string | null;
   pulled: boolean;
+  prepared: boolean;
   pullOutput: string;
   snapshot: CoreUpdateSnapshot;
 };
@@ -188,6 +191,7 @@ export function createCoreUpdateChecker(root: string): CoreUpdateChecker {
   };
 
   let inFlight: Promise<CoreUpdateSnapshot> | null = null;
+  let updateInFlight: Promise<CoreUpdateApplyResult> | null = null;
 
   const checkNow = async (): Promise<CoreUpdateSnapshot> => {
     if (inFlight) {
@@ -299,8 +303,12 @@ export function createCoreUpdateChecker(root: string): CoreUpdateChecker {
     return inFlight;
   };
 
-  const updateNow = async (): Promise<CoreUpdateApplyResult> => {
-    const before = await checkNow();
+  const applyUpdate = async (): Promise<CoreUpdateApplyResult> => {
+    const beforeRef = await runGit({
+      root,
+      args: ['rev-parse', 'HEAD'],
+      timeoutMs: 5_000,
+    });
 
     const pullOutput = await runGit({
       root,
@@ -308,21 +316,59 @@ export function createCoreUpdateChecker(root: string): CoreUpdateChecker {
       timeoutMs: 60_000,
     });
 
+    const afterRef = await runGit({
+      root,
+      args: ['rev-parse', 'HEAD'],
+      timeoutMs: 5_000,
+    });
+
+    const pulled = beforeRef !== afterRef;
+
+    // Also repair a previously pulled revision whose install/build failed.
+    const prepared = !isRuntimePrepared(root, afterRef);
+
+    if (prepared) {
+      log.info('Preparing updated core dependencies and web UI…');
+
+      // Execute the updated preparation script rather than this process's old code.
+      const proc = Bun.spawn([process.execPath, 'run', 'runtime:prepare'], {
+        cwd: root,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+
+      const [exitCode, stdout, stderr] = await Promise.all([
+        proc.exited,
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+      ]);
+
+      if (exitCode !== 0) {
+        throw new Error(
+          `Runtime preparation failed. No restart requested; retry /bot update or run bun run runtime:prepare.\n${stderr || stdout}`,
+        );
+      }
+    }
+
     const after = await checkNow();
 
-    const pulled =
-      before.localRef !== null &&
-      after.localRef !== null &&
-      before.localRef !== after.localRef;
-
     return {
-      beforeRef: before.localRef,
-      afterRef: after.localRef,
-      upstream: after.upstream ?? before.upstream,
+      beforeRef,
+      afterRef,
+      upstream: after.upstream,
       pulled,
+      prepared,
       pullOutput,
       snapshot: after,
     };
+  };
+
+  const updateNow = (): Promise<CoreUpdateApplyResult> => {
+    updateInFlight ??= applyUpdate().finally(() => {
+      updateInFlight = null;
+    });
+
+    return updateInFlight;
   };
 
   void checkNow();

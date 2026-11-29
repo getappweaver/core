@@ -33,3 +33,5 @@ Caddyfile
 /opencode.json
 /.appweaver/opencode.json
 /.appweaver/ppq/
+/.appweaver/prepared-commit
+/.appweaver/prepared-commit.*.tmp

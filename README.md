@@ -88,6 +88,12 @@ After restart, AppWeaver listens for Nostr DMs, serves the web UI, and accepts l
 
 The default workspace is **parent**. For example, if AppWeaver is installed at `~/Projects/my-project/appweaver`, the default AI workspace is `~/Projects/my-project`.
 
+Production starts reuse prepared dependencies and the built UI when the recorded
+commit matches `HEAD`. `bun run runtime:prepare` forces preparation explicitly.
+`/bot update` installs locked dependencies and rebuilds the UI before requesting a
+restart. See [runtime preparation and updates](docs/RUNTIME_PREPARATION.md) and the
+[prebuilt Alpine image](ALPINE_DOCKER.md).
+
 ## Dependencies
 
 Setup checks the tools AppWeaver expects to find on the server `PATH`.

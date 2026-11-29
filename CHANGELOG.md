@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.29.0] - 2026-11-29
+
+- feat: enhance runtime preparation and update process for AppWeaver (2ce65765)
+
 ## [v14.28.0] - 2026-11-29
 
-- feat: implement composer resizing functionality with dynamic height adjustment (7d430d07)
+- feat: implement composer resizing functionality with dynamic height adjustment (ab2ef823)
 
 ## [v14.27.6] - 2026-11-29
 

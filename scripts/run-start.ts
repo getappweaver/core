@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Production-ish start runner:
- * - builds `web/dist`
+ * - reuses prepared dependencies and `web/dist`, preparing native installs as needed
  * - starts bot API server (`src/index.ts`) on 5551
  * - serves built web UI from the bot API server when START_WEB_UI is enabled
  */
@@ -10,8 +10,6 @@ import { existsSync, unlinkSync, watch } from 'fs';
 import { join } from 'path';
 
 import { spawn, spawnSync } from 'bun';
-
-import { isWebDistUsable } from '../src/web/web-dist';
 
 const DM_BOT_DIR = join(import.meta.dir, '..');
 const INDEX_TS = join(DM_BOT_DIR, 'src', 'index.ts');
@@ -32,7 +30,10 @@ function shouldShowSetup(): boolean {
 }
 
 function isDemoMode(): boolean {
-  return process.argv.slice(2).includes('--demo');
+  return (
+    process.argv.slice(2).includes('--demo') ||
+    process.env.APPWEAVER_DEMO === '1'
+  );
 }
 
 function isWebUiEnabled(): boolean {
@@ -106,24 +107,20 @@ function runBot(): ReturnType<typeof spawn> {
   });
 }
 
-function ensureWebDistBuilt(): void {
-  console.log('[run-start] Running web build...');
-
+function ensureRuntimePrepared(): void {
+  // Read the preparation code from the current checkout on every bot launch.
   const result = spawnSync({
-    cmd: ['bun', 'run', 'web:build'],
+    cmd: [process.execPath, 'run', 'runtime:prepare', '--if-needed'],
     cwd: DM_BOT_DIR,
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
-    env: {
-      ...process.env,
-      APPWEAVER_DEMO: isDemoMode() ? '1' : process.env.APPWEAVER_DEMO,
-    },
+    env: botEnv(),
   });
 
-  if (result.exitCode !== 0 || !isWebDistUsable(DM_BOT_DIR)) {
-    console.error('[run-start] Failed to prepare web/dist.');
-    process.exit(result.exitCode ?? 1);
+  if (result.exitCode !== 0) {
+    console.error('[run-start] Runtime preparation failed.');
+    process.exit(1);
   }
 }
 
@@ -147,6 +144,7 @@ function shutdownAll(): void {
 }
 
 function startBot(): void {
+  ensureRuntimePrepared();
   lastStartTime = Date.now();
   botChild = runBot();
   botChild.exited.then((code) => exitOnChild(code));
@@ -161,10 +159,6 @@ function exitOnChild(code: number | null): void {
     restartRequested = false;
     rapidCrashCount = 0;
     console.log('\n[run-start] Restarting bot...\n');
-
-    if (isWebUiEnabled()) {
-      ensureWebDistBuilt();
-    }
 
     startBot();
 
@@ -214,8 +208,6 @@ function exitOnChild(code: number | null): void {
 function main(): void {
   if (!isWebUiEnabled()) {
     console.log('[run-start] START_WEB_UI=0, backend static UI disabled.');
-  } else {
-    ensureWebDistBuilt();
   }
 
   startBot();

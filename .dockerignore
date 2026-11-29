@@ -13,4 +13,5 @@ node_modules
 web/dist
 apps/landing/dist
 restart.requested
+.appweaver/prepared-commit*
 *.log
