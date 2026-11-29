@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.29.1] - 2026-11-29
+
+- chore: update PIPER_VERSION to 1.8.0-r0 in Dockerfile.alpine (d6df5bd2)
+
 ## [v14.29.0] - 2026-11-29
 
-- feat: enhance runtime preparation and update process for AppWeaver (2ce65765)
+- feat: enhance runtime preparation and update process for AppWeaver (9cee9344)
 
 ## [v14.28.0] - 2026-11-29
 
