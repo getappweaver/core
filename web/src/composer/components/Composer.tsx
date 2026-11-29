@@ -6,6 +6,7 @@ import { WebButton } from '../../components/WebButton';
 type ComposerProps = {
   setInputRef?: (el: HTMLTextAreaElement) => void;
   value: string;
+  fillHeight?: boolean;
   onInput: JSX.EventHandler<HTMLTextAreaElement, InputEvent>;
   onKeyDown: JSX.EventHandler<HTMLTextAreaElement, KeyboardEvent>;
   onOpenPalette: () => void;
@@ -17,6 +18,13 @@ export function Composer(props: ComposerProps) {
 
   const resizeTextarea = () => {
     if (!textareaEl) {
+      return;
+    }
+
+    if (props.fillHeight) {
+      textareaEl.style.height = '';
+      textareaEl.style.overflowY = 'auto';
+
       return;
     }
 
@@ -42,6 +50,7 @@ export function Composer(props: ComposerProps) {
 
   createEffect(() => {
     void props.value;
+    void props.fillHeight;
 
     queueMicrotask(resizeTextarea);
   });

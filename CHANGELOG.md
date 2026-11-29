@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.28.0] - 2026-11-29
+
+- feat: implement composer resizing functionality with dynamic height adjustment (7d430d07)
+
 ## [v14.27.6] - 2026-11-29
 
-- fix: enhance WebSocket client message error handling and validation for run_command fields (eebebf48)
+- fix: enhance WebSocket client message error handling and validation for run_command fields (5e4a8f8a)
 
 ## [v14.27.5] - 2026-11-29
 

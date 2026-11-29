@@ -6,15 +6,21 @@ export type LayoutPrefs = {
   dockWidthPx: number;
   /** 0 means unlimited expanded dock cards. */
   dockExpandedLimit: number;
+  composerHeightPx: number | null;
 };
 
 export const DESKTOP_LAYOUT_STORAGE_KEY = 'appweaver.desktop-layout';
+
+export const MIN_COMPOSER_HEIGHT_PX = 72;
+export const COMPOSER_RESIZER_HEIGHT_PX = 8;
+export const MIN_TIMELINE_HEIGHT_PX = 120;
 
 export const DEFAULT_LAYOUT_PREFS: LayoutPrefs = {
   dockPosition: 'left',
   dockResizable: true,
   dockWidthPx: 480,
   dockExpandedLimit: 1,
+  composerHeightPx: null,
 };
 
 const MIN_DOCK_WIDTH_PX = 260;
@@ -39,6 +45,22 @@ export function clampDockWidth(value: number): number {
     Math.min(MAX_DOCK_WIDTH_PX, viewportMax),
     Math.max(MIN_DOCK_WIDTH_PX, value),
   );
+}
+
+export function clampComposerHeight(value: number): number {
+  if (!Number.isFinite(value)) {
+    return MIN_COMPOSER_HEIGHT_PX;
+  }
+
+  return Math.max(MIN_COMPOSER_HEIGHT_PX, Math.round(value));
+}
+
+function normalizeComposerHeight(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+
+  return clampComposerHeight(value);
 }
 
 function normalizeDockExpandedLimit(value: unknown): number {
@@ -72,6 +94,7 @@ export function readLayoutPrefs(): LayoutPrefs {
           ? clampDockWidth(parsed.dockWidthPx)
           : DEFAULT_LAYOUT_PREFS.dockWidthPx,
       dockExpandedLimit: normalizeDockExpandedLimit(parsed.dockExpandedLimit),
+      composerHeightPx: normalizeComposerHeight(parsed.composerHeightPx),
     };
   } catch {
     return DEFAULT_LAYOUT_PREFS;

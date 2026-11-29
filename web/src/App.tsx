@@ -51,10 +51,14 @@ import { useConnect } from './connect/useConnect';
 import { NostrAuthProvider, useNostrAuth } from './contexts/NostrAuthContext';
 import { isEmbeddedWebDemoMode, isWebDemoMode } from './demo/runtime';
 import {
+  clampComposerHeight,
   clampDockWidth,
+  COMPOSER_RESIZER_HEIGHT_PX,
   DESKTOP_LAYOUT_STORAGE_KEY,
   type DockPosition,
   type LayoutPrefs,
+  MIN_COMPOSER_HEIGHT_PX,
+  MIN_TIMELINE_HEIGHT_PX,
   readLayoutPrefs,
 } from './layout/desktopLayoutPrefs';
 import {
@@ -174,6 +178,13 @@ type DockResizeState = {
   position: Exclude<DockPosition, 'hidden'>;
 };
 
+type ComposerResizeState = {
+  startClientY: number;
+  startHeightPx: number;
+  minHeightPx: number;
+  maxHeightPx: number;
+};
+
 type HeaderWidget = {
   command: string;
   subcommand: string;
@@ -285,6 +296,8 @@ function AppInner(): JSX.Element {
   const [composerAiState, setComposerAiState] =
     createSignal<ComposerAiState | null>(null);
 
+  let chatShellEl: HTMLElement | undefined;
+  let composerShellEl: HTMLDivElement | undefined;
   let timelineEl: HTMLDivElement | undefined;
   let composerInputEl: HTMLTextAreaElement | undefined;
 
@@ -440,6 +453,7 @@ function AppInner(): JSX.Element {
   });
 
   let dockResizeState: DockResizeState | null = null;
+  let composerResizeState: ComposerResizeState | null = null;
   const dockCardElements = new Map<string, HTMLElement>();
 
   const dockVisible = createMemo(
@@ -1980,6 +1994,99 @@ function AppInner(): JSX.Element {
     window.addEventListener('pointercancel', finishDockResize);
   }
 
+  function measureMinComposerHeightPx(): number {
+    if (!composerShellEl) {
+      return MIN_COMPOSER_HEIGHT_PX;
+    }
+
+    const composerEl = composerShellEl.querySelector<HTMLElement>('.composer');
+
+    if (!composerEl) {
+      return MIN_COMPOSER_HEIGHT_PX;
+    }
+
+    const launcherEl =
+      composerEl.querySelector<HTMLElement>('.command-launcher');
+
+    const footerEl =
+      composerShellEl.querySelector<HTMLElement>('.composer-footer');
+
+    const launcherHeight = launcherEl?.getBoundingClientRect().height ?? 35;
+    const footerHeight = footerEl?.getBoundingClientRect().height ?? 0;
+
+    return Math.max(
+      MIN_COMPOSER_HEIGHT_PX,
+      Math.ceil(
+        composerEl.offsetTop + Math.max(44, launcherHeight) + footerHeight + 6,
+      ),
+    );
+  }
+
+  function updateComposerResize(event: PointerEvent): void {
+    if (!composerResizeState) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const delta = composerResizeState.startClientY - event.clientY;
+    const rawHeight = composerResizeState.startHeightPx + delta;
+
+    const nextHeight =
+      rawHeight <= composerResizeState.minHeightPx
+        ? null
+        : Math.min(
+            composerResizeState.maxHeightPx,
+            clampComposerHeight(rawHeight),
+          );
+
+    setLayoutPrefs((prev) => ({
+      ...prev,
+      composerHeightPx: nextHeight,
+    }));
+  }
+
+  function finishComposerResize(): void {
+    composerResizeState = null;
+    document.body.classList.remove('composer-resizing');
+    window.removeEventListener('pointermove', updateComposerResize);
+    window.removeEventListener('pointerup', finishComposerResize);
+    window.removeEventListener('pointercancel', finishComposerResize);
+  }
+
+  function startComposerResize(event: PointerEvent): void {
+    if (
+      (event.pointerType === 'mouse' && event.button !== 0) ||
+      !chatShellEl ||
+      !composerShellEl
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const maxHeightPx = Math.max(
+      MIN_COMPOSER_HEIGHT_PX,
+      chatShellEl.clientHeight -
+        COMPOSER_RESIZER_HEIGHT_PX -
+        MIN_TIMELINE_HEIGHT_PX,
+    );
+
+    const minHeightPx = Math.min(maxHeightPx, measureMinComposerHeightPx());
+
+    composerResizeState = {
+      startClientY: event.clientY,
+      startHeightPx: composerShellEl.getBoundingClientRect().height,
+      minHeightPx,
+      maxHeightPx,
+    };
+
+    document.body.classList.add('composer-resizing');
+    window.addEventListener('pointermove', updateComposerResize);
+    window.addEventListener('pointerup', finishComposerResize);
+    window.addEventListener('pointercancel', finishComposerResize);
+  }
+
   function hideAllTaskbarPanels(): void {
     if (dockVisible()) {
       return;
@@ -2207,6 +2314,10 @@ function AppInner(): JSX.Element {
         dockResizable: next.dockResizable,
         dockWidthPx: clampDockWidth(next.dockWidthPx),
         dockExpandedLimit: Math.max(0, Math.floor(next.dockExpandedLimit)),
+        composerHeightPx:
+          next.composerHeightPx === null
+            ? null
+            : clampComposerHeight(next.composerHeightPx),
       };
     });
   }
@@ -3104,6 +3215,7 @@ function AppInner(): JSX.Element {
       stopStoryClearPromptsListener();
       setPassiveHoveredElement(null);
       finishDockResize();
+      finishComposerResize();
       disconnectSocket();
     });
   });
@@ -3387,7 +3499,17 @@ function AppInner(): JSX.Element {
             }}
             onAnyMenuOpenChange={setHeaderMenusOpen}
           />
-          <main class="chat-shell">
+          <main
+            class="chat-shell"
+            ref={(el) => {
+              chatShellEl = el;
+            }}
+            style={
+              layoutPrefs().composerHeightPx !== null
+                ? `--composer-shell-height:clamp(${MIN_COMPOSER_HEIGHT_PX}px, ${layoutPrefs().composerHeightPx}px, calc(100% - ${COMPOSER_RESIZER_HEIGHT_PX + MIN_TIMELINE_HEIGHT_PX}px))`
+                : undefined
+            }
+          >
             <TimelineView
               activeFormId={activeFormId()}
               timeline={timeline()}
@@ -3428,7 +3550,23 @@ function AppInner(): JSX.Element {
                 });
               }}
             />
-            <div class="composer-shell">
+            <div
+              class="composer-resizer"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize composer"
+              onPointerDown={startComposerResize}
+            />
+            <div
+              class="composer-shell"
+              classList={{
+                'composer-shell--resized':
+                  layoutPrefs().composerHeightPx !== null,
+              }}
+              ref={(el) => {
+                composerShellEl = el;
+              }}
+            >
               <ComposerQueuePanel
                 view={composerAiState()?.runControl}
                 disabled={!wsConnected()}
@@ -3443,6 +3581,7 @@ function AppInner(): JSX.Element {
                   composerInputEl = el;
                 }}
                 value={composerText()}
+                fillHeight={layoutPrefs().composerHeightPx !== null}
                 footer={
                   <div class="composer-meta">
                     <ComposerSkillsButton

@@ -1581,9 +1581,30 @@ pre {
 .chat-shell {
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  padding: 0 0.5rem 0 0.5rem;
+  grid-template-rows: minmax(0, 1fr) 8px var(--composer-shell-height, auto);
+  padding: 0 0.5rem 0 0;
   overflow: hidden;
+}
+
+.composer-resizer {
+  height: 8px;
+  min-height: 8px;
+  padding: 0;
+  margin: 0;
+  cursor: row-resize;
+  background: transparent;
+  touch-action: none;
+}
+
+.composer-resizer:hover,
+.composer-resizer:focus-visible,
+.composer-resizing .composer-resizer {
+  background: color-mix(in srgb, var(--color-warning) 45%, transparent);
+}
+
+.composer-resizing {
+  cursor: row-resize;
+  user-select: none;
 }
 
 .panel {
@@ -2901,7 +2922,7 @@ pre {
   column-gap: calc(0.3rem + 6px);
   row-gap: 0;
   padding: 0;
-  margin-top: 5px;
+  margin-top: 0;
   margin-bottom: 4px;
   align-items: start;
   z-index: var(--z-sticky-local);
@@ -2909,9 +2930,36 @@ pre {
 
 .composer-shell {
   position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.composer-shell--resized {
+  height: 100%;
+}
+
+.composer-shell--resized .composer {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+
+.composer-shell--resized .command-launcher,
+.composer-shell--resized .composer-footer {
+  align-self: start;
+}
+
+.composer-shell--resized .composer textarea {
+  height: calc(100% - 6px);
+  min-height: calc(1.4em + 1rem);
+  overflow-y: auto;
 }
 
 .composer-queue {
+  flex: 0 0 auto;
   margin-top: 0.4rem;
   max-height: min(16rem, 35vh);
   overflow-y: auto;
