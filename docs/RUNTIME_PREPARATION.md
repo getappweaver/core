@@ -41,10 +41,17 @@ See [Alpine storage and deployment](../ALPINE_DOCKER.md).
 - [x] Use the same preparation for core updates and retries.
 - [x] Retain the prebuilt, branch-tracking Alpine seed without a separate startup mode.
 - [x] Update documentation and run targeted ESLint, Bash syntax and Dockerfile checks.
-- [ ] Build and verify fresh startup, update, restart, and replacement with the new image.
-- [ ] Publish the verified image and replace the LNVPS catalog digest.
+- [x] Update the Alpine Piper pin and verify APK resolution and voice synthesis in the image build.
+- [x] Build and publish the Alpine image in the [manual workflow](https://github.com/getappweaver/core/actions/runs/46300891846).
+- [x] Verify fresh startup, restart, and container replacement locally with the published image.
+- [ ] Verify an explicit `/bot update` with the published image.
+- [ ] Update the LNVPS catalog digest and verify startup on LNVPS storage and ingress.
 
-The new image has not been built or run: its build fetches committed remote source,
-so these changes must first be committed and made available there. The earlier
-install/build benchmark used the published 14.27.4 image and does not validate the
-new seed/update lifecycle.
+On Docker Desktop, the published AppWeaver 14.29.1 image (`bd613779`) reached
+`/api/health` in 28.32 s on a fresh volume, 9.24 s starting the same container
+after stopping it, and 11.02 s on a replacement with the same volume. These
+single-run measurements exclude image download. The check used `linux/amd64`,
+UID/GID 1000, a read-only root filesystem, all capabilities dropped, no network,
+1 CPU, 2 GiB RAM, and a 256 MiB `/tmp`. No startup installed dependencies or
+built the UI. Both workspace configurations were created and a parent workspace
+file survived replacement. These timings are not measurements from an LNVPS node.

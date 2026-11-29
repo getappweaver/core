@@ -1,34 +1,34 @@
 # Nostr Event Resolution, References, Relays, and Caching
 
-Status: active implementation; shared cache and NR adoption complete
+Status: implemented across cache, resolver, graph, web routes, Profile Latest Posts, reply/interaction consumers, WoT, and NR; user-facing cache inspection/clear UI remains pending.
 
-Implementation plan:
-[NOSTR_EVENT_RESOLUTION_IMPLEMENTATION_PLAN.md](./NOSTR_EVENT_RESOLUTION_IMPLEMENTATION_PLAN.md)
-
-This document captures the design direction for consistently resolving Nostr
-events and their relationships across AppWeaver. The cache, relay selection,
-event resolution, reference parsing, graph traversal, shared service, bounded
-web API, first browser consumer, and NR/WoT cache adoption are implemented;
-remaining interaction migrations are described in the implementation plan.
+This document captures the architecture, contracts, and operational limits for
+resolving Nostr events and their relationships across AppWeaver.
 
 ## Implementation Status
 
-As of 2026-07-16, Phases 1 through 7 of the implementation plan are complete:
+Implemented across `src/nostr/`, `src/web/`, `web/src/nostr/`, and `plugins/nr/`:
 
-- A dedicated bounded `nostr-cache.sqlite` database stores immutable and
-  replaceable events separately.
+- A dedicated bounded `nostr-cache.sqlite` database (`NOSTR_CACHE_DB_PATH`)
+  stores immutable and replaceable events separately, isolated from core
+  sessions, settings, and credentials so clearing or rebuilding it never risks
+  application state.
 - Cache reads and writes validate event shape, ID, signature, requested ID, and
   replaceable address.
-- Relay candidates are returned as ordered groups with source provenance,
-  blocked-relay filtering, input caps, request concurrency limits, and one
-  absolute deadline.
+- Relay candidates are returned as ordered groups (`explicit`, `cached`,
+  `nip65-write`, `context`, then `fallback`), retaining duplicates in their
+  earliest group while accumulating provenance. Resolution is capped at 5
+  groups, 8 relays per group, 24 unique relays, 4 concurrent event requests, and
+  one 8-second deadline (`src/nostr/relay-resolver.ts`).
 - Kind 10002 NIP-65 discovery uses the replaceable cache and coalesces concurrent
-  refreshes.
+  refreshes (at most 1 concurrent NIP-65 request, 15-minute refresh interval).
 - `resolveEventById()` and `resolveReplaceableEvent()` provide cache-first exact
   ID and replaceable-address resolution.
 - Replaceable freshness supports stale-while-revalidate, require-fresh,
   throttled/coalesced checks, bounded NIP-45 COUNT when injected, and latest-event
-  fallback.
+  fallback. Because `SimplePool` has no safe pool-level COUNT API, COUNT is an
+  injected capability sharing the 24-attempt budget with latest-event fallback;
+  freshness advances only when all selected groups complete within budget.
 - Equal-timestamp replaceable events follow NIP-01 ordering: the lower event ID
   wins.
 - Generic reference parsing covers NIP-10, NIP-22, NIP-21 event and address
@@ -37,15 +37,21 @@ As of 2026-07-16, Phases 1 through 7 of the implementation plan are complete:
 - Bounded breadth-first graph traversal resolves event IDs and replaceable
   addresses through their separate resolver methods, preserves cycles and
   missing branches, and enforces depth, event, reference, and deadline limits.
-- One `NostrResolutionService` instance exposes event, address, graph, author,
-  and seeding operations to plugins and authenticated web routes.
-- `POST /api/nostr/profile-posts` validates strict bounded transport schemas and
-  applies fixed relay, post-count, graph, body-size, and deadline limits.
+- One `NostrResolutionService` instance (`src/nostr/resolution-service.ts`)
+  exposes event, address, graph, author, and seeding operations to `PluginContext`
+  and `WebRouteContext` (nullable in setup-only mode, returning `503`
+  `nostr_resolution_unavailable`).
+- Authenticated web routes (`src/web/routes.ts`, `src/web/nostr-resolution-schema.ts`)
+  expose bounded endpoints: `POST /api/nostr/profile-posts` (32 KiB body limit,
+  max 10 posts, 2,048-char relay URLs), `POST /api/nostr/replaceable`,
+  `POST /api/nostr/event-context`, and `POST /api/nostr/interaction-relays`.
 - Service shutdown aborts and awaits bounded in-flight work before closing the
-  cache database; application shutdown then destroys the shared relay pool.
-- Profile Latest Posts uses the authenticated server endpoint for primary posts,
-  thread context, and NIP-21 references while retaining separate browser profile
-  metadata lookup during the transition.
+  cache database; application shutdown then destroys the shared `SimplePool`
+  (individual resolutions never close shared-pool connections).
+- Profile Latest Posts and reply/repost/reaction actions (`web/src/nostr/profileAction.ts`,
+  `interactionResolution.ts`, `replyEventAction.ts`, `repostEventAction.ts`,
+  `likeEventAction.ts`) use the authenticated server endpoints for primary posts,
+  thread context, NIP-21 references, and interaction relay resolution.
 - Resolved `note`, `nevent`, and `naddr` references are rendered from typed graph
   edges; missing event references remain visible as safe raw content.
 - WoT kind 0, 3, and 10002 complete event JSON is lazily moved into the shared
@@ -66,8 +72,6 @@ As of 2026-07-16, Phases 1 through 7 of the implementation plan are complete:
 - Fetched feed events are seeded before classification graph traversal. Remaining
   graph-time NIP-65 misses are serialized, transient relay overloads cool down
   for one minute, and individual AI classifications abort after two minutes.
-
-Reply-modal and interaction consumer migrations remain later phases.
 
 Single-profile WoT lookups use the shared replaceable resolver's cache, relay
 filtering, freshness throttling, and in-flight coalescing. Feed-wide relay-list
@@ -500,22 +504,17 @@ Maintenance should include:
 - Infrequent or user-initiated full `VACUUM`
 - User-visible cache size, event count, configured limit, and clear-cache action
 
-## Deferred Migration Plan
+## Remaining Operational Controls
 
-1. Add the two bounded cache tables and shared LRU maintenance.
-2. Add a cached NIP-65 relay resolver.
-3. Add cache-first regular and replaceable fetch strategies.
-4. Move generic reference parsing from NR into `src/nostr/`.
-5. Add typed event-graph edges and traversal policies.
-6. Expose the resolver to plugins and web consumers.
-7. Fix shared Profile Latest Posts using the service.
-8. Migrate the reply modal.
-9. Migrate NR profile fetching and `fetch-latest` incrementally.
-10. Replace duplicated full-event context in NR with IDs and typed edges where
-    consumers can tolerate cache misses and refetching.
-11. Update Timeline, For You, and Archive renderers to consume the graph.
+`getNostrCacheStats()` and `clearNostrCache()` exist in `src/nostr/cache/store.ts`
+and `src/nostr/cache/maintenance.ts`, alongside `DEFAULT_NOSTR_CACHE_LIMITS`
+(250 MiB, 100,000 events, 80% prune ratio). Still pending:
 
-The first implementation slice does not need to solve every graph combination.
-A bounded two-table cache, relay resolver, both fetch strategies, and Profile
-Latest Posts migration would provide immediate value while establishing the
-correct shared boundary.
+- Expose cache statistics (row counts and byte size) and a clear-cache action in
+  bot status or settings UI.
+- Expose configurable cache byte and event limits if non-default retention is
+  needed.
+
+Clearing both cache tables leaves durable NR and WoT state intact; subsequent
+reads refetch evicted events from relays. Do not run full `VACUUM` automatically
+during normal interactive use.

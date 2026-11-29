@@ -21,16 +21,16 @@ Open-source app hub for running AI-powered tools from a project or workspace fol
 ## Key Features
 
 - **Easy UI setup** — Clone the repo, run `bun install` and `bun run start`, then follow the web setup interface.
-- **AI-powered apps** — Install apps for todos, bookmarks, jobs, files, browser actions, publishing, journaling, and more.
-- **Universal search** — Search participating installed apps from the header, with grouped results and direct resource links. See the [search contract and implementation plan](docs/UNIVERSAL_SEARCH.md).
-- **Multiple control surfaces** — Use the web UI, Nostr DMs, terminal chat, or AI-agent tool calls.
-- **OpenCode AI runtime** — Configure OpenCode providers locally; switch between the core model source and installed model-source apps for workspace-specific catalogs.
-- **Bitcoin-native wallet** — Keep Cashu eCash locally; apps can offer payment flows where supported.
+- **AI-powered apps** — Install apps for todos, bookmarks, jobs, files, browser actions, journaling, Nostr feeds, translation, memory, peer networking, and more. See the [plugin system](docs/PLUGIN_SYSTEM.md) and [capability services](docs/PLUGIN_CAPABILITY_SERVICES.md).
+- **Universal search** — Search participating installed apps from the header, with grouped results and direct resource links. See [universal search](docs/UNIVERSAL_SEARCH.md).
+- **Multiple control surfaces** — Use the [web UI](docs/WEB_RENDERER.md), Nostr DMs, terminal chat, or AI-agent tool calls, plus interactive guided walkthroughs with [`/story`](docs/DEMO_SYSTEM.md) and the public [roadmap](docs/ROADMAP_MODULE.md).
+- **OpenCode AI runtime** — Configure OpenCode providers locally, queue or pause prompts in web chat ([AI prompt queue](docs/AI_PROMPT_QUEUE.md)), switch between the core model source and installed model-source apps ([model sources and runtime](docs/MODEL_SOURCES_AND_RUNTIME.md)), or expose local HTTP endpoints via the [inference bridge](docs/INFERENCE_BRIDGE.md).
+- **Bitcoin-native payments & wallets** — Connect Nostr Wallet Connect (NWC) wallets and keep Cashu eCash locally through the core [wallet, NWC, and payment services](docs/WALLET_NWC_PAYMENTS.md).
 - **Local-first data** — AppWeaver stores state in folders you control.
 
 Built with Bun, TypeScript, nostr-tools, OpenCode, Solid, and SQLite.
 
-For contributors, [local documentation](docs/LOCAL_DOCUMENTATION_MIGRATION.md)
+For contributors, [local documentation](.appweaver/AGENTS.md#local-documentation-and-stable-instructions)
 lives beside its owning plugin/module. READMEs and docs evolve with code;
 `AGENTS.md` contains stable, explicitly maintained working instructions. Memory
 indexes committed source and documentation for discovery.
@@ -161,12 +161,21 @@ Install and update apps from the web UI. The app installer shows available apps,
 | **Bookmark manager** | Save, search, categorize, and publish bookmark collections. |
 | **Browser actions** | Drive browser sessions for web automation and research tasks. |
 | **Captain's Log** | Adds private journaling, searchable notes, drafts, and optional publishing to Nostr. |
+| **Nostr Radar** | Intentional Nostr reader that fetches posts from follows, classifies them with AI, and organizes topics/moods. |
+| **Second Brain** (`memory`) | Local second brain for searching and querying workspace code and Markdown with citations. |
+| **AI translate** | Translate plain text and Markdown using a configurable AppWeaver AI backend and model. |
+| **PayPerQ** (`ppq`) | Use PayPerQ chat models through an attested local proxy with balance checks and Lightning top-ups. |
+| **Performance monitor** | Collects AppWeaver performance traces and displays recent operation waterfalls. |
+| **System One** | Typed decision capability provider and HTTP decision bridge integration. |
+| **Relay Manager** | Back up, compare, sync, and migrate Nostr events across relays. |
+| **FIPS** | Experimental Nostr-native FIPS peer networking and UDP NAT traversal. |
+| **Teams Todo** | Local-first collaborative SQLite boards and semantic event sync over FIPS. |
 
-## AI Models And Cashu
+## AI Models, Wallets, And Inference
 
-OpenCode is the AI runtime. Configure providers in your workspace's managed OpenCode configuration, or install a model-source app to supply its own catalog and runtime configuration. Use `/ai source` to see available sources and `/ai source core` to return to the core OpenCode catalog. For example, the optional PPQ app provides its own model source and funding flow.
+OpenCode is the AI runtime. Configure providers in your workspace's managed OpenCode configuration, or install a model-source app to supply its own catalog and runtime configuration ([model sources and runtime](docs/MODEL_SOURCES_AND_RUNTIME.md)). Use `/ai source` to see available sources and `/ai source core` to return to the core OpenCode catalog. For example, the optional PPQ app provides its own model source and funding flow. You can also expose authenticated local HTTP endpoints under `/v1` with `/bot inference-key` ([inference bridge](docs/INFERENCE_BRIDGE.md)).
 
-AppWeaver's built-in wallet stores Cashu eCash tokens. It does not mint via Lightning directly; use an external Cashu wallet such as [cashu.me](https://cashu.me) or Minibits to receive sats, then paste the Cashu token into AppWeaver.
+AppWeaver supports both **Nostr Wallet Connect (NWC)** wallets and a built-in **Cashu** eCash wallet ([wallet, NWC, and payment services](docs/WALLET_NWC_PAYMENTS.md)). The Cashu wallet does not mint via Lightning directly; use an external Cashu wallet such as [cashu.me](https://cashu.me) or Minibits to receive sats, then paste the Cashu token into AppWeaver.
 
 To use the local Cashu wallet:
 
@@ -174,10 +183,15 @@ To use the local Cashu wallet:
 2. Set a mint with `/cashu mint <mintURL>` if needed.
 3. Receive tokens with `/cashu receive <token>`.
 
+To add an NWC wallet, run `/nwc add` to open the authenticated web form (URIs are stored server-side and never returned to the browser).
+
 Useful commands:
 
 | Command                  | Description                        |
 | ------------------------ | ---------------------------------- |
+| `/nwc list`              | List and manage NWC connections    |
+| `/nwc add`               | Add a named NWC connection         |
+| `/nwc balance`           | Show an NWC wallet balance         |
 | `/cashu mint [url]`      | Show or set your Cashu mint URL    |
 | `/cashu balance`         | Show local Cashu wallet balance    |
 | `/cashu receive <token>` | Receive a Cashu token              |
@@ -185,11 +199,12 @@ Useful commands:
 | `/wallet list`           | Show the aggregate wallet overview |
 | `/ai source`             | List installed model sources       |
 | `/ai models`             | List models from the active source |
+| `/bot inference-key`     | Generate or rotate HTTP bridge key |
 
 
-## Docker
+## Docker And Server Setup
 
-Docker is the recommended VPS deployment path. See [DOCKER.md](DOCKER.md) for the container setup, persistent volume layout, update flow, and secure setup access notes.
+Docker is the recommended VPS deployment path. See [DOCKER.md](DOCKER.md) for the full container setup, [ALPINE_DOCKER.md](ALPINE_DOCKER.md) for the reduced SHA-pinned Alpine image, and [docs/ALPINE_SETUP.md](docs/ALPINE_SETUP.md) for native Alpine VPS setup with Caddy.
 
 ## Development
 
@@ -212,6 +227,39 @@ When changing AppWeaver core code, run targeted checks where possible or `bun ru
 If you want AppWeaver to work on its own core code, set the workspace to `appweaver` in setup or the web UI.
 
 For app/plugin development, see [PLUGINS.md](PLUGINS.md).
+
+## Documentation
+
+### Architecture & Plugin Platform
+
+- [Plugin system](docs/PLUGIN_SYSTEM.md) — plugin structure, `BotPlugin` lifecycle, CLI/skill generation, and kind `32107`/`8107` catalog events
+- [Plugin capability services](docs/PLUGIN_CAPABILITY_SERVICES.md) — versioned capability contracts, provider registration, and chooser UI
+- [Web renderer & UI contracts](docs/WEB_RENDERER.md) — `WebNodeRoot` Shadow DOM rendering, desktop dock, keyed reconciliation, and structured command parsing
+- [AI draft sessions](docs/AI_DRAFT_SESSIONS.md) — interactive draft-review loop pattern across plugins
+- [Demo & story system](docs/DEMO_SYSTEM.md) — `/story` walkthrough runtime, sandboxes, and static landing demos
+- [Universal search](docs/UNIVERSAL_SEARCH.md) — `search:v1` / `resource-view:v1` contracts and header search dialog
+- [Branding & metadata](docs/BRANDING.md) — canonical naming, repository metadata, and product vocabulary
+
+### AI Runtime, Nostr & Wallets
+
+- [Model sources & managed OpenCode runtime](docs/MODEL_SOURCES_AND_RUNTIME.md) — workspace config, concurrent runtimes, interactive permissions, and child watchdogs
+- [AI prompt queue & pause](docs/AI_PROMPT_QUEUE.md) — web chat prompt queueing, cooperative pause, and verification status
+- [Shared inference bridge](docs/INFERENCE_BRIDGE.md) — authenticated `/v1` HTTP endpoints for LLM chat and System One decisions
+- [Nostr event resolution & caching](docs/NOSTR_EVENT_RESOLUTION.md) — bounded `nostr-cache.sqlite`, NIP-65 relay ordering, and graph resolution
+- [Event enrichment NIP draft](docs/EVENT_ENRICHMENT_NIP.md) — provisional kind `31562` event enrichment proposal
+- [Wallet, NWC & payment services](docs/WALLET_NWC_PAYMENTS.md) — core interactive payment modal, NIP-47 NWC client, and monetary types
+- [Roadmap module](docs/ROADMAP_MODULE.md) — Nostr-native public issue tracker and zap-prioritized roadmap
+
+### Deployment, Operations & Active Plans
+
+- [Runtime preparation & updates](docs/RUNTIME_PREPARATION.md) — `.appweaver/prepared-commit` contract, `/bot update`, and Alpine seed checklist
+- [Alpine server setup](docs/ALPINE_SETUP.md) — `scripts/alpine-setup.sh`, Caddy TLS backup/restore, SSH forwarding, and tmux
+- [FIPS networking & local-first team apps](docs/FUTURE_OF_APPWEAVER.md) — peer networking architecture, soft grants, and SQLite semantic events
+- [Peer capabilities implementation plan](docs/PEER_CAPABILITIES_IMPLEMENTATION_PLAN.md) — core `peer-network:v1` / `peer-channel:v1` contracts and C3 status
+- [Teams Todo implementation record](docs/TEAMS_TODO_IMPLEMENTATION_PLAN.md) — status and pointers to owning `plugins/teams-todo` docs
+- [Plugin payments plan](docs/PLUGIN_PAYMENTS_PLAN.md) — paid catalog offers, zap receipts, and buyer verification checklist
+- [Plugin payments: recovery, recourse & reviews plan](docs/PLUGIN_PAYMENTS_RECOVERY_AND_REVIEWS_PLAN.md) — license export/import, DM recourse, and NIP-22/NIP-32 reviews
+- [Wallet & NWC payments implementation plan](docs/WALLET_NWC_PAYMENTS_IMPLEMENTATION_PLAN.md) — remaining Cashu adapter, automation connections, scheduler v3, and NR zap phases
 
 ## Troubleshooting
 

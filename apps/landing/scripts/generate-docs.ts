@@ -119,6 +119,8 @@ export function generateDocs(): string[] {
     queue.push(path);
   };
 
+  enqueue(resolve(WORKSPACE_ROOT, 'README.md'));
+
   for (const path of markdownFiles(resolve(WORKSPACE_ROOT, 'docs'))) {
     if (!relative(resolve(WORKSPACE_ROOT, 'docs'), path).startsWith(`blog${sep}`)) {
       enqueue(path);
@@ -179,7 +181,10 @@ export function generateDocs(): string[] {
         return documentRoute(target) + match[2];
       }
 
-      if (!/\.(?:png|jpe?g|gif|svg|webp|avif|pdf|txt|ts|tsx|json|css|sh)$/i.test(extname(target))) {
+      if (
+        !/\.(?:png|jpe?g|gif|svg|webp|avif|pdf|txt|ts|tsx|json|css|sh)$/i.test(extname(target)) &&
+        !basename(target).startsWith('Dockerfile')
+      ) {
         throw new Error(`Unsupported documentation asset in ${relative(WORKSPACE_ROOT, source)}: ${href}`);
       }
 
@@ -192,10 +197,15 @@ export function generateDocs(): string[] {
     };
 
     const tokens = parser.lexer(markdown);
-    const heading = tokens.find((token) => token.type === 'heading');
-    const title = heading && 'text' in heading && typeof heading.text === 'string'
-      ? heading.text
-      : relative(WORKSPACE_ROOT, source);
+    const heading =
+      tokens.find((token) => token.type === 'heading' && token.depth === 1) ??
+      tokens.find((token) => token.type === 'heading');
+    const title =
+      source === resolve(WORKSPACE_ROOT, 'README.md')
+        ? 'AppWeaver README'
+        : heading && 'text' in heading && typeof heading.text === 'string'
+          ? heading.text
+          : relative(WORKSPACE_ROOT, source);
     parser.walkTokens(tokens, (token) => {
       if (token.type === 'link' || token.type === 'image') {
         token.href = resolveLink(token.href);
@@ -472,11 +482,12 @@ export function generateDocs(): string[] {
     isCore: true,
   });
 
+  const coreIntro = '<p><a href="/docs/core/readme/">AppWeaver README</a> · <a href="https://github.com/getappweaver/core#readme" rel="noreferrer" target="_blank">GitHub README</a></p>';
   const coreBreadcrumbHtml = buildBreadcrumb({ parts: ['core'], isFolderPage: true });
   writePage('/docs/core/', renderPage({
     title: 'Core documentation',
     route: '/docs/core/',
-    body: `<h1>Core documentation</h1>${coreTree}`,
+    body: `<h1>Core documentation</h1>${coreIntro}${coreTree}`,
     breadcrumbHtml: coreBreadcrumbHtml,
   }));
 
@@ -511,7 +522,7 @@ export function generateDocs(): string[] {
   }));
 
   const rootBreadcrumbHtml = buildBreadcrumb({ parts: [], isFolderPage: true });
-  let indexBody = `<h1>AppWeaver documentation</h1><h2><a href="/docs/core/">Core</a></h2>${coreTree}<h2><a href="/docs/plugins/">Plugins</a></h2>`;
+  let indexBody = `<h1>AppWeaver documentation</h1>${coreIntro}<h2><a href="/docs/core/">Core</a></h2>${coreTree}<h2><a href="/docs/plugins/">Plugins</a></h2>`;
 
   for (const [alias, name] of groups) {
     const entries = pages.filter((page) => page.group === alias);

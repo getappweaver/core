@@ -166,6 +166,21 @@
   cursor: zoom-in;
 }
 
+.blog-static-page .content img[height] {
+  width: auto;
+  height: revert;
+}
+
+.blog-static-page .content h1 img {
+  display: inline-block;
+  width: auto;
+  height: 0.9em;
+  max-height: 48px;
+  margin: 0 0.2em 0 0;
+  vertical-align: middle;
+  cursor: default;
+}
+
 .blog-static-page .cover {
   cursor: zoom-in;
 }

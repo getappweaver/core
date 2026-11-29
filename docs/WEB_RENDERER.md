@@ -1,10 +1,8 @@
-We are building a web UI and web-renderer system for AppWeaver.
-Current goal
-- Support rich web renderers for commands/subcommands, starting with a custom web renderer for `todo list`.
-- Keep the existing text command flow working.
-- Reuse existing command handlers/business logic where possible.
-- Allow web UI actions to map into normal command invocations first, instead of overengineering adapters.
-What already exists
+# Web Renderer and Web UI Contracts
+
+AppWeaver renders command results as structured `WebNodeRoot` JSON payloads inside Shadow DOM islands (`web/src/components/WebNodeShadowRoot.tsx`) while keeping text command flows working. Core (`src/web/ui-schema.ts`, `web/`) remains plugin-agnostic; plugins supply renderers (`renderers/web.ts`) that map web UI actions into standard command invocations or generic `WebAction`s.
+
+## WebNode primitives and form behavior
 
 Reusable local date/time display: `timestamp` elements accept `timestampMs`
 (epoch milliseconds) and an optional `label` prefix. The client formats them in
@@ -151,144 +149,28 @@ paths and `@folder/file.md` mentions use File `resource-view:v1` hashes, and
 `#heading` jumps to the matching ATX heading. The markdown source delimiters are
 dropped; only the label is shown.
 
-### Backend interfaces
-- Local web server exists in `src/web/server.ts`, `src/web/routes.ts`, `src/web/command-catalog.ts`, `src/web/execute.ts`, `src/web/chat.ts`.
-- Web API supports:
-  - `GET /api/health`
-  - `GET /api/commands`
-  - `GET /api/commands/:name`
-  - `POST /api/commands/:command/:subcommand`
-  - `POST /api/chat`
-- Plugin commands are included in web command discovery if the plugin exposes `commandDefinition`.
-- Plugin commandDefinition can now be either:
-  - a concrete `CommandDefinition`
-  - or a function `(prefix, alias) => CommandDefinition`
-- `src/commands/help/handlers.ts` was updated to resolve plugin command definitions correctly.
-Frontend/web
+### Structured web command parsing and `--`
 
-On viewports narrower than 900px, header app icons occupy a native horizontally
-scrollable single-row strip. Swipe left/right to reach overflow icons; tapping
-still opens the app. The logo, layout control, and account menu remain outside
-the strip. Icon images disable native image dragging, and the strip contains
-horizontal overscroll while permitting pinch zoom. Desktop header placement is
-preserved via a `display: contents` wrapper.
+Web command dispatch runs through `executeBuiltinCommand` and `executeBuiltinJsonCommand` in `src/web/execute.ts`, passing `jsonPayload` through `routeCommand` into `PluginInvocationContext.jsonPayload`.
 
-- Solid + Vite app exists under `web/`
-- Main files:
-  - `web/src/App.tsx`
-  - `web/src/components/TimelineView.tsx`
-  - `web/src/components/CommandPalette.tsx`
-  - `web/src/components/Composer.tsx`
-  - `web/src/types.ts`
-  - `web/src/utils.ts`
-- Current UI supports:
-  - timeline/chat shell
-  - bottom composer
-  - `/` command popup
-  - command and subcommand filtering
-  - auto-focus behaviors
-  - command execution through HTTP
-  - chat through `/api/chat`
-- The popup path parser supports command/subcommand-ish input such as `todo list`, and special treatment for `/help`.
-Command helper work already done
-- `src/system/command-helpers.ts` now exists with:
-  - `createCommand(...)`
-  - `createSubcommand(...)`
-- It uses the shared representation base from:
-  - `src/system/representation.ts`
-- Helper-based subcommands currently include:
-  - `definition`
-  - `representation`
-  - `handler`
-  - `renderers`
-  - optional `adapter`
-- Important: adapters are optional by design. Do not force adapters everywhere.
-- The current practical rule is:
-  - prefer transforming web actions into normal command invocations first
-  - only add adapters if a command truly needs one later
-Important architectural decisions already made
-- We want renderer targets to be:
-  - `text`
-  - `web`
-  not `cli`
-- We are leaning toward adding `web` to `MessageSource` and eventually removing `plugin` from `src/messaging.ts`, but that has NOT been fully implemented yet.
-- Long-term renderer selection should likely be global/shared, not per-plugin hacked in adapters.
-- But we have NOT yet implemented a full target-aware renderer dispatcher.
-- For now, web still mostly executes commands through existing command-text paths or reconstructed command payloads.
-What we want next
-Primary next goal
-- Build a real custom web renderer for `todo list`.
-What “todo list web renderer” should mean
-- A dedicated web view for the `todo list` subcommand, not just plain text in a card.
-- It should render the todo tree/list in structured HTML/UI.
-- Desired interactions we discussed:
-  - click checkbox to mark item `in_progress`
-  - double click to mark item `done`
-  - click `[x]` to delete
-  - edit item text
-  - insert new item
-  - move/reorder item, maybe change parent
-  - maybe save-all mode, maybe immediate execution mode
-- However, we decided NOT to overbuild a generic action-adapter system yet.
-- First preference:
-  - map web UI actions back into normal command invocations where possible, such as:
-    - `/todo update ...`
-    - `/todo done ...`
-    - `/todo delete ...`
-    - `/todo add ...`
-    - `/todo move ...`
-  - after each action, refresh the rendered list by re-running the list command or equivalent
-- Only add custom web-only action plumbing if command-shaped mapping becomes clearly awkward.
-What is still missing
-- No real renderer selection system yet (`text` vs `web`).
-- No standard place yet where command handlers return `representation + renderers` and dispatch chooses target.
-- No actual custom web renderer has been wired into command dispatch yet.
-- `todo list` currently still goes through the generic command form/result system.
-- `MessageSource.web` and target-aware rendering are still conceptual, not finished infra.
-- No websocket live event system yet; current web messaging uses HTTP.
-Practical next step
-Implement the smallest clean vertical slice for `todo list` custom web rendering, without overhauling the whole architecture.
-Recommended scope for the next step
-1. Inspect the todo plugin structure, especially:
-   - `plugins/todo/commands/list/*`
-   - existing handler/representation/text rendering
-2. Add a custom `renderers/web.ts` for `todo list`
-3. Keep the current web shell architecture, but teach it to recognize/render the `todo list` result specially
-4. Reuse existing command execution for actions when possible
-   - for example, a click in the web renderer can call the existing `/api/commands/...` endpoint with the right command/subcommand/payload
-5. After an action succeeds, refresh the `todo list` web view by re-running list with the same filters/options
-6. Do not try to solve every renderer/dispatcher abstraction globally unless needed for this slice
-7. Prefer one focused working example over a generalized framework that is not yet exercised
-Suggested approach
-- Start by inspecting:
-  - `plugins/todo/commands/list/handler.ts`
-  - `plugins/todo/commands/list/representation.ts`
-  - `plugins/todo/commands/list/renderers/text.ts` or equivalent existing text renderer
-- If there is no suitable representation for web, extend or improve the `todo list` representation so it contains enough structured data for a web view.
-- Then create a web renderer for that representation.
-- Wire the frontend so when a `todo list` result is returned, it renders a structured todo view instead of plain text.
-- Keep fallback to plain text if web rendering is unavailable.
-Important constraints
-- Do not force adapters everywhere.
-- Do not require every command to have a web renderer yet.
-- Do not break existing text/CLI behavior.
-- Keep the new helper system optional.
-- Prefer incremental integration over large-scale refactors.
-Useful context on code quality
-- `src/web/*` backend code is currently cleaner and more structured than the frontend was.
-- `web/src/App.tsx` was recently split into components and is now more manageable.
-- The next good cleanup after the todo renderer may be:
-  - further splitting timeline card components
-  - introducing a global renderer-selection helper
-- But do not do those first unless needed to make `todo list` work well.
-Deliverable for this session
-- A working first custom web renderer path for `todo list`
-- Enough backend/frontend wiring so the web UI can show a structured todo list and trigger at least one or two meaningful actions through the existing command execution path
-- A short explanation of the architecture chosen and what should come next after this slice
-My practical recommendation:
-- yes, start the new session with exactly this
-- the next logical step is not a full renderer framework
-- it is one real todo list web renderer slice that proves the model
+- **Structured web parsing**: `parseStructuredInput` (`src/system/parser-cli.ts`) produces a validated `ParsedCliInvocation` directly from `{ subcommand, arguments, options }` without lossy whitespace splitting (for example preserving multiline text or embedded `--flags`). Unknown argument/option keys are rejected, and variadic strings become single-element arrays to match `ParsedCliInvocationSchema`.
+- **Text `--` separator**: `parseCliInput` (`src/system/parser-cli.ts`) treats bare `--` as end-of-options so all following tokens are parsed positionally even when starting with `-`.
+- **Payload typing boundary**: `PluginInvocationContext.jsonPayload` remains `unknown` because non-form callers (such as `src/commands/skills/handler.ts`) also inspect custom `jsonPayload` shapes.
+- **Remaining adapter migration**: Official plugins including `nr`, `systemone`, `relays`, `job`, `browser`, `monitor`, `translate`, and `teams-todo` use `parseStructuredInput` for web `jsonPayload` invocations; `todo`, `file`, `fips`, `memory`, and `scripts/plugin-template/adapter.ts.template` still invoke `parseCliInput` directly and rely on `executeBuiltinCommand`'s fallback invocation string.
+
+### Web shell and mobile header strip
+
+- The Solid + Vite web app lives under `web/` (`web/src/App.tsx`, `web/src/components/`, `web/src/layout/`), backed by `src/web/server.ts`, `src/web/routes.ts`, `src/web/command-catalog.ts`, `src/web/execute.ts`, and `src/web/chat.ts`.
+- On viewports narrower than 900px, header app icons occupy a native horizontally scrollable single-row strip. Swipe left/right to reach overflow icons; tapping still opens the app. The logo, layout control, and account menu remain outside the strip. Icon images disable native image dragging, and the strip contains horizontal overscroll while permitting pinch zoom. Desktop header placement is preserved via a `display: contents` wrapper.
+
+### Desktop workspace dock and layout
+
+Desktop viewports render singleton widgets in a dock (`web/src/layout/SingletonDock.tsx`) beside the main timeline/composer column (`web/src/App.tsx`), while mobile viewports keep the compact header-only layout.
+
+- Preferences persist in `localStorage` under `appweaver.desktop-layout` (`web/src/layout/desktopLayoutPrefs.ts`): `dockPosition` (`'left' | 'right' | 'hidden'`, default `'left'`), `dockResizable` (default `true`), `dockWidthPx` (default `480`, clamped `260`–`860`), `dockExpandedLimit` (default `1`, `0` for unlimited), and `composerHeightPx` (`null` or clamped `>= 72`).
+- When the dock is visible on desktop, singleton widget buttons move from the topbar into the dock header and preserve `data-story-target="header-widget:<command>:<subcommand>"`; modal widget buttons, account, bot status, and layout controls remain in the main topbar.
+- Multiple singleton cards can remain open in the dock. Clicking a closed widget opens it; clicking an open widget focuses/scrolls to it; clicking a collapsed card restores and focuses it; closing removes it explicitly.
+- The desktop-only layout control opens a singleton `layout_settings` timeline card whose changes apply live and persist immediately.
 
 ## Widget-wide tree controls
 
@@ -359,7 +241,7 @@ Refreshed `WebNodeRoot` payloads are authoritative complete trees. The client re
 - Include branch context when one entity appears in several places, for example `topic:nostr:event:<id>` and `mood:focused:event:<id>`. `renderKey` identifies one rendered instance.
 - Put `entityKey` in element props when several render instances represent one logical entity, for example `nostr-event:<id>`. Duplicate entity keys are intentional and are not reconciliation keys.
 - Unkeyed legacy nodes continue to reconcile positionally. Reordered stateful collections should always provide keys.
-- The client uses a focused recursive WebNode reconciler rather than Solid's stock keyed array reconciler because WebNode arrays may mix keyed elements, unkeyed elements, and text nodes.
+- The client uses a focused recursive WebNode reconciler (`web/src/components/web-node/reconcile.ts`) rather than Solid's stock keyed array reconciler because WebNode arrays may mix keyed elements, unkeyed elements, and text nodes. In development mode, `reconcile.ts` logs console warnings for duplicate sibling `renderKey` values and for tag changes under the same `renderKey`.
 
 Command actions may choose pending presentation:
 
@@ -373,6 +255,7 @@ pendingUi: {
 ```
 
 - Omitted or `widget` keeps the widget-wide Working overlay.
-- `entity` uses the nearest ancestor `entityKey`, marks every mounted copy in the same widget source pending, and falls back to widget pending when no entity is available.
+- `entity` uses the nearest ancestor `entityKey` (`WebEntityKeyContext`), marks every mounted copy in the same widget source pending using reference-counted `(sourceId, entityKey)` state (`beginWebEntityPending`), and falls back to widget pending when no entity is available.
+- On `nostrPost` elements (`web/src/components/web-node/nostr-post/WebNostrPostElement.tsx`), entity-pending state sets `aria-busy="true"` on the article and renders a compact `Updating...` overlay while preventing duplicate actions.
 - `none` runs without a pending overlay.
-- Keep the action's refresh command server-authoritative. Entity pending remains active through refresh settlement, and late older refresh roots are ignored.
+- Keep the action's refresh command server-authoritative. Entity pending remains active through refresh settlement, and per-source refresh generation tracking (`refreshGenerationBySource` in `web/src/commands/useCommands.ts`) ignores late results from older overlapping refreshes.

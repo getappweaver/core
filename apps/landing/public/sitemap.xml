@@ -796,6 +796,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/.appweaver/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/apps/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -826,7 +831,7 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/.appweaver/</loc>
+    <loc>https://getappweaver.com/docs/core/readme/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -856,11 +861,6 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/desktop-layout/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
     <loc>https://getappweaver.com/docs/core/event-enrichment-nip/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -881,27 +881,12 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/new-chat-client/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/nostr-event-resolution-implementation-plan/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
     <loc>https://getappweaver.com/docs/core/nostr-event-resolution/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/peer-capabilities-implementation-plan/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/plugin-capability-services-implementation/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -926,22 +911,12 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/rebrand-brainstorm/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
     <loc>https://getappweaver.com/docs/core/roadmap-module/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/routstr-provider-index/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/study-plugin-design/</loc>
+    <loc>https://getappweaver.com/docs/core/runtime-preparation/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -962,16 +937,6 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/wallet-nwc-payments/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/web-command-json-execution-plan/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/web-node-keyed-reconciliation-plan/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1746,6 +1711,31 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/.appweaver/agents/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/docker/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/alpine-docker/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/contributing/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/plugins/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/apps/landing/readme/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -1757,11 +1747,6 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/plugins/todo/features/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/plugins/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1787,16 +1772,6 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/agents/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/.appweaver/agents/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
-  </url>
-  <url>
-    <loc>https://getappweaver.com/docs/core/contributing/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

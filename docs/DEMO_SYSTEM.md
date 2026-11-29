@@ -1,6 +1,6 @@
 # Demo And Story System
 
-This document describes the planned demo/story architecture for AppWeaver. The goal is to show important workflows with the real web UI while keeping user data safe and keeping stories reusable as in-app tutorials.
+This document describes AppWeaver's demo and story architecture (`src/system/story-definition.ts`, `src/stories/registry.ts`, `src/commands/story/`, and `web/src/story/`). The goal is to show important workflows with the real web UI while keeping user data safe and keeping stories reusable as in-app tutorials, static demos, and showcase media sources.
 
 ## Goals
 
@@ -37,24 +37,20 @@ Story cards render in the normal timeline. We do not plan to use a timeline sing
 
 ## Static Demo Runtime
 
-The static demo has no backend, so it still needs generated data:
+The static demo has no backend, so it uses generated data produced from the same authored story modules (`bun run demo:generate`, `bun run web:demo:build`, and `apps/landing` `demo:copy` into `web/public/demo/` and `apps/landing/public/demo/`):
 
-- `apps/landing/public/demo/commands.json`
-- `apps/landing/public/demo/stories.json`
-- `apps/landing/public/demo/command-stories.json`
-- `apps/landing/public/demo/bootstrap.json`
+- `commands.json`
+- `stories.json`
+- `command-stories.json`
+- `bootstrap.json`
 
-These files should remain committed artifacts so the static demo works predictably.
+These files remain committed artifacts so the static demo works predictably without a backend.
 
-The generated files are produced from the same authored story modules used by the real app.
+The static demo opens the normal app UI under `/demo/app/` and supports query parameters to open widgets or start stories:
 
-The static demo should eventually stop using a split-screen story navigator. Instead, it should open the normal app UI and use query params to start story mode:
-
-- `/demo/app/?stories=1` shows the story list.
-- `/demo/app/?story=<story-id>` starts one story.
-- `/demo/app/?storyIndex=0` starts the first story in catalog order.
-
-The demo may also expose a highlighted header shortcut for stories/demo mode.
+- `/demo/app/?story=<story-id>` starts a specific story.
+- `/demo/app/?widget=<command>:<subcommand>` (or `?command=<cmd>&subcommand=<sub>`) opens a demo widget directly.
+- `/demo/app/?capture=1` enables headless capture mode for story media generation.
 
 ## Presentation Model
 
@@ -221,44 +217,18 @@ The first AI/prompt story should likely support only one golden path, such as:
 
 Full branch coverage is a non-goal for the first AI/prompt story implementation.
 
-## Current State
+## Current Implementation
 
 Implemented pieces:
 
-- Plugin-level `stories` provider on `BotPlugin`.
-- Todo stories moved to `plugins/todo/stories.ts`.
-- Demo generator reads plugin-level stories.
-- `/story list` and `/story start <id>` exist as a first runtime pass.
-- Story list/start currently render normal WebNode cards.
-- Todo list widget supports inline Add child/sibling forms.
-- Generic WebNode support exists for local reveal actions and text-field autofocus.
+- `StoryDefinition<TState>` (`src/system/story-definition.ts`) supporting `kind: 'command' | 'ai'`, deterministic `sandbox` state, `showcase` metadata, `nextStoryId`, and `steps` (`instruction`, `seed_sandbox`, `focus_target`, `wait_for_action`, `fill_form`, `scroll_to_bottom`, `user_message`, `run_command`, `assistant_message`, `tool_activity`, `set_state`, `choice`, `complete`).
+- Plugin-level `stories` provider on `BotPlugin` and story discovery in `src/stories/registry.ts`.
+- `/story list` and `/story start <story-id>` in `src/commands/story/`.
+- Client-side walkthrough runtime (`web/src/story/StoryRuntimeView.tsx`), blocking target-highlight overlay (`WalkthroughOverlay.tsx`), DOM target registry (`dom-targets.ts`), and sandbox transport (`sandbox.ts`).
+- Static demo generation (`web/public/demo/`, `apps/landing/public/demo/`) and query-param startup (`?story=<id>`, `?widget=<cmd>:<subcmd>`, `?capture=1`).
 
-Not implemented yet:
-
-- Client-side walkthrough runtime/provider.
-- Blocking overlay and target highlighting.
-- Story sandbox transport replacement.
-- Deterministic sandbox execution for Todo commands.
-- Automatic query-param story startup in the static demo app.
-- Completion card with next/list/quit actions.
-- Technical plan and runtime support for AI/prompt stories.
-
-## Migration Plan
-
-1. Keep current `/story list` and `/story start` command surface.
-2. Add a client story runtime that can own active story state.
-3. Add walkthrough overlay support for header widget targets.
-4. Add WebNode/action target registration and highlighting.
-5. Add sandbox transport replacement for active stories.
-6. Implement Todo sandbox handlers for `list` and `add` first.
-7. Convert `todo-list-bootstrap` to the minimal guided step vocabulary.
-8. Add query-param startup for `/demo/app/`.
-9. Replace the split-screen static demo with normal in-app story flow.
-10. Expand Todo stories to include add-child and AI draft workflows.
-
-## Non-Goals For Now
+## Non-Goals
 
 - Simulating every possible branch of a plugin workflow.
-- Supporting arbitrary revise/duel paths in the first story runtime.
 - Mutating real user plugin data during stories.
-- Building a full side-panel tutorial system before validating timeline cards plus walkthrough overlay.
+- Building a full side-panel tutorial system instead of timeline cards plus the walkthrough overlay.

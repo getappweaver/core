@@ -1,6 +1,6 @@
 # Plugin Capability Services
 
-Status: implementation-ready design
+Status: implemented core registry, contracts, and generic capability actions
 
 ## Summary
 
@@ -344,7 +344,7 @@ type BotPlugin = {
 };
 ```
 
-Core calls `onInit`, then validates and registers the plugin's providers. Provider handlers can use plugin module state initialized by `onInit`, including the plugin database.
+Core validates providers against installed `package.json` metadata before `onInit`, calls `onInit` (so handlers can use plugin state such as the database), and then registers the plugin's providers (`src/core/registry.ts`). After all plugins register, `finalizePluginRegistration()` finalizes the capability registry, logs warnings for missing `requires` relations, and runs optional `onReady(ctx)` hooks. Capability invocations during incomplete startup registration are rejected until finalization completes.
 
 This is preferred over an unrestricted shared `ctx.registerCapability(...)` method because core can authoritatively attach:
 
@@ -844,6 +844,7 @@ After core routes a valid call, execution errors belong to the provider operatio
 4. What generic callback or continuation mechanism should consumers use when they want a WebAction chooser result persisted automatically?
 5. Should missing `requires` declarations remain log-only, or should plugins be able to mark individual actions disabled through a generic status operation?
 6. How should plugin manager rank multiple providers beyond compatibility, publisher identity, and installed status?
+7. Deferred follow-ups: provider-specific settings navigation from the chooser and a capability invocation audit UI.
 
 ## Recommended Initial Decisions
 
