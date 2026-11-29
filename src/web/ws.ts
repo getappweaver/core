@@ -1974,6 +1974,33 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
         const clientParsed = WebSocketClientMessageSchema.safeParse(payload);
 
         if (!clientParsed.success) {
+          const failureMessage = formatWebSocketClientParseFailure({
+            payload,
+            error: clientParsed.error,
+          });
+
+          const sanitizedPayload =
+            payload && typeof payload === 'object' && !Array.isArray(payload)
+              ? Object.fromEntries(
+                  Object.entries(payload as Record<string, unknown>).map(
+                    ([key, value]) => [
+                      key,
+                      key === 'authorization' ? '[redacted]' : value,
+                    ],
+                  ),
+                )
+              : payload;
+
+          log.warn(
+            `[websocket] rejected invalid client message: ${failureMessage} | issues=${JSON.stringify(
+              clientParsed.error.issues.map((issue) => ({
+                path: issue.path,
+                code: issue.code,
+                message: issue.message,
+              })),
+            )} | payload=${JSON.stringify(sanitizedPayload).slice(0, 800)}`,
+          );
+
           sendMessage(
             ws,
             createErrorMessage({
@@ -1984,10 +2011,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
                         'unknown',
                     )
                   : 'unknown',
-              message: formatWebSocketClientParseFailure({
-                payload,
-                error: clientParsed.error,
-              }),
+              message: failureMessage,
             }),
           );
 

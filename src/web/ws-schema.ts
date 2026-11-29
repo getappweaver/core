@@ -392,7 +392,11 @@ export function formatWebSocketClientParseFailure({
     }
 
     const detail = error.issues
-      .map((issue) => issue.message)
+      .map((issue) => {
+        const path = issue.path.map(String).join('.');
+
+        return path.length > 0 ? `${path}: ${issue.message}` : issue.message;
+      })
       .filter((m) => m.length > 0)
       .join('; ');
 

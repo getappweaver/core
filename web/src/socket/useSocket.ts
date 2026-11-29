@@ -515,6 +515,52 @@ export function useSocket(adapters: SocketAppAdapters) {
 
     const record = message as ClientMessageRecord;
 
+    if (record.type === 'run_command') {
+      const trace =
+        record.traceContext && typeof record.traceContext === 'object'
+          ? (record.traceContext as {
+              traceId?: unknown;
+              parentSpanId?: unknown;
+            })
+          : null;
+
+      const missingOrEmptyFields = [
+        typeof record.requestId !== 'string' || record.requestId.length === 0
+          ? 'requestId'
+          : null,
+        typeof record.timelineId !== 'string' || record.timelineId.length === 0
+          ? 'timelineId'
+          : null,
+        typeof record.command !== 'string' || record.command.length === 0
+          ? 'command'
+          : null,
+        typeof record.subcommand !== 'string' || record.subcommand.length === 0
+          ? 'subcommand'
+          : null,
+        trace &&
+        (typeof trace.traceId !== 'string' || trace.traceId.length === 0)
+          ? 'traceContext.traceId'
+          : null,
+        trace &&
+        (typeof trace.parentSpanId !== 'string' ||
+          trace.parentSpanId.length === 0)
+          ? 'traceContext.parentSpanId'
+          : null,
+      ].filter((field): field is string => field !== null);
+
+      if (missingOrEmptyFields.length > 0) {
+        console.warn(
+          '[ws] sending run_command with empty/missing required fields',
+          {
+            missingOrEmptyFields,
+            adapterTimelineId: adapters.timelineId(),
+            record,
+          },
+          new Error('run_command call stack').stack,
+        );
+      }
+    }
+
     const timelineId =
       typeof record.timelineId === 'string'
         ? record.timelineId

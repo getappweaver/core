@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.27.6] - 2026-11-29
+
+- fix: enhance WebSocket client message error handling and validation for run_command fields (eebebf48)
+
 ## [v14.27.5] - 2026-11-29
 
-- fix: clear hash of the resource after it's opened (1ec75bba)
+- fix: clear hash of the resource after it's opened (d55bd358)
 
 ## [v14.27.4] - 2026-11-19
 
