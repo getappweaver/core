@@ -15,6 +15,8 @@ import type { BunkerConnection } from '../nostr/bunkerConnections';
 import { nostrConnectUriToQrSvg } from '../nostr/connect-qr';
 import type { BunkerSignerData } from '../nostr/storage';
 
+import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalMaximize } from './useModalMaximize';
 import { WebButton } from './WebButton';
 
 type SignEventChoice =
@@ -116,6 +118,7 @@ function BinIcon(): JSX.Element {
 }
 
 export function SignEventModal(props: SignEventModalProps): JSX.Element {
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
   let mounted = true;
 
   const [relays, setRelays] = createSignal(['wss://relay.primal.net']);
@@ -372,6 +375,8 @@ export function SignEventModal(props: SignEventModalProps): JSX.Element {
   return (
     <div
       class="modal-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
       role="dialog"
@@ -380,23 +385,23 @@ export function SignEventModal(props: SignEventModalProps): JSX.Element {
     >
       <div
         class="modal panel"
+        classList={{ 'modal--maximized': maximized() }}
         style={{
           display: 'flex',
           'flex-direction': 'column',
-          'max-height': 'min(90vh, 48rem)',
+          'max-height': maximized() ? 'none' : 'min(90vh, 48rem)',
           overflow: 'hidden',
         }}
       >
         <div class="modal-header">
           <span class="modal-title">{props.title}</span>
-          <WebButton
-            type="button"
-            class="close-btn"
-            onClick={props.onCancel}
-            aria-label="Close"
-          >
-            ✕
-          </WebButton>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={props.onCancel}
+            closeAriaLabel="Close"
+            closeGlyph="✕"
+          />
         </div>
 
         <div class="modal-tabs">
@@ -418,7 +423,14 @@ export function SignEventModal(props: SignEventModalProps): JSX.Element {
           </button>
         </div>
 
-        <div class="modal-body" style={{ overflow: 'auto' }}>
+        <div
+          class="modal-body"
+          style={{
+            flex: maximized() ? '1' : undefined,
+            'min-height': maximized() ? '0' : undefined,
+            overflow: 'auto',
+          }}
+        >
           <Show when={mainTab() === 'current' && currentAllowed()}>
             <div style={cardStyle}>
               <strong>Current web account</strong>

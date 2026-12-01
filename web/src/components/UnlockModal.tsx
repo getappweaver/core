@@ -7,6 +7,8 @@ import { createSignal, onMount } from 'solid-js';
 
 import type { NostrAuthContextValue } from '../contexts/NostrAuthContext';
 
+import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalMaximize } from './useModalMaximize';
 import { WebButton } from './WebButton';
 
 type UnlockModalProps = {
@@ -15,6 +17,7 @@ type UnlockModalProps = {
 };
 
 export function UnlockModal(props: UnlockModalProps): JSX.Element {
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
   const [password, setPassword] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -57,23 +60,24 @@ export function UnlockModal(props: UnlockModalProps): JSX.Element {
   return (
     <div
       class="modal-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
       role="dialog"
       aria-modal="true"
       aria-label="Unlock encrypted Nostr key"
     >
-      <div class="modal panel">
+      <div class="modal panel" classList={{ 'modal--maximized': maximized() }}>
         <div class="modal-header">
           <span class="modal-title">Unlock</span>
-          <WebButton
-            type="button"
-            class="close-btn"
-            onClick={props.onClose}
-            aria-label="Close"
-          >
-            ✕
-          </WebButton>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={props.onClose}
+            closeAriaLabel="Close"
+            closeGlyph="✕"
+          />
         </div>
         <div class="modal-body">
           <p

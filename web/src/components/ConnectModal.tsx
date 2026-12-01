@@ -33,6 +33,8 @@ import {
   type PomegranateExistingAnnouncement,
 } from '../nostr/pomegranate';
 
+import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalMaximize } from './useModalMaximize';
 import { WebButton } from './WebButton';
 
 // ---------------------------------------------------------------------------
@@ -123,6 +125,7 @@ function signerStatusText(state: AuthState): {
 // ---------------------------------------------------------------------------
 
 export function ConnectModal(props: ConnectModalProps): JSX.Element {
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
   let nip49QrVideoEl: HTMLVideoElement | undefined;
   let nip49QrStream: MediaStream | null = null;
   let nip49QrAnimationFrame: number | null = null;
@@ -674,23 +677,24 @@ export function ConnectModal(props: ConnectModalProps): JSX.Element {
   return (
     <div
       class="modal-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
       role="dialog"
       aria-modal="true"
       aria-label="Connect Nostr signer"
     >
-      <div class="modal panel">
+      <div class="modal panel" classList={{ 'modal--maximized': maximized() }}>
         <div class="modal-header">
           <span class="modal-title">Connect</span>
-          <WebButton
-            type="button"
-            class="close-btn"
-            onClick={props.onClose}
-            aria-label="Close"
-          >
-            ✕
-          </WebButton>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={props.onClose}
+            closeAriaLabel="Close"
+            closeGlyph="✕"
+          />
         </div>
 
         <Show when={props.auth.authState().status !== 'disconnected'}>

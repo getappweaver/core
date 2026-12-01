@@ -23,6 +23,8 @@ import {
 } from '@src/core/search/coordinator';
 import type { WebAction, WebNode, WebNodeRoot } from '@src/web/ui-schema';
 
+import { ModalHeaderActions } from '../components/ModalHeaderActions';
+import { useModalMaximize } from '../components/useModalMaximize';
 import { WebNodeShadowRoot } from '../components/WebNodeShadowRoot';
 import type { PendingRequest } from '../socket/types';
 
@@ -417,6 +419,9 @@ type UniversalSearchProps = {
 };
 
 export function UniversalSearch(props: UniversalSearchProps) {
+  const { maximized, setMaximized, toggleMaximized, backdropStyle } =
+    useModalMaximize();
+
   const [query, setQuery] = createSignal('');
 
   const [disabledSources, setDisabledSources] = createSignal<Set<string>>(
@@ -939,10 +944,18 @@ export function UniversalSearch(props: UniversalSearchProps) {
     }
   }
 
+  createEffect(() => {
+    if (!props.open()) {
+      setMaximized(false);
+    }
+  });
+
   return (
     <Show when={props.open()}>
       <div
         class="modal-backdrop universal-search-backdrop"
+        classList={{ 'modal-backdrop--maximized': maximized() }}
+        style={backdropStyle()}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             props.onClose();
@@ -951,6 +964,7 @@ export function UniversalSearch(props: UniversalSearchProps) {
       >
         <div
           class="modal universal-search"
+          classList={{ 'modal--maximized': maximized() }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="universal-search-title"
@@ -961,14 +975,13 @@ export function UniversalSearch(props: UniversalSearchProps) {
             <div class="modal-title" id="universal-search-title">
               Universal search
             </div>
-            <button
-              type="button"
-              class="close-btn"
-              aria-label="Close"
-              onClick={props.onClose}
-            >
-              ✕
-            </button>
+            <ModalHeaderActions
+              maximized={maximized()}
+              onToggleMaximize={toggleMaximized}
+              onClose={props.onClose}
+              closeAriaLabel="Close"
+              closeGlyph="✕"
+            />
           </div>
           <div class="modal-body">
             <div class="universal-search__controls">

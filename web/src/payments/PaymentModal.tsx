@@ -15,6 +15,9 @@ import type {
   WebPaymentStatus,
 } from '@src/payments/web-types';
 
+import { ModalHeaderActions } from '../components/ModalHeaderActions';
+import { useModalMaximize } from '../components/useModalMaximize';
+
 import './payment-modal.css';
 
 type PaymentModalProps = {
@@ -80,6 +83,7 @@ function formatRemaining(seconds: number): string {
 }
 
 export function PaymentModal(props: PaymentModalProps): JSX.Element {
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
   const hasWebln = props.payment.weblnAllowed && Boolean(window.webln);
 
   const initialNwc =
@@ -350,12 +354,15 @@ export function PaymentModal(props: PaymentModalProps): JSX.Element {
   return (
     <div
       class="modal-backdrop payment-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
       role="presentation"
     >
       <section
         class="modal panel payment-modal"
+        classList={{ 'modal--maximized': maximized() }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="payment-modal-title"
@@ -369,14 +376,13 @@ export function PaymentModal(props: PaymentModalProps): JSX.Element {
               Payment request - {props.payment.app.title}
             </span>
           </span>
-          <button
-            type="button"
-            class="close-btn"
-            aria-label="Close payment"
-            onClick={() => dismiss(true)}
-          >
-            {'\u00d7'}
-          </button>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={() => dismiss(true)}
+            closeAriaLabel="Close payment"
+            closeGlyph={'\u00d7'}
+          />
         </header>
 
         <div class="modal-body payment-modal-body">

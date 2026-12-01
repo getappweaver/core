@@ -3,11 +3,33 @@
   padding-top: clamp(2.5rem, 10dvh, 5.5rem);
 }
 
+.modal-backdrop.universal-search-backdrop.modal-backdrop--maximized {
+  align-items: stretch;
+  padding: 0.5rem;
+}
+
 .modal.universal-search {
   width: min(46rem, 100%);
   max-height: calc(100dvh - clamp(3.5rem, 12dvh, 7rem));
   display: flex;
   flex-direction: column;
+}
+
+.modal.universal-search.modal--maximized {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+.modal.universal-search.modal--maximized .modal-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.modal.universal-search.modal--maximized .universal-search__results {
+  flex: 1;
+  max-height: none;
 }
 
 .universal-search .modal-body {

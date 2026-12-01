@@ -16,7 +16,8 @@ import {
   type FilePickerTransport,
 } from '../composer/components/ComposerFilePicker';
 
-import { WebButton } from './WebButton';
+import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalMaximize } from './useModalMaximize';
 import { WebNodeShadowRoot } from './WebNodeShadowRoot';
 
 type WebCommandOutputModalProps = {
@@ -47,6 +48,8 @@ export function WebCommandOutputModal(
 ): JSX.Element {
   const [fileSuggestionInput, setFileSuggestionInput] =
     createSignal<HTMLTextAreaElement | null>(null);
+
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
 
   function insertFilePath(value: string): void {
     const input = fileSuggestionInput();
@@ -81,13 +84,18 @@ export function WebCommandOutputModal(
   return (
     <div
       class="modal-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
       role="dialog"
       aria-modal="true"
       aria-label={props.ariaLabel}
     >
-      <div class="modal panel status-modal-panel">
+      <div
+        class="modal panel status-modal-panel"
+        classList={{ 'modal--maximized': maximized() }}
+      >
         <div class="modal-header">
           <span class="modal-title modal-title--with-icon">
             <Show when={props.iconUrl}>
@@ -102,14 +110,13 @@ export function WebCommandOutputModal(
             </Show>
             <span>{props.title}</span>
           </span>
-          <WebButton
-            type="button"
-            class="close-btn"
-            onClick={props.onClose}
-            aria-label="Close"
-          >
-            ✕
-          </WebButton>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={props.onClose}
+            closeAriaLabel="Close"
+            closeGlyph="✕"
+          />
         </div>
 
         <div class="modal-body status-modal-body">

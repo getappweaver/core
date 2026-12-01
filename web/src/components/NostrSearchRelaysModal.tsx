@@ -4,6 +4,8 @@ import { For, Show, createEffect, createSignal } from 'solid-js';
 import { useNostrAuth } from '../contexts/NostrAuthContext';
 import { loadSearchRelays, saveSearchRelays } from '../nostr/searchRelays';
 
+import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalMaximize } from './useModalMaximize';
 import { WebButton } from './WebButton';
 
 type NostrSearchRelaysModalProps = {
@@ -14,6 +16,7 @@ type NostrSearchRelaysModalProps = {
 export function NostrSearchRelaysModal(
   props: NostrSearchRelaysModalProps,
 ): JSX.Element {
+  const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
   const auth = useNostrAuth();
   const [relays, setRelays] = createSignal<string[]>([]);
   const [newRelay, setNewRelay] = createSignal('');
@@ -147,9 +150,16 @@ export function NostrSearchRelaysModal(
   });
 
   return (
-    <div class="modal-backdrop" role="presentation" onClick={props.onClose}>
+    <div
+      class="modal-backdrop"
+      classList={{ 'modal-backdrop--maximized': maximized() }}
+      style={backdropStyle()}
+      role="presentation"
+      onClick={props.onClose}
+    >
       <section
         class="modal nostr-search-relays-modal"
+        classList={{ 'modal--maximized': maximized() }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="nostr-search-relays-title"
@@ -159,14 +169,13 @@ export function NostrSearchRelaysModal(
           <div id="nostr-search-relays-title" class="modal-title">
             Search relays
           </div>
-          <WebButton
-            type="button"
-            class="close-btn"
-            onClick={props.onClose}
-            aria-label="Close"
-          >
-            ✕
-          </WebButton>
+          <ModalHeaderActions
+            maximized={maximized()}
+            onToggleMaximize={toggleMaximized}
+            onClose={props.onClose}
+            closeAriaLabel="Close"
+            closeGlyph="✕"
+          />
         </header>
         <div class="modal-body nostr-search-relays-modal__body">
           <Show when={loading()}>

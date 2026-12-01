@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.31.0] - 2026-12-01
+
+- feat: implement modal maximize functionality with new header actions and styles (e0ab484a)
+
 ## [v14.30.0] - 2026-12-01
 
-- feat: add support for disabling specific plugins at startup via environment variable (a4f87683)
+- feat: add support for disabling specific plugins at startup via environment variable (0f17e354)
 
 ## [v14.29.2] - 2026-11-29
 
