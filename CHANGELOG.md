@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.30.0] - 2026-12-01
+
+- feat: add support for disabling specific plugins at startup via environment variable (a4f87683)
+
 ## [v14.29.2] - 2026-11-29
 
-- docs: update README and sitemap with new features, enhance demo system documentation, and remove obsolete files (814d294e)
+- docs: update README and sitemap with new features, enhance demo system documentation, and remove obsolete files (de4ca815)
 
 ## [v14.29.1] - 2026-11-29
 

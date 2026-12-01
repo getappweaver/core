@@ -28,6 +28,16 @@ export async function loadPlugin({
   load,
   ctx,
 }: LoadPluginProps): Promise<void> {
+  const disabled = process.env.BOT_DISABLED_PLUGINS?.split(',').map((entry) =>
+    entry.trim(),
+  );
+
+  if (disabled?.includes(alias)) {
+    log.info(`Skipping disabled app "${alias}"`);
+
+    return;
+  }
+
   try {
     const plugin = await load();
     registerPlugin({ alias, plugin, ctx });
