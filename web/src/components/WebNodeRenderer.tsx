@@ -325,6 +325,27 @@ function renderElement({
         </summary>
       </Match>
 
+      <Match when={element.tag === 'ruby'}>
+        <ruby
+          class={elementClass(element)}
+          data-ui={elementUi(element)}
+          style={elementStyle(element)}
+          title={element.props?.title}
+        >
+          <For each={element.children ?? []}>{renderChild}</For>
+        </ruby>
+      </Match>
+
+      <Match when={element.tag === 'rt'}>
+        <rt
+          class={elementClass(element)}
+          data-ui={elementUi(element)}
+          style={elementStyle(element)}
+        >
+          <For each={element.children ?? []}>{renderChild}</For>
+        </rt>
+      </Match>
+
       <Match when={element.tag === 'treeFilterStatus'}>
         <span
           class={elementClass(element)}

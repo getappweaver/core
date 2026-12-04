@@ -734,6 +734,9 @@ export const WebElementTagSchema = z.enum([
   /** Native collapsed disclosure; use a `summary` child for its heading. */
   'details',
   'summary',
+  /** HTML5 ruby annotation container; pair base text with `rt` children. */
+  'ruby',
+  'rt',
   /** Invisible spacing row; useful between items in a shared tree context. */
   'spacer',
   /** Trigger + dropdown; children should be `menuItem` elements. */
@@ -795,6 +798,8 @@ export const WebGenericElementTagSchema = z.enum([
   'divider',
   'details',
   'summary',
+  'ruby',
+  'rt',
   'spacer',
   'overflowMenu',
   'menuItem',

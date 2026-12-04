@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v14.32.0] - 2026-12-04
+
+- feat: add support for HTML5 ruby annotations with new ruby and rt tags in the web renderer (2416d860)
+
 ## [v14.31.0] - 2026-12-01
 
-- feat: implement modal maximize functionality with new header actions and styles (e0ab484a)
+- feat: implement modal maximize functionality with new header actions and styles (a89097da)
 
 ## [v14.30.0] - 2026-12-01
 

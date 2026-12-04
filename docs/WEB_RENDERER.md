@@ -51,6 +51,11 @@ initially. Put a `summary` element first in a `details` element's children,
 followed by the expandable content. Native keyboard interaction applies; scoped
 stylesheets can style the heading and body without introducing custom actions.
 
+Generic `ruby` and `rt` tags render native HTML5 ruby annotations (`<ruby>` and
+`<rt>`) for inline phonetic/reading hints above base text (for example inside
+`text`, `summary`, or `box` elements). Nest base text nodes and `rt` child
+elements inside `ruby`.
+
 `treeItem.expandOnceKey` requests additive expansion once per item/key within a widget's
 saved tree state. Mark ancestors too when a nested item must become visible. Repeated
 renders/polls preserve subsequent manual collapses; a new context key expands again.
