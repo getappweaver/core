@@ -88,8 +88,15 @@ jobs:
           name: appweaver-android-unsigned
           path: incoming
 
-      - name: Install Android signing tools
-        run: sdkmanager 'build-tools;35.0.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK and signing tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
 
       - name: Align, sign, and verify ARM64 APK
         env:

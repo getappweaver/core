@@ -57,6 +57,9 @@ builds the source at the published `vMAJOR.MINOR.PATCH` tag and attaches
 `appweaver-android-arm64.apk` and its `.sha256` file to that GitHub release.
 To backfill a release, run **Android release APK** manually and enter the tag
 of an existing published release that contains the Android build sources.
+To retry after a workflow fix, start a fresh manual run from the updated
+default branch and enter the same release tag. GitHub's **Re-run jobs** uses
+the original workflow revision.
 Use a new release for a new build; the workflow does not overwrite assets.
 If another Actions workflow publishes the release using `GITHUB_TOKEN`, run
 the Android workflow manually: that token does not trigger release workflows.

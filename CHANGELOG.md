@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.0.1] - 2026-12-06
+
+- fix: android workflow sdkmanager bug (6be4279e)
+
 ## [v15.0.0] - 2026-12-06
 
-- feat: new android companion app and fips connection (6e033746)
+- feat: new android companion app and fips connection (3d3b2864)
 
 ## [v14.32.0] - 2026-12-04
 

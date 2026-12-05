@@ -238,8 +238,10 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   `android-release` environment, and attaches the APK and SHA-256 checksum.
   Verified the release build locally: package `org.appweaver.android`, bundled
   web UI and ARM64 FIPS library, valid APK signature with a disposable key,
-  and 16 KiB ZIP alignment. Repository signing secrets, the first GitHub run,
-  and a signed release install on the phone are pending.
+  and 16 KiB ZIP alignment. The first GitHub run reached the publish job but
+  stopped because `sdkmanager` was missing. The publish job now sets up Java
+  and the Android SDK explicitly; a successful GitHub run and a signed release
+  install on the phone are pending.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
   publish the same signed ARM64 APK used for GitHub Releases, and verify
