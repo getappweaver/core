@@ -32,7 +32,9 @@ import {
 import type { ComposerAiState } from './commands/types';
 import { useCommandForms } from './commands/useCommandForms';
 import { useCommands } from './commands/useCommands';
+import { AndroidAppModal } from './components/AndroidAppModal';
 import { NostrSearchRelaysModal } from './components/NostrSearchRelaysModal';
+import { FipsConnectionCard } from './components/timeline/FipsConnectionCard';
 import { TimelineView } from './components/timeline/TimelineView';
 import { Composer } from './composer/components/Composer';
 import { ComposerContextMenuButton } from './composer/components/ComposerContextMenuButton';
@@ -81,6 +83,7 @@ import { registerWebPushNotifications } from './register-web-push';
 import { hasActivePluginInstallRestartStatus } from './restartStatus';
 import { UniversalSearch } from './search/UniversalSearch';
 import { SetupView } from './setup/SetupView';
+import { companionReady, isAndroidCompanion } from './socket/companion';
 import { useSocket } from './socket/useSocket';
 import { getStoryDomTarget } from './story/dom-targets';
 import {
@@ -350,6 +353,7 @@ function AppInner(): JSX.Element {
 
   let timelineBottomFadeFrame: number | null = null;
   let timelineBottomScrollFrame: number | null = null;
+  let lastTimelineClientHeight = 0;
 
   const [activeFormId, setActiveFormId] = createSignal<string | null>(null);
 
@@ -358,6 +362,8 @@ function AppInner(): JSX.Element {
   >(null);
 
   const [headerMenusOpen, setHeaderMenusOpen] = createSignal(false);
+  const [androidAppOpen, setAndroidAppOpen] = createSignal(false);
+  const [fipsCardOpen, setFipsCardOpen] = createSignal(isAndroidCompanion);
 
   const [nostrSearchRelaysOpen, setNostrSearchRelaysOpen] = createSignal(false);
   const [universalSearchOpen, setUniversalSearchOpen] = createSignal(false);
@@ -416,6 +422,12 @@ function AppInner(): JSX.Element {
 
   const [desktopLayoutEnabled, setDesktopLayoutEnabled] = createSignal(false);
   const [desktopLayoutReady, setDesktopLayoutReady] = createSignal(false);
+
+  const [touchPrimaryInput, setTouchPrimaryInput] = createSignal(
+    typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches,
+  );
 
   const [queryWidgetOpenedKey, setQueryWidgetOpenedKey] = createSignal<
     string | null
@@ -668,6 +680,7 @@ function AppInner(): JSX.Element {
         chrome.setChromeModal(null);
         setFirstUnreadId(null);
         pendingUnreadFocusSessionId = null;
+        lastTimelineClientHeight = timelineEl?.clientHeight ?? 0;
         setTimelineScrolledAwayFromBottom(false);
 
         setPendingPromptRequestId(
@@ -1922,6 +1935,7 @@ function AppInner(): JSX.Element {
       timelineBottomScrollFrame = null;
 
       if (timelineEl) {
+        lastTimelineClientHeight = timelineEl.clientHeight;
         timelineEl.scrollTop = timelineEl.scrollHeight;
         scheduleTimelineBottomFadeUpdate();
       }
@@ -1940,11 +1954,45 @@ function AppInner(): JSX.Element {
     const remaining =
       timelineEl.scrollHeight - timelineEl.scrollTop - timelineEl.clientHeight;
 
-    const next = remaining > 2;
+    const next = remaining > 4;
 
     if (timelineScrolledAwayFromBottom() !== next) {
       setTimelineScrolledAwayFromBottom(next);
     }
+  }
+
+  function syncTimelineBottomOnResize(): void {
+    if (!timelineEl) {
+      return;
+    }
+
+    const nextClientHeight = timelineEl.clientHeight;
+    const heightChanged = nextClientHeight !== lastTimelineClientHeight;
+    lastTimelineClientHeight = nextClientHeight;
+
+    if (
+      heightChanged &&
+      !timelineScrolledAwayFromBottom() &&
+      pendingUnreadFocusSessionId === null
+    ) {
+      timelineEl.scrollTop = timelineEl.scrollHeight;
+    }
+
+    updateTimelineBottomFade();
+  }
+
+  function handleTimelineScroll(): void {
+    if (!timelineEl) {
+      return;
+    }
+
+    if (timelineEl.clientHeight !== lastTimelineClientHeight) {
+      syncTimelineBottomOnResize();
+
+      return;
+    }
+
+    updateTimelineBottomFade();
   }
 
   function updateDockResize(event: PointerEvent): void {
@@ -2728,7 +2776,8 @@ function AppInner(): JSX.Element {
     runJsonCommandOutput,
     runWebAction,
   } = useCommands({
-    authStatus: () => auth.authState().status,
+    authStatus: () =>
+      companionReady() ? 'connected' : auth.authState().status,
     currentUserPubkey: () => {
       const state = auth.authState();
 
@@ -2928,6 +2977,7 @@ function AppInner(): JSX.Element {
   useComposerFocus({
     blocked: () =>
       isWebDemoMode() ||
+      touchPrimaryInput() ||
       paletteOpen() ||
       universalSearchOpen() ||
       activeFormId() !== null ||
@@ -3082,21 +3132,74 @@ function AppInner(): JSX.Element {
 
   onMount(() => {
     const desktopLayoutQuery = window.matchMedia('(min-width: 900px)');
+    const touchPrimaryQuery = window.matchMedia('(pointer: coarse)');
 
     const updateDesktopLayoutEnabled = () => {
       setDesktopLayoutEnabled(desktopLayoutQuery.matches);
     };
 
+    const updateTouchPrimaryInput = () => {
+      setTouchPrimaryInput(touchPrimaryQuery.matches);
+    };
+
     updateDesktopLayoutEnabled();
+    updateTouchPrimaryInput();
     setDesktopLayoutReady(true);
     desktopLayoutQuery.addEventListener('change', updateDesktopLayoutEnabled);
+    touchPrimaryQuery.addEventListener('change', updateTouchPrimaryInput);
 
-    timelineEl?.addEventListener('scroll', updateTimelineBottomFade, {
+    const syncVisualViewport = () => {
+      const vv = window.visualViewport;
+      const rootStyle = document.documentElement.style;
+
+      if (!vv || vv.scale > 1.01 || window.innerHeight - vv.height <= 40) {
+        rootStyle.removeProperty('--app-viewport-height');
+        rootStyle.removeProperty('--app-viewport-offset-top');
+        syncTimelineBottomOnResize();
+
+        return;
+      }
+
+      rootStyle.setProperty(
+        '--app-viewport-height',
+        `${Math.round(vv.height)}px`,
+      );
+
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+
+      const offsetTop = Math.max(0, Math.round(vv.offsetTop));
+
+      if (offsetTop > 0) {
+        rootStyle.setProperty('--app-viewport-offset-top', `${offsetTop}px`);
+      } else {
+        rootStyle.removeProperty('--app-viewport-offset-top');
+      }
+
+      syncTimelineBottomOnResize();
+    };
+
+    const timelineResizeObserver =
+      typeof ResizeObserver !== 'undefined' && timelineEl
+        ? new ResizeObserver(() => {
+            syncTimelineBottomOnResize();
+          })
+        : null;
+
+    if (timelineEl) {
+      lastTimelineClientHeight = timelineEl.clientHeight;
+      timelineResizeObserver?.observe(timelineEl);
+    }
+
+    timelineEl?.addEventListener('scroll', handleTimelineScroll, {
       passive: true,
     });
 
-    window.addEventListener('resize', scheduleTimelineBottomFadeUpdate);
-    updateTimelineBottomFade();
+    window.addEventListener('resize', syncVisualViewport);
+    window.visualViewport?.addEventListener('resize', syncVisualViewport);
+    window.visualViewport?.addEventListener('scroll', syncVisualViewport);
+    syncVisualViewport();
 
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
@@ -3191,14 +3294,24 @@ function AppInner(): JSX.Element {
         timelineBottomScrollFrame = null;
       }
 
-      timelineEl?.removeEventListener('scroll', updateTimelineBottomFade);
+      timelineEl?.removeEventListener('scroll', handleTimelineScroll);
+      timelineResizeObserver?.disconnect();
 
       desktopLayoutQuery.removeEventListener(
         'change',
         updateDesktopLayoutEnabled,
       );
 
-      window.removeEventListener('resize', scheduleTimelineBottomFadeUpdate);
+      touchPrimaryQuery.removeEventListener('change', updateTouchPrimaryInput);
+
+      window.removeEventListener('resize', syncVisualViewport);
+      window.visualViewport?.removeEventListener('resize', syncVisualViewport);
+      window.visualViewport?.removeEventListener('scroll', syncVisualViewport);
+      document.documentElement.style.removeProperty('--app-viewport-height');
+
+      document.documentElement.style.removeProperty(
+        '--app-viewport-offset-top',
+      );
 
       window.removeEventListener('keydown', handleGlobalKeyDown);
       window.removeEventListener('pagehide', flushSessionWidgetLayout);
@@ -3491,6 +3604,15 @@ function AppInner(): JSX.Element {
             }}
             onOpenNostrSearchRelays={() => setNostrSearchRelaysOpen(true)}
             onOpenSearch={() => setUniversalSearchOpen(true)}
+            onOpenAndroid={
+              !isWebDemoMode() &&
+              !import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION
+                ? () => setAndroidAppOpen(true)
+                : undefined
+            }
+            onOpenFipsConnection={
+              isAndroidCompanion ? () => setFipsCardOpen(true) : undefined
+            }
             onOpenLayoutSettings={
               desktopLayoutEnabled() ? openLayoutSettings : undefined
             }
@@ -3499,8 +3621,15 @@ function AppInner(): JSX.Element {
             }}
             onAnyMenuOpenChange={setHeaderMenusOpen}
           />
+          <Show when={androidAppOpen()}>
+            <AndroidAppModal
+              close={() => setAndroidAppOpen(false)}
+              token={auth.getNip98Token}
+            />
+          </Show>
           <main
             class="chat-shell"
+            classList={{ 'chat-shell--connection-card': fipsCardOpen() }}
             ref={(el) => {
               chatShellEl = el;
             }}
@@ -3550,6 +3679,9 @@ function AppInner(): JSX.Element {
                 });
               }}
             />
+            <Show when={fipsCardOpen()}>
+              <FipsConnectionCard onDismiss={() => setFipsCardOpen(false)} />
+            </Show>
             <div
               class="composer-resizer"
               role="separator"
@@ -3582,6 +3714,7 @@ function AppInner(): JSX.Element {
                 }}
                 value={composerText()}
                 fillHeight={layoutPrefs().composerHeightPx !== null}
+                showSendButton={touchPrimaryInput()}
                 footer={
                   <div class="composer-meta">
                     <ComposerSkillsButton
@@ -3692,6 +3825,13 @@ function AppInner(): JSX.Element {
                   </div>
                 }
                 onOpenPalette={openPalette}
+                onSend={() => {
+                  if (composerText().trim().length > 0) {
+                    void submitComposer();
+                  }
+
+                  composerInputEl?.blur();
+                }}
                 onInput={(event) => {
                   const value = event.currentTarget.value;
                   setComposerText(value);
@@ -3701,11 +3841,15 @@ function AppInner(): JSX.Element {
                   }
                 }}
                 onKeyDown={(event) => {
-                  if (event.defaultPrevented) {
+                  if (event.defaultPrevented || touchPrimaryInput()) {
                     return;
                   }
 
-                  if (event.key === 'Enter' && !event.shiftKey) {
+                  if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey &&
+                    !event.isComposing
+                  ) {
                     event.preventDefault();
                     void submitComposer();
                   }
@@ -3728,7 +3872,9 @@ function AppInner(): JSX.Element {
       <PaletteView
         palette={palette}
         loadingCommands={loadingCommands()}
-        notConnected={auth.authState().status !== 'connected'}
+        notConnected={
+          !companionReady() && auth.authState().status !== 'connected'
+        }
         onChooseSubcommand={(subcommand) => void chooseSubcommand(subcommand)}
       />
       <ConnectOverlays auth={auth} connect={connect} />

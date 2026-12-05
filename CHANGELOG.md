@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.0.0] - 2026-12-06
+
+- feat: new android companion app and fips connection (6e033746)
+
 ## [v14.32.0] - 2026-12-04
 
-- feat: add support for HTML5 ruby annotations with new ruby and rt tags in the web renderer (2416d860)
+- feat: add support for HTML5 ruby annotations with new ruby and rt tags in the web renderer (c78a4cdb)
 
 ## [v14.31.0] - 2026-12-01
 

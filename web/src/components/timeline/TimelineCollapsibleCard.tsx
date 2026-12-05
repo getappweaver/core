@@ -23,8 +23,9 @@ type TimelineCollapsibleCardProps = {
    * nothing to contribute — same idea as a slot, but Solid only has props/`children`, not `<slot>`.
    */
   expandedHeadToolbar?: JSX.Element;
+  collapsedHeadToolbar?: JSX.Element;
   expandedTrailingMiddle?: JSX.Element;
-  onDismiss: () => void;
+  onDismiss?: () => void;
   dismissAriaLabel?: string;
   children: JSX.Element;
   /**
@@ -72,6 +73,22 @@ export function TimelineCollapsibleCard(
 
     props.onHeadClick?.();
   };
+
+  const dismissButton = () => (
+    <Show when={props.onDismiss}>
+      <WebButton
+        type="button"
+        class={`tag tag-button card-head-chrome-btn card-head-dismiss ${trailBtn()}`}
+        aria-label={dismissLabel()}
+        onClick={(event) => {
+          stopChromeClick(event);
+          props.onDismiss?.();
+        }}
+      >
+        {cardHeadCloseIcon()}
+      </WebButton>
+    </Show>
+  );
 
   createEffect(() => {
     if (collapsed()) {
@@ -121,17 +138,7 @@ export function TimelineCollapsibleCard(
                   {cardHeadUnderscoreIcon()}
                 </WebButton>
                 {props.expandedTrailingMiddle}
-                <WebButton
-                  type="button"
-                  class={`tag tag-button card-head-chrome-btn card-head-dismiss ${trailBtn()}`}
-                  aria-label={dismissLabel()}
-                  onClick={(event) => {
-                    stopChromeClick(event);
-                    props.onDismiss();
-                  }}
-                >
-                  {cardHeadCloseIcon()}
-                </WebButton>
+                {dismissButton()}
               </span>
             </div>
           </div>
@@ -153,6 +160,7 @@ export function TimelineCollapsibleCard(
             </div>
           </Show>
           <span class="card-head-trailing-actions">
+            {props.collapsedHeadToolbar}
             <WebButton
               type="button"
               class={`tag tag-button card-head-chrome-btn card-head-expand ${trailBtn()}`}
@@ -165,17 +173,7 @@ export function TimelineCollapsibleCard(
             >
               {cardHeadSquareIcon()}
             </WebButton>
-            <WebButton
-              type="button"
-              class={`tag tag-button card-head-chrome-btn card-head-dismiss ${trailBtn()}`}
-              aria-label={dismissLabel()}
-              onClick={(event) => {
-                stopChromeClick(event);
-                props.onDismiss();
-              }}
-            >
-              {cardHeadCloseIcon()}
-            </WebButton>
+            {dismissButton()}
           </span>
         </div>
       </Show>

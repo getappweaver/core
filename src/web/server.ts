@@ -23,6 +23,7 @@ import { WebSocketPaymentSession } from '@src/payments/web-prompt';
 import type { ProviderDb } from '@src/providers/db';
 import type { WalletDb } from '@src/wallet/db';
 
+import { readCompanionConfig, startCompanion } from './companion';
 import { verifyNip98Authorization } from './nip98-verify';
 import { createWebFetchHandler, type WebRouteContext } from './routes';
 import { createWebSocketHandler } from './ws';
@@ -258,12 +259,44 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
   const fetch = createWebFetchHandler(ctx);
   const websocket = createWebSocketHandler(ctx);
 
+  const socketData = () => {
+    const paymentSession = new WebSocketPaymentSession({
+      coreDb: options.seenDb,
+      pool: options.pool,
+    });
+
+    return {
+      promptSession: new WebSocketPromptSession(),
+      questionSessions: new Set<string>(),
+      interventionEnabled: getInterventionMode(options.seenDb),
+      interventionBridge: null,
+      nip98Authenticated: false,
+      demoAuthenticated: false,
+      paymentScopeId: randomUUID(),
+      paymentSession,
+      paymentBroker: new InteractivePaymentBroker({
+        coreDb: options.seenDb,
+        walletDb: options.walletDb,
+        presenter: paymentSession.present,
+      }),
+    };
+  };
+
+  let companion: ReturnType<typeof startCompanion> | null = null;
+
   try {
     Bun.serve({
       hostname: host,
       port,
       fetch(req, server) {
         const url = new URL(req.url);
+
+        if (url.pathname.startsWith('/api/companion/')) {
+          return (
+            companion?.(req, server.requestIP(req)?.address) ??
+            new Response(null, { status: 404 })
+          );
+        }
 
         if (
           url.pathname === OPENCODE_INTERVENTION_PATH &&
@@ -282,28 +315,10 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
             masterPubkey: options.config.masterPubkey,
           });
 
-          const paymentSession = new WebSocketPaymentSession({
-            coreDb: options.seenDb,
-            pool: options.pool,
-          });
-
-          const paymentBroker = new InteractivePaymentBroker({
-            coreDb: options.seenDb,
-            walletDb: options.walletDb,
-            presenter: paymentSession.present,
-          });
-
           const upgraded = server.upgrade(req, {
             data: {
-              promptSession: new WebSocketPromptSession(),
-              questionSessions: new Set<string>(),
-              interventionEnabled: getInterventionMode(options.seenDb),
-              interventionBridge: null,
+              ...socketData(),
               nip98Authenticated: nip98.ok,
-              demoAuthenticated: false,
-              paymentScopeId: randomUUID(),
-              paymentSession,
-              paymentBroker,
             },
           });
 
@@ -318,6 +333,25 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
       },
       websocket,
     });
+
+    if (!options.setupMode && options.config.masterPubkey) {
+      try {
+        const config = readCompanionConfig(options.dmBotRoot);
+
+        if (config) {
+          companion = startCompanion({
+            config,
+            db: options.seenDb,
+            owner: options.config.masterPubkey,
+            route: createWebFetchHandler(ctx, true),
+            websocket,
+            socketData,
+          });
+        }
+      } catch (err) {
+        log.error(`Android companion listener failed: ${String(err)}`);
+      }
+    }
 
     log.info(
       `Local API: http://${host}:${port}/ — health /api/health, commands /api/commands`,

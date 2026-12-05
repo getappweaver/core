@@ -1,3 +1,8 @@
+import {
+  companionReady,
+  openCompanionSocket,
+  type CommandSocket,
+} from './companion';
 import type {
   SocketCloseHandlers,
   SocketConnectHandlers,
@@ -43,7 +48,7 @@ export function scheduleSocketReconnect(params: {
 
 export function connectSocketTransport(params: {
   state: SocketState;
-  setSocket: (socket: WebSocket | null) => void;
+  setSocket: (socket: CommandSocket | null) => void;
   handlers: SocketConnectHandlers & SocketCloseHandlers;
 }): void {
   const { state, setSocket, handlers } = params;
@@ -56,7 +61,14 @@ export function connectSocketTransport(params: {
     return;
   }
 
-  const socket = new WebSocket(getWebSocketUrl());
+  const socket = companionReady()
+    ? openCompanionSocket()
+    : new WebSocket(getWebSocketUrl());
+
+  if (!socket) {
+    return;
+  }
+
   setSocket(socket);
 
   socket.addEventListener('close', () => {

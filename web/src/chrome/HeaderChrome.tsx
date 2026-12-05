@@ -52,6 +52,8 @@ type HeaderChromeProps = {
   onOpenLayoutSettings?: () => void;
   onRestartBot: () => void;
   onOpenSetup?: () => void;
+  onOpenAndroid?: () => void;
+  onOpenFipsConnection?: () => void;
   onAnyMenuOpenChange?: (open: boolean) => void;
 };
 
@@ -515,6 +517,30 @@ export function HeaderChrome(props: HeaderChromeProps): JSX.Element {
                 Setup Screen
               </WebButton>
             </div>
+          </Show>
+          <Show when={props.onOpenAndroid}>
+            <WebButton
+              type="button"
+              class="connect-btn"
+              onClick={() => {
+                closeAllMenus();
+                props.onOpenAndroid?.();
+              }}
+            >
+              Android App
+            </WebButton>
+          </Show>
+          <Show when={props.onOpenFipsConnection}>
+            <WebButton
+              type="button"
+              class="connect-btn"
+              onClick={() => {
+                closeAllMenus();
+                props.onOpenFipsConnection?.();
+              }}
+            >
+              FIPS connection
+            </WebButton>
           </Show>
           <WebButton
             type="button"

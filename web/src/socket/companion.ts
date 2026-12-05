@@ -1,0 +1,192 @@
+import { createSignal } from 'solid-js';
+
+export type CommandSocket = Pick<
+  WebSocket,
+  'readyState' | 'addEventListener' | 'send' | 'close'
+>;
+
+const [companionReady, setCompanionReady] = createSignal(false);
+export { companionReady };
+export const isAndroidCompanion = Boolean(
+  import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION &&
+  typeof window !== 'undefined' &&
+  window.location.origin === 'https://appweaver.invalid',
+);
+
+const [connection, setConnection] = createSignal({
+  status: 'Disconnected',
+  busy: false,
+  history: [] as string[],
+});
+
+const [connectionControlsReady, setConnectionControlsReady] =
+  createSignal(false);
+
+const [connectionCopied, setConnectionCopied] = createSignal(false);
+export { connection, connectionControlsReady, connectionCopied };
+let port: MessagePort | null = null;
+let nextId = 0;
+
+if (isAndroidCompanion) {
+  window.addEventListener('message', (event) => {
+    if (
+      port ||
+      event.data !== 'appweaver-companion-v1' ||
+      event.ports.length !== 1
+    ) {
+      return;
+    }
+
+    port = event.ports[0];
+
+    port.addEventListener('message', (incoming: MessageEvent<string>) => {
+      const { type, data } = JSON.parse(incoming.data) as {
+        type: string;
+        data: string;
+      };
+
+      if (type === 'ready') {
+        setCompanionReady(data === 'true');
+      }
+
+      if (type === 'connection') {
+        setConnection(JSON.parse(data) as ReturnType<typeof connection>);
+      }
+
+      if (type === 'connection_copied') {
+        setConnectionCopied(true);
+      }
+    });
+
+    port.start();
+    setConnectionControlsReady(true);
+    port.postMessage(JSON.stringify({ type: 'connection_state' }));
+  });
+}
+
+export function companionConnectionAction(
+  action: 'connect' | 'scan' | 'copy',
+): void {
+  setConnectionCopied(false);
+  port?.postMessage(JSON.stringify({ type: `connection_${action}` }));
+}
+
+export function openCompanionSocket(): CommandSocket | null {
+  const channel = port;
+
+  if (!channel) {
+    return null;
+  }
+
+  const id = ++nextId;
+  const events = new EventTarget();
+  let state: WebSocket['readyState'] = WebSocket.CONNECTING;
+
+  const finish = () => {
+    if (state === WebSocket.CLOSED) {
+      return;
+    }
+
+    state = WebSocket.CLOSED;
+    channel.removeEventListener('message', receive);
+    events.dispatchEvent(new Event('close'));
+  };
+
+  function receive(event: MessageEvent<string>) {
+    const message = JSON.parse(event.data) as {
+      id: number;
+      type: string;
+      data: string;
+    };
+
+    if (message.id !== id) {
+      return;
+    }
+
+    if (message.type === 'open') {
+      state = WebSocket.OPEN;
+      events.dispatchEvent(new Event('open'));
+    } else if (message.type === 'message') {
+      events.dispatchEvent(new MessageEvent('message', { data: message.data }));
+    } else if (message.type === 'close') {
+      finish();
+    }
+  }
+
+  channel.addEventListener('message', receive);
+  channel.postMessage(JSON.stringify({ type: 'open', id }));
+
+  return {
+    get readyState() {
+      return state;
+    },
+    addEventListener: events.addEventListener.bind(
+      events,
+    ) as WebSocket['addEventListener'],
+    send(data) {
+      channel.postMessage(JSON.stringify({ type: 'send', id, data }));
+    },
+    close() {
+      channel.postMessage(JSON.stringify({ type: 'close', id }));
+      queueMicrotask(finish);
+    },
+  };
+}
+
+export async function readCompanionApi(
+  path: '/api/health' | '/api/commands',
+): Promise<Response> {
+  const channel = port;
+
+  if (!channel) {
+    throw new Error('Android companion is not linked');
+  }
+
+  const id = ++nextId;
+
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      window.clearTimeout(timeout);
+      channel?.removeEventListener('message', receive);
+    }
+
+    function receive(event: MessageEvent<string>) {
+      const message = JSON.parse(event.data) as {
+        id: number;
+        type: string;
+        data: string;
+      };
+
+      if (message.id !== id || message.type !== 'response') {
+        return;
+      }
+
+      cleanup();
+
+      const result = JSON.parse(message.data) as {
+        status?: number;
+        body?: string;
+        error?: string;
+      };
+
+      if (result.error || result.status == null) {
+        reject(new Error(result.error ?? 'Invalid companion response'));
+      } else {
+        resolve(
+          new Response(result.body, {
+            status: result.status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+    }
+
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('Companion request timed out'));
+    }, 30_000);
+
+    channel.addEventListener('message', receive);
+    channel.postMessage(JSON.stringify({ type: 'get', id, path }));
+  });
+}

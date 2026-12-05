@@ -1,0 +1,136 @@
+package org.appweaver.probe
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.net.Proxy
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+
+internal class CompanionDevice(private val settings: JSONObject) {
+    private val pin = settings.getString("pin")
+    private val host = settings.getString("mesh")
+    private val port = settings.getInt("port")
+    private val base = "https://[$host]:$port"
+    private val alias = "appweaver-companion-$pin"
+
+    init {
+        require(pin.matches(Regex("[0-9a-f]{64}")) && host.matches(Regex("fd[0-9a-fA-F:]+")) && port in 1..65535)
+    }
+
+    private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private val publicKey get() = Base64.encodeToString(requireNotNull(store.getCertificate(alias)).publicKey.encoded, Base64.NO_WRAP)
+
+    private val trust = object : X509TrustManager {
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) { throw CertificateException("Unexpected client certificate") }
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+            val cert = chain.firstOrNull() ?: throw CertificateException("Missing server certificate")
+            cert.checkValidity()
+            val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+            if (actual != pin) throw CertificateException("Server identity does not match the pairing QR")
+        }
+    }
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .sslSocketFactory(SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory, trust)
+        .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+        .pingInterval(25, TimeUnit.SECONDS).build()
+
+    private fun sign(payload: String): String = Base64.encodeToString(Signature.getInstance("SHA256withECDSA").run {
+        initSign((store.getEntry(alias, null) as KeyStore.PrivateKeyEntry).privateKey)
+        update(payload.toByteArray(Charsets.UTF_8))
+        sign()
+    }, Base64.NO_WRAP)
+
+    fun enroll(context: Context, ticket: JSONObject) {
+        if (!store.containsAlias(alias)) {
+            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
+                initialize(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256).build())
+                generateKeyPair()
+            }
+        }
+        val secret = ticket.getString("secret")
+        val key = publicKey
+        val body = JSONObject().put("secret", secret).put("publicKey", key)
+            .put("signature", sign("aw-enroll-v1\n$pin\n$secret\n$key"))
+        val req = Request.Builder().url("$base/api/companion/enroll")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 30_000
+        while (true) {
+            require(ticket.getLong("expires") > System.currentTimeMillis()) { "Pairing code expired; generate a fresh QR" }
+            try {
+                client.newCall(req).execute().use { check(it.code == 200) { "Pairing rejected (${it.code}); generate a fresh QR" } }
+                break
+            } catch (failure: java.net.ConnectException) {
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) throw failure
+            } catch (failure: java.net.SocketTimeoutException) {
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) throw failure
+            }
+            android.os.SystemClock.sleep(500)
+        }
+        check(prefs(context).edit().putString("server", JSONObject(settings.toString()).apply {
+            remove("secret")
+            remove("expires")
+        }.toString()).commit()) { "Could not save the linked server" }
+    }
+
+    fun authorize(target: String): Request {
+        require(target in setOf("/ws", "/api/health", "/api/commands"))
+        val req = Request.Builder().url("$base/api/companion/challenge")
+            .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()
+        val nonce = client.newCall(req).execute().use {
+            check(it.code == 200) { "Linked device was not accepted (${it.code})" }
+            JSONObject(requireNotNull(it.body).string()).getString("nonce")
+        }
+        require(nonce.matches(Regex("[a-f0-9]{64}")))
+        return Request.Builder().url(base + target).header("X-AppWeaver-Nonce", nonce)
+            .header("X-AppWeaver-Proof", sign("aw-request-v1\n$pin\n$nonce\nGET\n$target")).build()
+    }
+
+    /** Wait for the selected path without submitting the one-use enrollment ticket. */
+    fun checkPath(enrolling: Boolean, budgetMs: Long) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + budgetMs
+        val probe = client.newBuilder().callTimeout(2500, TimeUnit.MILLISECONDS).build()
+        val request = Request.Builder().url("$base/api/health").build()
+        while (true) {
+            try {
+                probe.newCall(request).execute().use { response ->
+                    // The mesh-only listener requires a device proof for this route.
+                    check(response.code == 401) { "Unexpected companion listener response (${response.code})" }
+                }
+                break
+            } catch (failure: java.io.IOException) {
+                if (failure is javax.net.ssl.SSLException || android.os.SystemClock.elapsedRealtime() >= deadline) throw failure
+                Thread.sleep(400)
+            }
+        }
+        if (!enrolling) {
+            val authorized = authorize("/api/health")
+            probe.newCall(authorized).execute().use {
+                check(it.code == 200) { "Linked device was not accepted (${it.code})" }
+            }
+        }
+    }
+
+    companion object {
+        private fun prefs(context: Context) = context.getSharedPreferences("companion_device", Context.MODE_PRIVATE)
+        fun saved(context: Context): JSONObject? = prefs(context).getString("server", null)?.let(::JSONObject)
+    }
+}

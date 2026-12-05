@@ -1,5 +1,6 @@
 import type { WebOptionFieldHintValue } from '@src/web/ui-schema';
 
+import { companionReady, readCompanionApi } from './socket/companion';
 import type {
   CommandDetail,
   CommandField,
@@ -463,8 +464,7 @@ async function parseResponseBodyAsJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchJson<T>(url: string): Promise<T> {
-  const authHeaders = await buildAuthHeaders(url, 'GET');
-  const res = await fetch(url, { headers: authHeaders });
+  const res = await fetchAppRead(url, true);
 
   const data = await parseResponseBodyAsJson<T & { error?: string }>(res);
 
@@ -483,7 +483,7 @@ export async function fetchJson<T>(url: string): Promise<T> {
 }
 
 export async function fetchJsonPublic<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetchAppRead(url, false);
   const data = await parseResponseBodyAsJson<T & { error?: string }>(res);
 
   if (!res.ok) {
@@ -498,6 +498,16 @@ export async function fetchJsonPublic<T>(url: string): Promise<T> {
   }
 
   return data as T;
+}
+
+async function fetchAppRead(url: string, useNostr: boolean): Promise<Response> {
+  if (companionReady() && (url === '/api/health' || url === '/api/commands')) {
+    return readCompanionApi(url);
+  }
+
+  return fetch(url, {
+    headers: useNostr ? await buildAuthHeaders(url, 'GET') : {},
+  });
 }
 
 export async function postJson<T>(url: string, body: unknown): Promise<T> {

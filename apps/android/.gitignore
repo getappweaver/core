@@ -1,0 +1,9 @@
+/.build-cache/
+/.gradle/
+/.kotlin/
+/\?/
+/local.properties
+/app/build/
+/app/src/main/jniLibs/
+/native/target/
+/fips-transit-state/

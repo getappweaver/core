@@ -26,6 +26,11 @@ import type { CommandDetail, CommandOutput, TimelineItem } from '../types';
 import { createId as createRequestId } from '../utils';
 import type { WebSocketServerMessage } from '../ws-types';
 
+import {
+  companionReady,
+  isAndroidCompanion,
+  type CommandSocket,
+} from './companion';
 import { handleServerMessage } from './dispatch';
 import { deduplicateProcessRestartCards } from './process-restart';
 import {
@@ -302,7 +307,7 @@ export function useSocket(adapters: SocketAppAdapters) {
 
   const [wsReconnectNonce, setWsReconnectNonce] = createSignal(0);
 
-  let socket: WebSocket | null = null;
+  let socket: CommandSocket | null = null;
   let wsReconnectTimer: number | null = null;
   let composerStateRetryTimer: number | null = null;
   let composerStateCoalesceTimer: number | null = null;
@@ -361,7 +366,7 @@ export function useSocket(adapters: SocketAppAdapters) {
     }
   }
 
-  function setSocket(next: WebSocket | null): void {
+  function setSocket(next: CommandSocket | null): void {
     socket = next;
   }
 
@@ -465,7 +470,7 @@ export function useSocket(adapters: SocketAppAdapters) {
   function scheduleReconnect(): void {
     if (
       intentionalDisconnect ||
-      adapters.auth.authState().status !== 'connected' ||
+      (!companionReady() && adapters.auth.authState().status !== 'connected') ||
       wsReconnectTimer !== null
     ) {
       return;
@@ -1188,7 +1193,10 @@ export function useSocket(adapters: SocketAppAdapters) {
           adapters.onSocketTeardown();
         },
         scheduleSocketReconnect: () => {
-          if (adapters.auth.authState().status === 'connected') {
+          if (
+            companionReady() ||
+            adapters.auth.authState().status === 'connected'
+          ) {
             scheduleReconnect();
           }
         },
@@ -1204,7 +1212,10 @@ export function useSocket(adapters: SocketAppAdapters) {
         try {
           const sock = socket;
           const wsSignUrl = new URL('/ws', window.location.origin).href;
-          const rawToken = await adapters.auth.getNip98Token(wsSignUrl, 'GET');
+
+          const rawToken = companionReady()
+            ? 'paired-device'
+            : await adapters.auth.getNip98Token(wsSignUrl, 'GET');
 
           if (!rawToken) {
             adapters.appendSystemMessage(
@@ -1255,7 +1266,7 @@ export function useSocket(adapters: SocketAppAdapters) {
             send({
               type: 'authenticate',
               requestId: authRequestId,
-              authorization: `Nostr ${rawToken}`,
+              authorization: companionReady() ? rawToken : `Nostr ${rawToken}`,
             });
           } catch (err) {
             pendingRequests.delete(authRequestId);
@@ -1460,7 +1471,11 @@ export function useSocket(adapters: SocketAppAdapters) {
     createEffect(() => {
       wsReconnectNonce();
 
-      if (adapters.auth.authState().status !== 'connected') {
+      const ready = isAndroidCompanion
+        ? companionReady()
+        : adapters.auth.authState().status === 'connected';
+
+      if (!ready) {
         disconnectSocket();
 
         return;

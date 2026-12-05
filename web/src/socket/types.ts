@@ -111,7 +111,7 @@ export type SocketAppAdapters = {
 };
 
 export type SocketState = {
-  socket: WebSocket | null;
+  socket: import('./companion').CommandSocket | null;
   wsReconnectTimer: number | null;
   pendingRequests: Map<string, PendingRequest>;
 };

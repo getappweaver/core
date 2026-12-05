@@ -1,0 +1,19 @@
+FROM eclipse-temurin:17-jre-jammy
+
+ARG FIPS_VERSION=0.5.3
+RUN sed -i 's|^deb http://[^ ]*/ubuntu/|deb https://mirrors.edge.kernel.org/ubuntu/|' /etc/apt/sources.list \
+    && apt-get -o Acquire::https::Timeout=15 update \
+    && apt-get install -y --no-install-recommends ca-certificates curl dnsutils iproute2 libdbus-1-3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && base="https://github.com/jmcorgan/fips/releases/download/v${FIPS_VERSION}" \
+    && archive="fips-${FIPS_VERSION}-linux-x86_64.tar.gz" \
+    && cd /tmp \
+    && curl -fsSLO "$base/$archive" \
+    && curl -fsSLO "$base/checksums-linux.txt" \
+    && sha256sum --check --ignore-missing checksums-linux.txt \
+    && tar -xzf "$archive" --strip-components=1 -C /usr/local/bin \
+       "${archive%.tar.gz}/fips" "${archive%.tar.gz}/fipsctl" \
+    && rm "$archive" checksums-linux.txt
+
+COPY probe.sh /usr/local/bin/appweaver-fips-probe
+ENTRYPOINT ["bash", "/usr/local/bin/appweaver-fips-probe"]

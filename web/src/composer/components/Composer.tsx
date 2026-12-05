@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { createEffect, onMount } from 'solid-js';
+import { createEffect, onMount, Show } from 'solid-js';
 
 import { WebButton } from '../../components/WebButton';
 
@@ -7,9 +7,11 @@ type ComposerProps = {
   setInputRef?: (el: HTMLTextAreaElement) => void;
   value: string;
   fillHeight?: boolean;
+  showSendButton?: boolean;
   onInput: JSX.EventHandler<HTMLTextAreaElement, InputEvent>;
   onKeyDown: JSX.EventHandler<HTMLTextAreaElement, KeyboardEvent>;
   onOpenPalette: () => void;
+  onSend?: () => void;
   footer?: JSX.Element;
 };
 
@@ -55,8 +57,13 @@ export function Composer(props: ComposerProps) {
     queueMicrotask(resizeTextarea);
   });
 
+  const canSend = () => props.value.trim().length > 0;
+
   return (
-    <div class="composer panel">
+    <div
+      class="composer panel"
+      classList={{ 'composer--with-send': props.showSendButton === true }}
+    >
       <WebButton
         type="button"
         class="command-launcher"
@@ -64,20 +71,43 @@ export function Composer(props: ComposerProps) {
       >
         /
       </WebButton>
-      <textarea
-        id="composer-input"
-        name="message"
-        rows={1}
-        ref={(el) => {
-          textareaEl = el;
-          props.setInputRef?.(el);
-        }}
-        value={props.value}
-        onInput={props.onInput}
-        onKeyDown={props.onKeyDown}
-        placeholder="Type a message or press / for commands"
-        aria-label="Message"
-      />
+      <div class="composer-input-wrap">
+        <textarea
+          id="composer-input"
+          name="message"
+          rows={1}
+          enterkeyhint={props.showSendButton ? 'enter' : 'send'}
+          ref={(el) => {
+            textareaEl = el;
+            props.setInputRef?.(el);
+          }}
+          value={props.value}
+          onInput={props.onInput}
+          onKeyDown={props.onKeyDown}
+          placeholder="Type a message or press / for commands"
+          aria-label="Message"
+        />
+        <Show when={props.showSendButton}>
+          <button
+            type="button"
+            class="composer-send-button"
+            disabled={!canSend()}
+            aria-label="Send message"
+            title="Send message"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => props.onSend?.()}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              aria-hidden="true"
+              class="composer-send-button__icon"
+            >
+              <path d="M2 2l12 6-12 6 2.5-6L2 2zm3.4 5.2L4.6 9h4.6l-3.8-1.8z" />
+            </svg>
+          </button>
+        </Show>
+      </div>
       {props.footer && <div class="composer-footer">{props.footer}</div>}
     </div>
   );

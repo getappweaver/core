@@ -1,0 +1,126 @@
+name: Android release APK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing published release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Resolve published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a release tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+
+      - name: Bundle the web client
+        env:
+          APPWEAVER_ANDROID_COMPANION: '1'
+        run: |
+          bun install --frozen-lockfile
+          bun run web:pwa-icons
+          bunx --no-install vite build --config web/vite.config.ts --outDir "$PWD/apps/android/.build-cache/companion-assets/companion" --emptyOutDir
+
+      - name: Build Android toolchain image
+        run: docker build --platform linux/amd64 -t appweaver-android-builder - < apps/android/Dockerfile
+
+      - name: Build native library and unsigned APK
+        run: |
+          docker run --rm --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/workspace/apps/android/.build-cache \
+            -e JAVA_TOOL_OPTIONS=-Duser.home=/workspace/apps/android/.build-cache \
+            -e GRADLE_USER_HOME=/workspace/apps/android/.build-cache/gradle \
+            -e ANDROID_USER_HOME=/workspace/apps/android/.build-cache/android-user \
+            -v "$PWD:/workspace" appweaver-android-builder bash -ec '
+              (cd native && cargo ndk -t arm64-v8a -P 26 -o ../app/src/main/jniLibs build --release --locked)
+              bash ./gradlew --no-daemon --console=plain -PappweaverCompanion=true :app:assembleRelease
+            '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appweaver-android-unsigned
+          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: appweaver-android-unsigned
+          path: incoming
+
+      - name: Install Android signing tools
+        run: sdkmanager 'build-tools;35.0.0'
+
+      - name: Align, sign, and verify ARM64 APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Set ANDROID_KEYSTORE_BASE64 in android-release secrets}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Set ANDROID_KEYSTORE_PASSWORD in android-release secrets}"
+          : "${ANDROID_KEY_ALIAS:?Set ANDROID_KEY_ALIAS in android-release secrets}"
+          : "${ANDROID_KEY_PASSWORD:?Set ANDROID_KEY_PASSWORD in android-release secrets}"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")
+          trap 'rm -f -- "$signing_dir/release.keystore" "$signing_dir/aligned.apk"; rmdir -- "$signing_dir"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.keystore"
+          unset ANDROID_KEYSTORE_BASE64
+          "$tools/zipalign" -P 16 -f 4 incoming/app-release-unsigned.apk "$signing_dir/aligned.apk"
+          "$tools/apksigner" sign --ks "$signing_dir/release.keystore" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD --v4-signing-enabled false \
+            --out appweaver-android-arm64.apk "$signing_dir/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs appweaver-android-arm64.apk
+          "$tools/zipalign" -c -P 16 4 appweaver-android-arm64.apk
+          unzip -p appweaver-android-arm64.apk assets/companion/index.html > /dev/null
+          unzip -p appweaver-android-arm64.apk lib/arm64-v8a/libappweaver_fips.so > /dev/null
+          sha256sum appweaver-android-arm64.apk > appweaver-android-arm64.apk.sha256
+
+      - name: Attach APK and checksum to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: gh release upload "$RELEASE_TAG" appweaver-android-arm64.apk appweaver-android-arm64.apk.sha256 --repo "$GITHUB_REPOSITORY"

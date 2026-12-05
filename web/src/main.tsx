@@ -11,7 +11,9 @@ import './styles.css';
 
 installLifecycleDebugLogger();
 
-registerPwaUpdates();
+if (!import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION) {
+  registerPwaUpdates();
+}
 
 if (isDemoScrollDebugEnabled()) {
   installDemoScrollDebugger();

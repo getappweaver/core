@@ -23,7 +23,11 @@ Open-source app hub for running AI-powered tools from a project or workspace fol
 - **Easy UI setup** — Clone the repo, run `bun install` and `bun run start`, then follow the web setup interface.
 - **AI-powered apps** — Install apps for todos, bookmarks, jobs, files, browser actions, journaling, Nostr feeds, translation, memory, peer networking, and more. See the [plugin system](docs/PLUGIN_SYSTEM.md) and [capability services](docs/PLUGIN_CAPABILITY_SERVICES.md).
 - **Universal search** — Search participating installed apps from the header, with grouped results and direct resource links. See [universal search](docs/UNIVERSAL_SEARCH.md).
-- **Multiple control surfaces** — Use the [web UI](docs/WEB_RENDERER.md), Nostr DMs, terminal chat, or AI-agent tool calls, plus interactive guided walkthroughs with [`/story`](docs/DEMO_SYSTEM.md) and the public [roadmap](docs/ROADMAP_MODULE.md).
+- **Multiple control surfaces** — Use the [web UI](docs/WEB_RENDERER.md), Nostr DMs, terminal chat, or AI-agent tool calls.
+- **Responsive workspace UI, push notifications & TTS** — Dock multiple app widgets alongside the chat timeline on desktop, use the compact mobile PWA layout, receive browser push notifications, and listen to assistant cards locally with Piper TTS ([web renderer](docs/WEB_RENDERER.md)).
+- **Interactive walkthroughs** — Apps can ship sandboxed guided walkthroughs (`/story`) that run inside AppWeaver or in the static website demo without touching real data ([demo & story system](docs/DEMO_SYSTEM.md)).
+- **Flexible Nostr sign-in & onboarding** — Connect with a browser **Extension** (NIP-07), **Google (FROST)** (threshold-sharded Pomegranate keys via ChillDKG for instant onboarding without managing an `nsec`), **Bunker URL** / **Nostr Connect** (NIP-46), **Amber** (Android NIP-55), or encrypted **ncryptsec** (NIP-49).
+- **Skills & human-in-the-loop safety** — Manage and customize workspace AI skills (`/skills`), review AI-proposed mutations before applying them, and approve or reject OpenCode permission requests explicitly in the web UI ([model sources and runtime](docs/MODEL_SOURCES_AND_RUNTIME.md#interactive-permissions)).
 - **OpenCode AI runtime** — Configure OpenCode providers locally, queue or pause prompts in web chat ([AI prompt queue](docs/AI_PROMPT_QUEUE.md)), switch between the core model source and installed model-source apps ([model sources and runtime](docs/MODEL_SOURCES_AND_RUNTIME.md)), or expose local HTTP endpoints via the [inference bridge](docs/INFERENCE_BRIDGE.md).
 - **Bitcoin-native payments & wallets** — Connect Nostr Wallet Connect (NWC) wallets and keep Cashu eCash locally through the core [wallet, NWC, and payment services](docs/WALLET_NWC_PAYMENTS.md).
 - **Local-first data** — AppWeaver stores state in folders you control.
@@ -255,6 +259,7 @@ For app/plugin development, see [PLUGINS.md](PLUGINS.md).
 - [Runtime preparation & updates](docs/RUNTIME_PREPARATION.md) — `.appweaver/prepared-commit` contract, `/bot update`, and Alpine seed checklist
 - [Alpine server setup](docs/ALPINE_SETUP.md) — `scripts/alpine-setup.sh`, Caddy TLS backup/restore, SSH forwarding, and tmux
 - [FIPS networking & local-first team apps](docs/FUTURE_OF_APPWEAVER.md) — peer networking architecture, soft grants, and SQLite semantic events
+- [Android FIPS wrapper implementation plan](apps/android/IMPLEMENTATION_PLAN.md) — monorepo layout, Intel Mac connectivity proof, and QR-linked device authentication
 - [Peer capabilities implementation plan](docs/PEER_CAPABILITIES_IMPLEMENTATION_PLAN.md) — core `peer-network:v1` / `peer-channel:v1` contracts and C3 status
 - [Teams Todo implementation record](docs/TEAMS_TODO_IMPLEMENTATION_PLAN.md) — status and pointers to owning `plugins/teams-todo` docs
 - [Plugin payments plan](docs/PLUGIN_PAYMENTS_PLAN.md) — paid catalog offers, zap receipts, and buyer verification checklist

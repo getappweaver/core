@@ -20,12 +20,15 @@ const setupOnlyMode = ['BOT_KEY', 'BOT_MASTER_PUBKEY', 'BOT_RELAYS'].some(
 );
 const demoMode = process.env.APPWEAVER_DEMO === '1';
 const embeddedDemoBuild = process.env.APPWEAVER_DEMO_EMBEDDED === '1';
+const androidCompanion = process.env.APPWEAVER_ANDROID_COMPANION === '1';
 
 export default defineConfig({
   base: embeddedDemoBuild ? '/demo/app/' : '/',
   plugins: [
     solid(),
     VitePWA({
+      disable: androidCompanion,
+      injectRegister: androidCompanion ? false : 'auto',
       registerType: 'prompt',
       strategies: 'injectManifest',
       srcDir: 'src',
@@ -72,6 +75,7 @@ export default defineConfig({
     dedupe: ['solid-js', 'solid-js/web'],
   },
   define: {
+    'import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION': JSON.stringify(androidCompanion),
     'import.meta.env.VITE_APPWEAVER_DEMO': JSON.stringify(demoMode),
     'import.meta.env.VITE_APPWEAVER_DEMO_EMBEDDED': JSON.stringify(
       embeddedDemoBuild,

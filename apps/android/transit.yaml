@@ -1,0 +1,16 @@
+# Private FIPS v0.5.3 transit node. Mount its directory at /etc/fips.
+node:
+  leaf_only: false
+  identity:
+    persistent: true
+  control:
+    enabled: true
+    socket_path: /tmp/fips-transit.sock
+tun:
+  enabled: false
+dns:
+  enabled: false
+transports:
+  tcp:
+    bind_addr: "0.0.0.0:8443"
+peers: []

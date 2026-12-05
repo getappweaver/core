@@ -721,6 +721,7 @@ function redirectToSetupUi(url: URL): Response | null {
 
 export function createWebFetchHandler(
   ctx: WebRouteContext,
+  companionRead = false,
 ): (req: Request) => Response | Promise<Response> {
   const shellPath = join(import.meta.dir, 'shell.html');
 
@@ -1196,7 +1197,11 @@ export function createWebFetchHandler(
       );
     }
 
-    if (path.startsWith('/api/') && path !== '/api/push/vapid-key') {
+    if (
+      path.startsWith('/api/') &&
+      path !== '/api/push/vapid-key' &&
+      !(companionRead && req.method === 'GET' && path === '/api/commands')
+    ) {
       const authFail = verifyNip98Auth({
         req,
         masterPubkey: ctx.config.masterPubkey,
