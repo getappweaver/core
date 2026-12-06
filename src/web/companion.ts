@@ -17,13 +17,36 @@ import {
   discoverLan,
   provisionCompanionTls,
 } from './companion-defaults';
+import {
+  COMPANION_UI_BUNDLE,
+  COMPANION_UI_MANIFEST,
+  type loadCompanionUi,
+} from './companion-ui';
 import { verifyNip98Authorization } from './nip98-verify';
 import type { WebSocketData } from './ws';
 
 const KEY = 'web_companion_device_v1';
 const ROOT = '/api/companion/';
-const HTTP = new Set(['/api/health', '/api/commands']);
+
+const HTTP = new Set([
+  '/api/health',
+  '/api/commands',
+  COMPANION_UI_MANIFEST,
+  COMPANION_UI_BUNDLE,
+]);
+
 const random = () => randomBytes(32).toString('hex');
+const MAX_DEVICES = 16;
+
+type LinkedPhone = {
+  publicKey: string;
+  model: string | null;
+  linkedAt: number | null;
+  lastConnectedAt: number | null;
+};
+
+const deviceId = (key: string) =>
+  createHash('sha256').update(key).digest('hex');
 
 const response = (status: number, body: object) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -133,6 +156,7 @@ type CompanionProps = {
   route: (request: Request) => Response | Promise<Response>;
   websocket: Bun.WebSocketHandler<WebSocketData>;
   socketData: () => WebSocketData;
+  ui: ReturnType<typeof loadCompanionUi>;
 };
 
 export function startCompanion({
@@ -142,12 +166,41 @@ export function startCompanion({
   route,
   websocket,
   socketData,
+  ui,
 }: CompanionProps) {
-  const sockets = new Set<Bun.ServerWebSocket<WebSocketData>>();
-  const challenges = new Map<string, number>();
+  const sockets = new Map<Bun.ServerWebSocket<WebSocketData>, LinkedPhone>();
+  const upgrades = new WeakMap<WebSocketData, LinkedPhone>();
+
+  const challenges = new Map<
+    string,
+    { device: LinkedPhone; expires: number }
+  >();
+
   const ownerProofs = new Map<string, number>();
   let ticket: { secret: string; expires: number } | null = null;
   const registryKey = `${KEY}:${owner}`;
+  const stored = getState(db, registryKey);
+
+  const phones: LinkedPhone[] = stored?.startsWith('[')
+    ? (JSON.parse(stored) as LinkedPhone[])
+    : stored
+      ? [
+          {
+            publicKey: stored,
+            model: null,
+            linkedAt: null,
+            lastConnectedAt: null,
+          },
+        ]
+      : [];
+
+  const devices = new Map(
+    phones.map((phone) => [deviceId(phone.publicKey), phone]),
+  );
+
+  function saveDevices(phones: Iterable<LinkedPhone>) {
+    setState(db, registryKey, JSON.stringify([...phones]));
+  }
 
   const server = Bun.serve<WebSocketData>({
     hostname: config.host,
@@ -189,7 +242,8 @@ export function startCompanion({
           ) ||
           typeof publicKey !== 'string' ||
           typeof signature !== 'string' ||
-          getState(db, registryKey) ||
+          devices.size >= MAX_DEVICES ||
+          devices.has(deviceId(publicKey)) ||
           !proof(
             publicKey,
             signature,
@@ -199,34 +253,51 @@ export function startCompanion({
           return reject();
         }
 
-        setState(db, registryKey, publicKey);
+        const model =
+          'model' in body && typeof body.model === 'string'
+            ? body.model.replace(/\p{C}/gu, '').trim().slice(0, 120) || null
+            : null;
+
+        const device = {
+          publicKey,
+          model,
+          linkedAt: Date.now(),
+          lastConnectedAt: null,
+        };
+
+        saveDevices([...devices.values(), device]);
+        devices.set(deviceId(publicKey), device);
         ticket = null;
 
         return response(200, { ok: true });
       }
 
-      const key = getState(db, registryKey);
-
       if (target === `${ROOT}challenge` && req.method === 'POST') {
-        if (!key || req.headers.get('X-AppWeaver-Device') !== key) {
+        const key = req.headers.get('X-AppWeaver-Device') ?? '';
+        const device = devices.get(deviceId(key));
+
+        if (!device) {
           return reject();
         }
 
         const now = Date.now();
 
-        for (const [nonce, expires] of challenges) {
-          if (expires <= now) {
+        let outstanding = 0;
+        for (const [nonce, challenge] of challenges) {
+          if (challenge.expires <= now) {
             challenges.delete(nonce);
+          } else if (challenge.device === device) {
+            outstanding++;
           }
         }
 
-        if (challenges.size >= 128) {
+        if (outstanding >= 16) {
           return response(429, { error: 'too_many_challenges' });
         }
 
         const nonce = random();
 
-        challenges.set(nonce, now + 30_000);
+        challenges.set(nonce, { device, expires: now + 30_000 });
 
         return response(200, { nonce });
       }
@@ -237,13 +308,13 @@ export function startCompanion({
 
       const nonce = req.headers.get('X-AppWeaver-Nonce') ?? '';
       const signature = req.headers.get('X-AppWeaver-Proof') ?? '';
-      const expires = challenges.get(nonce) ?? 0;
+      const challenge = challenges.get(nonce);
 
       if (
-        !key ||
-        expires <= Date.now() ||
+        !challenge ||
+        challenge.expires <= Date.now() ||
         !proof(
-          key,
+          challenge.device.publicKey,
           signature,
           `aw-request-v1\n${config.pin}\n${nonce}\nGET\n${target}`,
         )
@@ -253,15 +324,29 @@ export function startCompanion({
 
       challenges.delete(nonce);
 
+      if (target === COMPANION_UI_MANIFEST || target === COMPANION_UI_BUNDLE) {
+        if (!ui) {
+          return response(404, { error: 'companion_ui_unavailable' });
+        }
+
+        return target === COMPANION_UI_MANIFEST
+          ? response(200, ui.manifest)
+          : new Response(ui.bundle, {
+              headers: {
+                'Content-Type': 'application/octet-stream',
+                'Cache-Control': 'no-store',
+              },
+            });
+      }
+
       if (target !== '/ws') {
         return route(req);
       }
 
-      if (
-        server.upgrade(req, {
-          data: { ...socketData(), nip98Authenticated: true },
-        })
-      ) {
+      const data = { ...socketData(), nip98Authenticated: true };
+      upgrades.set(data, challenge.device);
+
+      if (server.upgrade(req, { data })) {
         return;
       }
 
@@ -270,13 +355,17 @@ export function startCompanion({
     websocket: {
       ...websocket,
       open(ws) {
-        if (!getState(db, registryKey)) {
+        const device = upgrades.get(ws.data);
+
+        if (!device || devices.get(deviceId(device.publicKey)) !== device) {
           ws.close(1008, 'Device revoked');
 
           return;
         }
 
-        sockets.add(ws);
+        device.lastConnectedAt = Date.now();
+        saveDevices(devices.values());
+        sockets.set(ws, device);
         websocket.open?.(ws);
       },
       message(ws, message) {
@@ -294,7 +383,8 @@ export function startCompanion({
   log.info(`Android companion TLS: https://[${config.host}]:${server.port}`);
 
   return (req: Request, remote: string | undefined): Response | null => {
-    const path = new URL(req.url).pathname;
+    const requested = new URL(req.url);
+    const path = requested.pathname;
 
     if (!path.startsWith(ROOT)) {
       return null;
@@ -320,15 +410,16 @@ export function startCompanion({
     }
 
     if (path === `${ROOT}pair` && req.method === 'GET') {
-      return loopback
-        ? response(200, { linked: Boolean(getState(db, registryKey)) })
-        : reject();
+      return loopback ? response(200, { linked: devices.size > 0 }) : reject();
     }
 
-    if (
-      path === `${ROOT}pair` &&
-      (req.method === 'POST' || req.method === 'DELETE')
-    ) {
+    const managing =
+      path === `${ROOT}devices` && ['GET', 'DELETE'].includes(req.method);
+
+    const pairing =
+      path === `${ROOT}pair` && ['POST', 'DELETE'].includes(req.method);
+
+    if (managing || pairing) {
       const now = Date.now();
       for (const [id, expires] of ownerProofs) {
         if (expires <= now) {
@@ -344,14 +435,15 @@ export function startCompanion({
       };
 
       const signed = new URL(event.tags.find(([name]) => name === 'url')![1]);
-      const requested = new URL(req.url);
 
       const localPage =
         loopback &&
         ['localhost', '127.0.0.1', '[::1]'].includes(signed.hostname);
 
       const securePage =
-        signed.protocol === 'https:' && origin === signed.origin;
+        signed.protocol === 'https:' &&
+        (origin === signed.origin ||
+          (managing && req.method === 'GET' && origin === null));
 
       if (
         (!localPage && !securePage) ||
@@ -366,15 +458,62 @@ export function startCompanion({
       ownerProofs.set(event.id, now + 121_000);
     }
 
-    if (path === `${ROOT}pair` && req.method === 'DELETE') {
-      setState(db, registryKey, '');
-      ticket = null;
-      challenges.clear();
-      for (const socket of sockets) {
-        socket.close(1008, 'Device revoked');
+    if (managing && req.method === 'GET') {
+      return response(200, {
+        devices: [...devices].map(
+          ([id, { model, linkedAt, lastConnectedAt }]) => ({
+            id,
+            model,
+            linkedAt,
+            lastConnectedAt,
+          }),
+        ),
+      });
+    }
+
+    if ((managing || pairing) && req.method === 'DELETE') {
+      const ids = managing ? requested.searchParams.getAll('device') : [];
+
+      if (
+        !managing ||
+        ids.length === 0 ||
+        ids.length > MAX_DEVICES ||
+        ids.some((id) => !hex.test(id))
+      ) {
+        return response(400, { error: 'Select linked phones to remove.' });
       }
 
-      sockets.clear();
+      const selected = new Set(ids);
+      const removed = new Set<LinkedPhone>();
+
+      saveDevices(
+        [...devices]
+          .filter(([id]) => !selected.has(id))
+          .map(([, device]) => device),
+      );
+
+      for (const id of selected) {
+        const device = devices.get(id);
+
+        if (device) {
+          removed.add(device);
+          devices.delete(id);
+        }
+      }
+
+      ticket = null;
+      for (const [nonce, challenge] of challenges) {
+        if (removed.has(challenge.device)) {
+          challenges.delete(nonce);
+        }
+      }
+
+      for (const [socket, device] of sockets) {
+        if (removed.has(device)) {
+          sockets.delete(socket);
+          socket.close(1008, 'Device revoked');
+        }
+      }
 
       return response(200, { ok: true });
     }
@@ -383,9 +522,9 @@ export function startCompanion({
       return response(404, { error: 'not_found' });
     }
 
-    if (getState(db, registryKey)) {
+    if (devices.size >= MAX_DEVICES) {
       return response(409, {
-        error: 'Device already linked; remove it first.',
+        error: 'Linked phone limit reached.',
       });
     }
 

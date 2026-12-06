@@ -8,8 +8,8 @@ signer-free reconnect over FIPS are pending physical-device verification.
 
 ## Scope
 
-Link one Android phone to one AppWeaver instance on an Intel Mac. The owner opens
-**Account menu → Android App** in the server's web UI, scans once from **Connect to server**, and can then reconnect
+Link Android phones to one AppWeaver instance on an Intel Mac. The owner opens
+**Account menu → Android App** in the server's web UI, scans once from **Scan (New)**, and can then reconnect
 from home Wi-Fi or cellular without a Nostr signer for ordinary AppWeaver access.
 Pairing itself can happen across networks whenever the phone has a route to the
 Mac. Features that sign Nostr events as the owner still need a signer. Existing
@@ -64,7 +64,7 @@ Android tooling. Do not vendor the macOS executable in Git.
   with a fresh, single-use challenge and sign HTTP requests with replay
   protection, binding the proof to the server, method, target and request body
   where applicable. Decide the exact proof formats before shipping the protocol.
-  No reusable bearer token. The limit is one enrolled phone, not one socket.
+  No reusable bearer token. Up to 16 phones can enroll, each with its own key.
 - Removing a device rejects future device proofs and closes its active sockets.
   Once paired, LAN reconnect and ordinary AppWeaver authentication must work
   without public relays, transit, or internet access.
@@ -197,10 +197,16 @@ The debug candidate has the localhost owner modal, opt-in mesh TLS listener,
 two-minute enrollment ticket, certificate pin, Android Keystore key and device
 registry. Enrollment, revocation, and negative paths still require phone checks.
 
-- [ ] Add **Android App** to the desktop **Open account menu** options. Open a
-  compact modal with two steps: download the **AppWeaver Android Companion App**
-  from GitHub Releases, then select **Generate pairing QR** and scan it in the
-  installed app. Wire up the download link once a signed APK is published.
+- [x] Add download link and QR selection to the desktop **Android App** modal:
+  recommend the newest stable APK release at or below the running desktop
+  version, with a separate desktop update hint if a newer pair exists.
+- [x] Add a linked phones list to the modal with device model, link time, last
+  authenticated command connection, and removal of selected devices. Preserve
+  existing authorizations when moving from one phone to multiple phones.
+- [ ] Verify two phones independently, including migration of an existing
+  pairing, timestamp persistence, and selective revocation while both are
+  connected. Confirm the remaining phone stays connected and the removed phone
+  cannot reconnect until it pairs again.
 - [ ] Add the local-owner QR action behind **Generate pairing QR**, Android scanning, authenticated bootstrap,
   one-time redemption, and persistent device registry. Validate first pairing
   both on the LAN and via cellular, including reaching enrollment before the
@@ -226,6 +232,17 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   on the home LAN. Confirm authenticated HTTP, a live command stream, and WebSocket
   reconnect without signer interaction. Repeat on cellular with transit and
   include a representative upload.
+- [x] Build a versioned Android-targeted UI artifact with the desktop build and
+  expose its manifest and bytes only through authenticated companion requests.
+- [x] Add the native FIPS update flow: check on connect, offer **Update UI**,
+  stage and verify the bundle while the current UI runs, commit only after a
+  startup handshake, and retain a retry path plus the bundled recovery UI.
+  The desktop companion artifact and the debug APK built successfully; the
+  transfer and rollback behavior have not yet been verified on a phone.
+- [ ] Verify on a physical phone: update from a different desktop build, confirm
+  the new UI survives relaunch, interrupt a download, verify startup rollback,
+  reject an incompatible bridge, and confirm a different paired desktop does
+  not reuse the previous desktop's UI.
 
 ### 4. Package and qualify the first release
 

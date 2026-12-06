@@ -1542,6 +1542,30 @@ pre {
   padding: 0.65rem;
 }
 
+.android-app-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+}
+
+.android-app-modal > .modal-body {
+  overflow: auto;
+}
+
+.android-linked-phones {
+  list-style: none;
+  padding: 0;
+}
+
+.android-linked-phones li + li {
+  margin-top: 0.5rem;
+}
+
+.android-linked-phones small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
 .status-modal-panel {
   max-width: min(100%, 26rem);
   width: calc(100% - 2rem);

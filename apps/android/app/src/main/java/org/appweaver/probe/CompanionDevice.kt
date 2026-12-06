@@ -1,6 +1,7 @@
 package org.appweaver.probe
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -27,6 +28,7 @@ internal class CompanionDevice(private val settings: JSONObject) {
     private val port = settings.getInt("port")
     private val base = "https://[$host]:$port"
     private val alias = "appweaver-companion-$pin"
+    val uiPeer = uiPeer(settings)
 
     init {
         require(pin.matches(Regex("[0-9a-f]{64}")) && host.matches(Regex("fd[0-9a-fA-F:]+")) && port in 1..65535)
@@ -69,6 +71,7 @@ internal class CompanionDevice(private val settings: JSONObject) {
         val secret = ticket.getString("secret")
         val key = publicKey
         val body = JSONObject().put("secret", secret).put("publicKey", key)
+            .put("model", listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" ").trim())
             .put("signature", sign("aw-enroll-v1\n$pin\n$secret\n$key"))
         val req = Request.Builder().url("$base/api/companion/enroll")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
@@ -93,6 +96,14 @@ internal class CompanionDevice(private val settings: JSONObject) {
 
     fun authorize(target: String): Request {
         require(target in setOf("/ws", "/api/health", "/api/commands"))
+        return signGet(target)
+    }
+
+    fun authorizeUi(manifest: Boolean): Request = signGet(
+        if (manifest) "/api/companion/ui/v1/manifest" else "/api/companion/ui/v1/bundle",
+    )
+
+    private fun signGet(target: String): Request {
         val req = Request.Builder().url("$base/api/companion/challenge")
             .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()
         val nonce = client.newCall(req).execute().use {
@@ -130,6 +141,10 @@ internal class CompanionDevice(private val settings: JSONObject) {
     }
 
     companion object {
+        fun uiPeer(settings: JSONObject): String = MessageDigest.getInstance("SHA-256")
+            .digest("${settings.getString("pin")}\n${settings.getString("mesh")}\n${settings.getInt("port")}".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
         private fun prefs(context: Context) = context.getSharedPreferences("companion_device", Context.MODE_PRIVATE)
         fun saved(context: Context): JSONObject? = prefs(context).getString("server", null)?.let(::JSONObject)
     }

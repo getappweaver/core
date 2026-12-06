@@ -26,6 +26,7 @@ TOOLS.md
 models/piper/
 apps/landing/dist/
 web/dist/
+web/companion-dist/
 web/public/plugin-icons/
 web/public/builtin-icons/
 NOTES.md

@@ -2,6 +2,7 @@ import { Show } from 'solid-js';
 
 import {
   companionConnectionAction,
+  companionUiUpdate,
   connection,
   connectionControlsReady,
   connectionCopied,
@@ -68,7 +69,24 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
           >
             Scan (New)
           </button>
+          <Show
+            when={['available', 'retry'].includes(companionUiUpdate().state)}
+          >
+            <button
+              type="button"
+              class="web-button"
+              disabled={actionsDisabled()}
+              onClick={() => companionConnectionAction('update')}
+            >
+              {companionUiUpdate().state === 'available'
+                ? 'Update UI'
+                : 'Check for UI update'}
+            </button>
+          </Show>
         </div>
+        <Show when={companionUiUpdate().message}>
+          <div role="status">{companionUiUpdate().message}</div>
+        </Show>
         <Show when={connection().history.length}>
           <details>
             <summary>

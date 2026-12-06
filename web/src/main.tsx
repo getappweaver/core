@@ -7,6 +7,10 @@ import { installLifecycleDebugLogger } from './debug/lifecycle';
 import { isDemoScrollDebugEnabled } from './demo/runtime';
 import { installDemoScrollDebugger } from './demo/scroll-debugger';
 import { registerPwaUpdates } from './pwaUpdates';
+import {
+  isAndroidCompanion,
+  markCompanionUiRendered,
+} from './socket/companion';
 import './styles.css';
 
 installLifecycleDebugLogger();
@@ -26,3 +30,7 @@ if (!root) {
 }
 
 render(() => <App />, root);
+
+if (isAndroidCompanion) {
+  markCompanionUiRendered();
+}

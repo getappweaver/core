@@ -10,7 +10,9 @@ export { companionReady };
 export const isAndroidCompanion = Boolean(
   import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION &&
   typeof window !== 'undefined' &&
-  window.location.origin === 'https://appweaver.invalid',
+  /^https:\/\/(?:[a-f0-9]{32}\.)?appweaver\.invalid$/.test(
+    window.location.origin,
+  ),
 );
 
 const [connection, setConnection] = createSignal({
@@ -26,6 +28,19 @@ const [connectionCopied, setConnectionCopied] = createSignal(false);
 export { connection, connectionControlsReady, connectionCopied };
 let port: MessagePort | null = null;
 let nextId = 0;
+let uiRendered = false;
+
+const [companionUiUpdate, setCompanionUiUpdate] = createSignal({
+  state: 'idle',
+  message: '',
+});
+
+export { companionUiUpdate };
+
+export function markCompanionUiRendered() {
+  uiRendered = true;
+  port?.postMessage(JSON.stringify({ type: 'ui_ready' }));
+}
 
 if (isAndroidCompanion) {
   window.addEventListener('message', (event) => {
@@ -56,16 +71,27 @@ if (isAndroidCompanion) {
       if (type === 'connection_copied') {
         setConnectionCopied(true);
       }
+
+      if (type === 'ui_update') {
+        setCompanionUiUpdate(
+          JSON.parse(data) as ReturnType<typeof companionUiUpdate>,
+        );
+      }
     });
 
     port.start();
     setConnectionControlsReady(true);
+
+    if (uiRendered) {
+      port.postMessage(JSON.stringify({ type: 'ui_ready' }));
+    }
+
     port.postMessage(JSON.stringify({ type: 'connection_state' }));
   });
 }
 
 export function companionConnectionAction(
-  action: 'connect' | 'scan' | 'copy',
+  action: 'connect' | 'scan' | 'copy' | 'update',
 ): void {
   setConnectionCopied(false);
   port?.postMessage(JSON.stringify({ type: `connection_${action}` }));

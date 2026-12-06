@@ -50,6 +50,22 @@ Then build from the Android builder shell with
 property for the transport-only APK. The companion opens the bundled AppWeaver
 timeline directly from an isolated WebView HTTPS origin, even while disconnected.
 
+### Update the companion UI over FIPS
+
+The desktop's `bun run web:build` also prepares an Android-targeted UI bundle.
+To rebuild just that bundle during development, run `bun run web:companion:build`
+and restart the desktop server so it loads the new artifact. The desktop only
+offers a bundle built for its running version, and only to authenticated phones
+on the companion listener.
+
+After **Connect**, the Android wrapper checks the paired desktop for a compatible
+bundle. When the **FIPS connection** card offers **Update UI**, tap it to fetch
+the desktop's UI. The current UI remains usable while the wrapper downloads and
+verifies the bundle. It reloads the UI only after verification and keeps the
+previous UI if the new one fails to start. After a failed check or download, use
+**Check for UI update** to retry. The APK still includes a UI for first launch
+and recovery; native wrapper updates are installed as signed APK updates.
+
 ### Publish a GitHub release APK
 
 The [Android release workflow](../../.github/workflows/android-release.yml)
@@ -79,7 +95,12 @@ can install updates in place. Increase `versionCode` in
 [`app/build.gradle.kts`](app/build.gradle.kts) for every APK release. The signed
 release uses application ID `org.appweaver.android` and can coexist with the
 debug probe; the first release install needs its own VPN consent and pairing.
-Remove or revoke the debug probe's pairing before linking the release app.
+
+**Account menu → Android App** shows a download QR and link for the newest
+stable GitHub release at or below the running desktop version that has the
+ARM64 APK. An older APK may not be compatible. If a newer matching desktop/APK
+pair is available, the dialog links to that release as a desktop update option.
+When it cannot recommend a version, it links to the general release list.
 
 ### Pair and connect the companion
 
@@ -89,15 +110,20 @@ a persistent TLS identity using OpenSSL. It binds the companion listener only
 to that mesh IPv6 (port 6663 by default). No `.env` edits are needed for this
 setup. The optional `.env.example` overrides can disable discovery or customize
 the listener. Keep `.appweaver/companion-tls/` private and backed up; replacing
-its certificate requires removing the linked phone and pairing again.
+its certificate requires removing linked phones and pairing again.
 
 As the owner, open **Account menu → Android App → Generate pairing QR** from
 localhost or an HTTPS deployment. The Android App menu also appears on plain
 HTTP LAN pages, but QR actions require HTTPS or localhost to protect the pairing
 secret. On the phone, tap **Scan (New)** in the timeline’s **FIPS connection**
 widget, scan the QR, and approve the Android VPN prompt if asked. On later
-launches tap **Connect** to reuse the saved pairing. Use **Remove linked phone**
-in the desktop dialog to revoke access.
+launches tap **Connect** to reuse the saved pairing. The desktop dialog lists
+up to 16 linked phones, including the reported Android model, link time and
+most recent authenticated command connection. Use **Refresh list** after
+pairing, then select phones and use **Remove linked phone(s)** to revoke access
+and close their command connections. They must pair again to reconnect. Phones
+linked before model and timestamp tracking stay authorized; their missing
+details are shown as unknown or not recorded.
 
 **Connect** tries LAN UDP when the desktop is on the same subnet,
 then direct UDP via Nostr/STUN, then TCP transit if a relay is configured on

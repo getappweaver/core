@@ -3,6 +3,9 @@ package org.appweaver.probe
 import android.app.Activity
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -27,7 +30,21 @@ internal class CompanionView(
     private val action: (String) -> Unit,
 ) {
     private lateinit var web: WebView
+    private lateinit var layout: LinearLayout
     private val io = Executors.newSingleThreadExecutor()
+    private val updateIo = Executors.newSingleThreadExecutor()
+    private val updater = CompanionUi(activity)
+    private val handler = Handler(Looper.getMainLooper())
+    private var startup: Runnable? = null
+    private var page = ""
+    private var revision = 0L
+    private var pageReady = false
+    private var trial = false
+    private var previous: CompanionUi.Bundle? = null
+    @Volatile private var bundle: CompanionUi.Bundle? = null
+    private var offer: CompanionUi.Manifest? = null
+    private var updateState = "idle"
+    private var updateText = ""
     private var port: WebMessagePort? = null
     private var socket: WebSocket? = null
     private var generation = 0L
@@ -35,45 +52,113 @@ internal class CompanionView(
     private var snapshot = "{}"
 
     fun show() {
-        val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        layout = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         if (Build.VERSION.SDK_INT >= 30) {
             activity.window.setDecorFitsSystemWindows(false)
-            view.setOnApplyWindowInsetsListener { layout, insets ->
+            layout.setOnApplyWindowInsetsListener { layout, insets ->
                 val area = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 layout.setPadding(area.left, area.top, area.right, area.bottom)
                 insets
             }
         }
+        activity.setContentView(layout)
+        createWebView()
+        val savedPeer = CompanionDevice.saved(activity)?.let { runCatching { CompanionDevice.uiPeer(it) }.getOrNull() }
+        load(savedPeer?.let(updater::active))
+    }
+
+    private fun createWebView() {
         web = WebView(activity).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (url == "https://$HOST/" && port == null) attach()
+                    if (view === web && url == page && port == null) attach()
+                }
+
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (view !== web) return true
+                    layout.removeView(view)
+                    view.destroy()
+                    createWebView()
+                    if (bundle != null) failedPage() else load(null)
+                    return true
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                     val uri = request.url
-                    if (request.method != "GET" || uri.scheme != "https" || uri.encodedAuthority != HOST) {
+                    val serving = bundle
+                    if (request.method != "GET" || uri.scheme != "https" || uri.encodedAuthority != host(serving)) {
                         return missing()
                     }
                     val path = if (uri.encodedPath == "/") "index.html" else uri.encodedPath.orEmpty().removePrefix("/")
-                    if (!SAFE_PATH.matches(path) || path.split('/').any { it == "." || it == ".." || it.isEmpty() }) return missing()
-                    val type = MEDIA_TYPES[path.substringAfterLast('.')] ?: return missing()
-                    val stream = try { activity.assets.open("companion/$path") } catch (_: FileNotFoundException) { return missing() }
+                    val type = assetMime(path) ?: return missing()
+                    val directory = serving?.directory
+                    val stream = try {
+                        if (directory == null) activity.assets.open("companion/$path") else java.io.File(directory, path).inputStream()
+                    } catch (_: FileNotFoundException) { return missing() }
                     return WebResourceResponse(type, if (type.startsWith("text/") || type == "application/javascript") "UTF-8" else null,
-                        200, "OK", mapOf("Content-Security-Policy" to CSP, "X-Content-Type-Options" to "nosniff"), stream)
+                        200, "OK", mapOf("Content-Security-Policy" to CSP, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), stream)
                 }
             }
         }
-        view.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        activity.setContentView(view)
-        web.loadUrl("https://$HOST/")
+        layout.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun load(next: CompanionUi.Bundle?) {
+        startup?.let(handler::removeCallbacks)
+        port?.close()
+        port = null
+        pageReady = false
+        generation = 0
+        socket?.cancel()
+        socket = null
+        web.stopLoading()
+        bundle = next
+        page = "https://${host(next)}/?load=${++revision}"
+        if (next != null) {
+            startup = Runnable { failedPage() }.also { handler.postDelayed(it, 15_000) }
+        }
+        web.loadUrl(page)
+    }
+
+    private fun failedPage() {
+        val failed = bundle ?: return
+        val fallback = if (trial) previous else null
+        updater.forget(failed)
+        trial = false
+        previous = null
+        offer = null
+        update("retry", "The new UI could not start. Restored the previous UI.")
+        load(fallback)
+    }
+
+    private fun readyPage() {
+        if (pageReady) return
+        startup?.let(handler::removeCallbacks)
+        startup = null
+        pageReady = true
+        if (trial) {
+            val installed = checkNotNull(bundle)
+            if (!updater.activate(installed)) {
+                failedPage()
+                return
+            }
+            trial = false
+            previous = null
+            offer = null
+            update("current", "UI updated from the paired server.")
+            updateIo.execute { updater.prune(installed) }
+        }
+        emit("connection", 0, snapshot)
+        emit("ready", 0, (device != null).toString())
+        emitUpdate()
     }
 
     fun updateConnection(data: JSONObject) {
@@ -85,12 +170,73 @@ internal class CompanionView(
 
     fun useDevice(next: CompanionDevice?) {
         device = next
+        offer = null
+        update("idle", "")
         val old = generation
         generation = 0
         socket?.cancel()
         socket = null
-        emit("ready", 0, (next != null).toString())
+        if (next != null && bundle?.let { it.peer != next.uiPeer } == true) {
+            trial = false
+            previous = null
+            load(null)
+        } else if (pageReady) {
+            emit("ready", 0, (next != null).toString())
+        }
         if (old != 0L) emit("close", old, "")
+        if (next != null) checkUpdate(next)
+    }
+
+    private fun checkUpdate(current: CompanionDevice) {
+        update("checking", "Checking the paired server for UI updates…")
+        updateIo.execute {
+            val result = runCatching { updater.manifest(current) }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing || device !== current) return@runOnUiThread
+                result.onSuccess { info ->
+                    offer = info?.takeIf { it.bridge == CompanionUi.BRIDGE && it.sha256 != bundle?.sha256 }
+                    when {
+                        info == null -> update("unavailable", "This server does not offer UI updates.")
+                        info.bridge != CompanionUi.BRIDGE -> update("unavailable", "This server UI requires a different Android app version.")
+                        offer != null -> update("available", "Server UI ${info.version} is available.")
+                        else -> update("current", "Using server UI ${info.version}.")
+                    }
+                }.onFailure { update("retry", "Could not check for a UI update.") }
+            }
+        }
+    }
+
+    private fun updateAction() {
+        val current = device ?: return
+        if (updateState == "retry") {
+            checkUpdate(current)
+            return
+        }
+        if (updateState != "available") return
+        val info = offer ?: return
+        update("downloading", "Downloading and verifying server UI ${info.version}…")
+        updateIo.execute {
+            val result = runCatching { updater.download(current, info) }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing || device !== current) return@runOnUiThread
+                result.onSuccess { downloaded ->
+                    previous = bundle
+                    trial = true
+                    load(downloaded)
+                }.onFailure { update("retry", "UI download failed. The current UI is unchanged.") }
+            }
+        }
+    }
+
+    private fun update(state: String, message: String) {
+        updateState = state
+        updateText = message
+        emitUpdate()
+    }
+
+    private fun emitUpdate() {
+        if (!pageReady) return
+        emit("ui_update", 0, JSONObject().put("state", updateState).put("message", updateText).toString())
     }
 
     private fun attach() {
@@ -98,17 +244,24 @@ internal class CompanionView(
         port = channel[0]
         channel[0].setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
             override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                if (port !== this@CompanionView.port) return
                 val text = message.data ?: return
                 if (text.length > 2_000_000) return
                 val body = runCatching { JSONObject(text) }.getOrNull() ?: return
                 val id = body.optLong("id")
                 val current = device
+                if (body.optString("type") == "ui_ready") {
+                    readyPage()
+                    return
+                }
+                if (!pageReady && bundle != null) return
                 when (body.optString("type")) {
                     "connection_state" -> {
                         emit("connection", 0, snapshot)
                         emit("ready", 0, (current != null).toString())
                     }
                     "connection_connect", "connection_scan", "connection_copy" -> action(body.getString("type"))
+                    "connection_update" -> updateAction()
                     "open" -> {
                         if (current == null) {
                             emit("close", id, "")
@@ -117,7 +270,7 @@ internal class CompanionView(
                         generation = id
                         socket?.cancel()
                         socket = null
-                        openSocket(current, id)
+                        openSocket(current, id, revision)
                     }
                     "close" -> if (id == generation) {
                         generation = 0
@@ -132,35 +285,35 @@ internal class CompanionView(
                                 JSONObject().put("status", it.code).put("body", it.peekBody(2_000_000).string())
                             }
                         }.getOrElse { JSONObject().put("error", "HTTP request failed") }
-                        activity.runOnUiThread { emit("response", id, result.toString()) }
+                        activity.runOnUiThread { if (port === this@CompanionView.port) emit("response", id, result.toString()) }
                     }
                 }
             }
         })
-        web.postWebMessage(WebMessage("appweaver-companion-v1", arrayOf(channel[1])), Uri.parse("https://$HOST"))
+        web.postWebMessage(WebMessage("appweaver-companion-v1", arrayOf(channel[1])), Uri.parse("https://${host(bundle)}"))
     }
 
-    private fun openSocket(device: CompanionDevice, id: Long) {
+    private fun openSocket(device: CompanionDevice, id: Long, revision: Long) {
         io.execute {
             runCatching {
                 val request = device.authorize("/ws")
                 activity.runOnUiThread {
-                    if (id != generation || activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                    if (revision != this.revision || id != generation || activity.isDestroyed || activity.isFinishing) return@runOnUiThread
                     socket = device.client.newWebSocket(request, object : WebSocketListener() {
-                        override fun onOpen(webSocket: WebSocket, response: Response) = socketEvent(id, "open")
-                        override fun onMessage(webSocket: WebSocket, text: String) = socketEvent(id, "message", text)
+                        override fun onOpen(webSocket: WebSocket, response: Response) = socketEvent(revision, id, "open")
+                        override fun onMessage(webSocket: WebSocket, text: String) = socketEvent(revision, id, "message", text)
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, null) }
-                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = socketEvent(id, "close", reason)
-                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = socketEvent(id, "close", "Connection failed")
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = socketEvent(revision, id, "close", reason)
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = socketEvent(revision, id, "close", "Connection failed")
                     })
                 }
-            }.onFailure { socketEvent(id, "close", "WebSocket authorization failed") }
+            }.onFailure { socketEvent(revision, id, "close", "WebSocket authorization failed") }
         }
     }
 
-    private fun socketEvent(id: Long, type: String, data: String = "") {
+    private fun socketEvent(revision: Long, id: Long, type: String, data: String = "") {
         activity.runOnUiThread {
-            if (id != generation || activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+            if (revision != this.revision || id != generation || activity.isDestroyed || activity.isFinishing) return@runOnUiThread
             if (type == "open") action("socket_open")
             if (type == "close") action("socket_close")
             emit(type, id, data)
@@ -173,10 +326,12 @@ internal class CompanionView(
     }
 
     fun destroy() {
+        startup?.let(handler::removeCallbacks)
         generation = 0
         socket?.cancel()
         port?.close()
         io.shutdownNow()
+        updateIo.shutdownNow()
         if (::web.isInitialized) {
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
@@ -185,6 +340,7 @@ internal class CompanionView(
 
     companion object {
         private const val HOST = "appweaver.invalid"
+        private fun host(bundle: CompanionUi.Bundle?) = bundle?.let { "${it.peer.take(32)}.$HOST" } ?: HOST
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
         private val SAFE_PATH = Regex("[A-Za-z0-9_./-]+")
         private val MEDIA_TYPES = mapOf(
@@ -193,6 +349,10 @@ internal class CompanionView(
             "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp",
             "woff" to "font/woff", "woff2" to "font/woff2", "json" to "application/json",
         )
+
+        fun assetMime(path: String): String? = if (SAFE_PATH.matches(path) &&
+            path.split('/').none { it == "." || it == ".." || it.isEmpty() }
+        ) MEDIA_TYPES[path.substringAfterLast('.')] else null
 
         fun isBundled(context: Context): Boolean = try {
             context.assets.open("companion/index.html").use { true }
