@@ -1,72 +1,94 @@
 package org.appweaver.probe
 
 import android.content.Context
-import android.util.AtomicFile
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
-import java.util.concurrent.Semaphore
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 
 /** Only resolves published image paths, through the paired device's pinned client. */
 internal class CompanionIcons(context: Context) {
-    private val directory = File(context.cacheDir, "companion-icons-v1")
-    private val requests = Semaphore(4)
+    private val legacy = File(context.cacheDir, "companion-icons-v1")
+    private val directory = File(context.cacheDir, "companion-icon-archives-v1")
 
-    fun read(path: String, peer: String, device: CompanionDevice?): ByteArray? {
-        val mime = mime(path) ?: return null
-        val key = MessageDigest.getInstance("SHA-256").digest("$peer\n$path".toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val file = File(directory, key)
-        val cached = synchronized(cacheLock) {
-            runCatching { AtomicFile(file).readFully().takeIf { it.size in 1..LIMIT } }.getOrNull()
+    fun read(path: String, peer: String): ByteArray? {
+        if (mime(path) == null) return null
+        val archive = File(directory, "$peer.zip")
+        if (archive.isFile) return runCatching {
+            ZipFile(archive).use { zip ->
+                val entry = zip.getEntry(path) ?: return@use null
+                zip.getInputStream(entry).use { it.readBounded(LIMIT) }
+            }
+        }.getOrNull()
+        val file = File(legacy, digest("$peer\n$path".toByteArray()))
+        return runCatching { file.inputStream().use { it.readBounded(LIMIT) } }.getOrNull()
+    }
+
+    fun sync(device: CompanionDevice): String? {
+        val client = device.client.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
+        val info = client.newCall(device.authorizeIconArchive()).execute().use { response ->
+            if (!response.isSuccessful) return null
+            JSONObject(checkNotNull(response.body).byteStream().readBounded(4096).toString(Charsets.UTF_8))
         }
-        if (device == null || device.uiPeer != peer || (cached != null && System.currentTimeMillis() - file.lastModified() < TTL_MS)) return cached
-        if (!requests.tryAcquire()) return cached
+        val hash = info.getString("sha256")
+        val size = info.getInt("size")
+        check(HASH.matches(hash) && size in 1..MAX_ARCHIVE)
+        val destination = File(directory, "${device.uiPeer}.zip")
+        if (destination.length() == size.toLong() && digest(destination.readBytes()) == hash) return hash
+
+        val bytes = client.newCall(device.authorizeIconArchive(hash)).execute().use { response ->
+            check(response.isSuccessful && response.header("Content-Type") == "application/zip")
+            checkNotNull(response.body).byteStream().readBounded(size)
+        }
+        check(bytes.size == size && digest(bytes) == hash)
+        check(directory.isDirectory || directory.mkdirs())
+        val staged = Files.createTempFile(directory.toPath(), "icons-", ".tmp").toFile()
         try {
-            val bytes = runCatching {
-                val client = device.client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
-                client.newCall(device.authorizeIcon(path)).execute().use { response ->
-                    if (!response.isSuccessful || response.header("Content-Type")?.substringBefore(';') != mime) return@use null
-                    val body = response.body ?: return@use null
-                    if (body.contentLength() > LIMIT) return@use null
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    val input = body.byteStream()
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        if (output.size() + count > LIMIT) return@use null
-                        output.write(buffer, 0, count)
-                    }
-                    output.toByteArray().takeIf { it.isNotEmpty() }
+            staged.writeBytes(bytes)
+            ZipFile(staged).use { zip ->
+                check(zip.size() <= 512)
+                val names = mutableSetOf<String>()
+                var total = 0
+                for (entry in zip.entries()) {
+                    check(!entry.isDirectory && mime(entry.name) != null && names.add(entry.name))
+                    check(entry.size in 1L..LIMIT.toLong())
+                    val data = zip.getInputStream(entry).use { it.readBounded(LIMIT) }
+                    check(data.size.toLong() == entry.size)
+                    total += data.size
+                    check(total <= MAX_TOTAL)
                 }
-            }.getOrNull() ?: return cached
-            runCatching { save(file, bytes) }
-            return bytes
+            }
+            Files.move(staged.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            directory.listFiles()?.filter { it != destination && HASH.matches(it.nameWithoutExtension) && it.extension == "zip" }
+                ?.sortedByDescending(File::lastModified)?.drop(3)?.forEach { it.delete() }
+            return hash
         } finally {
-            requests.release()
+            staged.delete()
         }
     }
 
-    private fun save(file: File, bytes: ByteArray) = synchronized(cacheLock) {
-        val target = AtomicFile(file)
-        val stream = target.startWrite()
-        try {
-            stream.write(bytes)
-            target.finishWrite(stream)
-        } catch (error: Exception) {
-            target.failWrite(stream)
-            throw error
+    private fun InputStream.readBounded(limit: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = read(buffer)
+            if (count == -1) return output.toByteArray()
+            check(output.size() + count <= limit)
+            output.write(buffer, 0, count)
         }
-        directory.listFiles()?.filter { HASH.matches(it.name) }?.sortedByDescending(File::lastModified)
-            ?.drop(128)?.forEach { it.delete() }
     }
 
     companion object {
-        private val cacheLock = Any()
         private const val LIMIT = 256 * 1024
-        private const val TTL_MS = 24 * 60 * 60 * 1000L
+        private const val MAX_TOTAL = 8 * 1024 * 1024
+        private const val MAX_ARCHIVE = 9 * 1024 * 1024
+        private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
         private val HASH = Regex("[a-f0-9]{64}")
         private const val NAME = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
         private val PATH = Regex("(?:builtin-icons|plugin-icons/$NAME)/$NAME\\.(svg|png|webp)", RegexOption.IGNORE_CASE)

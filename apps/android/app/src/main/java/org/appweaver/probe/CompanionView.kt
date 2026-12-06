@@ -33,6 +33,7 @@ internal class CompanionView(
     private lateinit var layout: LinearLayout
     private val io = Executors.newSingleThreadExecutor()
     private val updateIo = Executors.newSingleThreadExecutor()
+    private val iconIo = Executors.newSingleThreadExecutor()
     private val updater = CompanionUi(activity)
     private val icons = CompanionIcons(activity)
     private val handler = Handler(Looper.getMainLooper())
@@ -51,6 +52,7 @@ internal class CompanionView(
     private var generation = 0L
     @Volatile private var device: CompanionDevice? = null
     @Volatile private var iconPeer: String? = null
+    private var iconRevision = ""
     private var snapshot = "{}"
 
     fun show() {
@@ -102,17 +104,17 @@ internal class CompanionView(
                     }
                     val path = if (uri.encodedPath == "/") "index.html" else uri.encodedPath.orEmpty().removePrefix("/")
                     val type = assetMime(path) ?: return missing()
+                    val iconType = CompanionIcons.mime(path)
+                    if (iconType != null) {
+                        if (request.isForMainFrame || uri.encodedQuery?.matches(Regex("icons=[a-f0-9]{64}")) == false) return missing()
+                        val data = (serving?.peer ?: iconPeer)?.let { icons.read(path, it) }
+                        if (data != null) return iconResponse(iconType, data)
+                    }
                     val directory = serving?.directory
                     val stream = try {
                         if (directory == null) activity.assets.open("companion/$path") else java.io.File(directory, path).inputStream()
                     } catch (_: FileNotFoundException) {
-                        val mime = CompanionIcons.mime(path) ?: return missing()
-                        if (request.isForMainFrame || uri.encodedQuery != null) return missing()
-                        val peer = serving?.peer ?: iconPeer
-                        val data = peer?.let { icons.read(path, it, device) }
-                        return WebResourceResponse(if (data == null) "image/svg+xml" else mime, null, 200, "OK",
-                            mapOf("Content-Security-Policy" to "default-src 'none'; sandbox", "X-Content-Type-Options" to "nosniff",
-                                "Cache-Control" to "no-store"), ByteArrayInputStream(data ?: CompanionIcons.placeholder))
+                        return if (iconType == null) missing() else iconResponse("image/svg+xml", CompanionIcons.placeholder)
                     }
                     return WebResourceResponse(type, if (type.startsWith("text/") || type == "application/javascript") "UTF-8" else null,
                         200, "OK", mapOf("Content-Security-Policy" to CSP, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), stream)
@@ -168,6 +170,7 @@ internal class CompanionView(
             updateIo.execute { updater.prune(installed) }
         }
         emit("connection", 0, snapshot)
+        emit("icon_revision", 0, iconRevision)
         emit("ready", 0, (device != null).toString())
         emitUpdate()
     }
@@ -181,7 +184,11 @@ internal class CompanionView(
 
     fun useDevice(next: CompanionDevice?) {
         device = next
-        if (next != null) iconPeer = next.uiPeer
+        if (next != null && iconPeer != next.uiPeer) {
+            iconPeer = next.uiPeer
+            iconRevision = ""
+            if (pageReady) emit("icon_revision", 0, iconRevision)
+        }
         offer = null
         update("idle", "")
         val old = generation
@@ -196,7 +203,17 @@ internal class CompanionView(
             emit("ready", 0, (next != null).toString())
         }
         if (old != 0L) emit("close", old, "")
-        if (next != null) checkUpdate(next)
+        if (next != null) {
+            checkUpdate(next)
+            iconIo.execute {
+                val hash = runCatching { icons.sync(next) }.getOrNull() ?: return@execute
+                activity.runOnUiThread {
+                    if (activity.isDestroyed || activity.isFinishing || device !== next) return@runOnUiThread
+                    iconRevision = hash
+                    if (pageReady) emit("icon_revision", 0, hash)
+                }
+            }
+        }
     }
 
     private fun checkUpdate(current: CompanionDevice) {
@@ -344,6 +361,7 @@ internal class CompanionView(
         port?.close()
         io.shutdownNow()
         updateIo.shutdownNow()
+        iconIo.shutdownNow()
         if (::web.isInitialized) {
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
@@ -373,5 +391,9 @@ internal class CompanionView(
         }
 
         private fun missing() = WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+
+        private fun iconResponse(type: String, data: ByteArray) = WebResourceResponse(type, null, 200, "OK",
+            mapOf("Content-Security-Policy" to "default-src 'none'; sandbox", "X-Content-Type-Options" to "nosniff",
+                "Cache-Control" to "no-store"), ByteArrayInputStream(data))
     }
 }

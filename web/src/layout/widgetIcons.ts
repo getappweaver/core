@@ -3,6 +3,8 @@ import {
   publishedWidgetIconPath,
 } from '@src/web/widget-icon-path';
 
+import { companionIconRevision } from '../socket/companion';
+
 export type WidgetIconSource = {
   source: 'builtin' | 'plugin';
   pluginAlias?: string;
@@ -20,7 +22,10 @@ export function resolveWidgetIconUrl(widget: WidgetIconSource): string | null {
     return raw;
   }
 
-  const asset = (path: string): string => `${import.meta.env.BASE_URL}${path}`;
+  const revision = companionIconRevision();
+
+  const asset = (path: string): string =>
+    `${import.meta.env.BASE_URL}${path}${revision ? `?icons=${revision}` : ''}`;
 
   const path = publishedWidgetIconPath({
     icon: raw,

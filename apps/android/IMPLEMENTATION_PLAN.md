@@ -245,6 +245,12 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   `/api/health` and `/api/commands`. Other HTTP routes and uploads are pending.
 - [x] Serve missing built-in and plugin icons over the authenticated companion
   connection and cache them per peer without requiring **Update UI**.
+- [x] Replace individual icon downloads in the Android wrapper with a per-peer
+  ZIP synced on connect, verified before replacing the old cache.
+  Verified the local ZIP checksum and 20 entries; the unsigned `0.1.12`
+  (`versionCode=13`) release APK built successfully.
+- [ ] Verify on a phone that more than four uncached icons appear after connecting
+  and that reconnecting to an unchanged desktop does not download the ZIP again.
 - [x] Add **Clear history** to the expanded connection history without changing
   the active connection or saved pairing.
 - [ ] On a paired physical phone, cold-open the APK with the internet disconnected
@@ -285,9 +291,9 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   SDK setup published the APK and checksum on `v15.0.0`. Installation of that
   signed APK on the phone remains to be verified.
 - [x] Configure GitHub Actions caching for Docker toolchain layers, Cargo
-  downloads and compilation, and Gradle downloads. Warm caches from Android
-  build changes on `main` so they can be reused across release tags.
-- [ ] Verify cache hits on a GitHub release run after a `main` warm-up and
+  downloads and compilation, and Gradle downloads. Build only on manual
+  dispatch from `main` so each release can populate caches for the next one.
+- [ ] Verify cache hits on a subsequent manually dispatched release and
   compare the toolchain, Cargo, and Gradle timings with the uncached run.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,

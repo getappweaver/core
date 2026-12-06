@@ -71,20 +71,16 @@ and recovery; native wrapper updates are installed as signed APK updates.
 The [Android release workflow](../../.github/workflows/android-release.yml)
 builds the source at the published `vMAJOR.MINOR.PATCH` tag and attaches
 `appweaver-android-arm64.apk` and its `.sha256` file to that GitHub release.
-To backfill a release, run **Android release APK** manually and enter the tag
-of an existing published release that contains the Android build sources.
+After publishing a release, run **Android release APK** manually from `main`
+and enter the tag of the published release that contains the Android build
+sources. Neither pushing nor publishing a release starts the workflow.
 To retry after a workflow fix, start a fresh manual run from the updated
 default branch and enter the same release tag. GitHub's **Re-run jobs** uses
 the original workflow revision.
 Use a new release for a new build; the workflow does not overwrite assets.
-If another Actions workflow publishes the release using `GITHUB_TOKEN`, run
-the Android workflow manually: that token does not trigger release workflows.
-
-Pushes to `main` that change Android build inputs or the workflow warm the
-Docker toolchain layers, Cargo downloads and compilation cache, and Gradle
-dependency cache without publishing an APK. Release runs restore those caches
-when available. Compare the toolchain step and the Cargo and Gradle timings in
-the build log to see how much a warm run saves.
+Each run builds the requested tag and reads and writes the caches on `main`:
+Docker toolchain layers, Cargo downloads and compilation, and Gradle downloads.
+A cold run still builds successfully and populates the caches for later runs.
 
 Before publishing the first release, create a GitHub Actions environment named
 `android-release` and set these environment secrets:
@@ -147,9 +143,12 @@ devices on the same access point and scan a fresh QR.
 Close the card with **×** to reclaim chat space and reopen it from **Account
 menu → FIPS connection**. Closing the card does not disconnect FIPS.
 
-Missing built-in and plugin icons are fetched from the paired desktop over FIPS
-without a UI bundle update. The wrapper caches fetched icons for offline use
-until Android clears the cache and shows a default icon when none is available.
+On connect, the Android wrapper checks the paired desktop's icon archive over
+FIPS. It downloads one ZIP of built-in and installed plugin icons when the
+checksum changes, verifies it, and replaces the cached archive. This works
+independently of **Update UI**. The previous archive remains available offline
+or if a download fails, until Android clears the cache. Icons that are neither
+cached nor bundled have a default placeholder.
 
 The debug candidate supports the command WebSocket and authenticated reads of
 `/api/health` and `/api/commands`. Uploads and additional HTTP routes are not

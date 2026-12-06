@@ -7,6 +7,8 @@ export type CommandSocket = Pick<
 
 const [companionReady, setCompanionReady] = createSignal(false);
 export { companionReady };
+const [companionIconRevision, setCompanionIconRevision] = createSignal('');
+export { companionIconRevision };
 export const isAndroidCompanion = Boolean(
   import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION &&
   typeof window !== 'undefined' &&
@@ -63,6 +65,10 @@ if (isAndroidCompanion) {
 
       if (type === 'ready') {
         setCompanionReady(data === 'true');
+      }
+
+      if (type === 'icon_revision') {
+        setCompanionIconRevision(/^[a-f0-9]{64}$/.test(data) ? data : '');
       }
 
       if (type === 'connection') {

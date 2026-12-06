@@ -772,7 +772,7 @@ Core logs:
 - Consumer plugin identity.
 - Start time, finish time, duration, and typed failure code.
 
-Inputs and outputs are not logged by default because prompts, translated content, credentials, and personal data may be sensitive.
+Successful invocations do not generate per-call logs. Inputs and outputs are not logged by default because prompts, translated content, credentials, and personal data may be sensitive.
 
 After core routes a valid call, execution errors belong to the provider operation implementation. The provider decides how to record partial work, retries, and provider-specific diagnostics. The consumer decides how failures affect its own UI or workflow.
 

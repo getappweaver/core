@@ -103,9 +103,10 @@ internal class CompanionDevice(private val settings: JSONObject) {
         if (manifest) "/api/companion/ui/v1/manifest" else "/api/companion/ui/v1/bundle",
     )
 
-    fun authorizeIcon(path: String): Request {
-        require(CompanionIcons.mime(path) != null)
-        return signGet("/$path")
+    fun authorizeIconArchive(hash: String? = null): Request {
+        require(hash == null || Regex("[a-f0-9]{64}").matches(hash))
+        return signGet(if (hash == null) "/api/companion/icons/v1/manifest"
+            else "/api/companion/icons/v1/archive?sha256=$hash")
     }
 
     private fun signGet(target: String): Request {

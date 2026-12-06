@@ -19,7 +19,7 @@ import {
   parseCapabilityOperationId,
   validateCapabilityContract,
 } from '@src/capabilities/types';
-import { debug, log } from '@src/logger';
+import { log } from '@src/logger';
 
 import {
   CapabilityContractMismatchError,
@@ -497,10 +497,6 @@ export class CapabilityRegistry {
           parsedOutput.error,
         );
       }
-
-      debug(
-        `Capability ${operation.id} completed via ${selection.provider.providerId} for ${callerName(caller)} in ${Date.now() - startedAt}ms`,
-      );
 
       return {
         status: 'success',
