@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.2.0] - 2026-12-06
+
+- feat: companion app downloads the app icons from the server (10f8b316)
+
 ## [v15.1.0] - 2026-12-06
 
-- feat: companion app downloads UI from the server (415b6832)
+- feat: companion app downloads UI from the server (2dece719)
 
 ## [v15.0.1] - 2026-12-06
 

@@ -17,6 +17,7 @@ import {
   discoverLan,
   provisionCompanionTls,
 } from './companion-defaults';
+import { isCompanionIconPath, serveCompanionIcon } from './companion-icons';
 import {
   COMPANION_UI_BUNDLE,
   COMPANION_UI_MANIFEST,
@@ -157,6 +158,7 @@ type CompanionProps = {
   websocket: Bun.WebSocketHandler<WebSocketData>;
   socketData: () => WebSocketData;
   ui: ReturnType<typeof loadCompanionUi>;
+  root: string;
 };
 
 export function startCompanion({
@@ -167,6 +169,7 @@ export function startCompanion({
   websocket,
   socketData,
   ui,
+  root,
 }: CompanionProps) {
   const sockets = new Map<Bun.ServerWebSocket<WebSocketData>, LinkedPhone>();
   const upgrades = new WeakMap<WebSocketData, LinkedPhone>();
@@ -302,7 +305,12 @@ export function startCompanion({
         return response(200, { nonce });
       }
 
-      if (req.method !== 'GET' || (target !== '/ws' && !HTTP.has(target))) {
+      const icon = isCompanionIconPath(target);
+
+      if (
+        req.method !== 'GET' ||
+        (target !== '/ws' && !HTTP.has(target) && !icon)
+      ) {
         return response(404, { error: 'not_found' });
       }
 
@@ -323,6 +331,10 @@ export function startCompanion({
       }
 
       challenges.delete(nonce);
+
+      if (icon) {
+        return serveCompanionIcon(root, target);
+      }
 
       if (target === COMPANION_UI_MANIFEST || target === COMPANION_UI_BUNDLE) {
         if (!ui) {

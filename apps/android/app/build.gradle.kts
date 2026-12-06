@@ -5,6 +5,12 @@ plugins {
 
 val includeCompanion = providers.gradleProperty("appweaverCompanion").map { it == "true" }.orElse(false)
 val companionAssets = rootProject.layout.projectDirectory.dir(".build-cache/companion-assets")
+val launcherResources = layout.buildDirectory.dir("generated/launcher-res")
+val prepareLauncherIcon by tasks.registering(Copy::class) {
+    from(rootProject.file("../../web/public/favicon/android-chrome-192x192.png"))
+    into(launcherResources.map { it.dir("drawable-nodpi") })
+    rename { "appweaver_launcher.png" }
+}
 
 android {
     namespace = "org.appweaver.probe"
@@ -16,8 +22,8 @@ android {
         applicationId = "org.appweaver.probe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.1.10"
+        versionCode = 12
+        versionName = "0.1.11"
         manifestPlaceholders["appLabel"] = "AppWeaver FIPS Probe"
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -26,6 +32,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.getByName("main").res.srcDir(launcherResources)
 
     if (includeCompanion.get()) {
         sourceSets.getByName("debug").assets.srcDir(companionAssets)
@@ -37,6 +45,8 @@ android {
         release { manifestPlaceholders["appLabel"] = "AppWeaver Android Companion" }
     }
 }
+
+tasks.named("preBuild") { dependsOn(prepareLauncherIcon) }
 
 if (includeCompanion.get()) {
     val verifyCompanionAssets by tasks.registering {

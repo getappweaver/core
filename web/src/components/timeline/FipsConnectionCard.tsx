@@ -92,6 +92,16 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
             <summary>
               Connection history ({connection().history.length})
             </summary>
+            <Show when={connection().canClearHistory}>
+              <button
+                type="button"
+                class="web-button"
+                disabled={!connectionControlsReady()}
+                onClick={() => companionConnectionAction('clear')}
+              >
+                Clear history
+              </button>
+            </Show>
             <pre>{connection().history.join('\n')}</pre>
           </details>
         </Show>

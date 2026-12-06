@@ -348,6 +348,7 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
             websocket,
             socketData,
             ui: loadCompanionUi(options.dmBotRoot, options.version),
+            root: options.dmBotRoot,
           });
         }
       } catch (err) {

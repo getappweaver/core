@@ -103,6 +103,11 @@ internal class CompanionDevice(private val settings: JSONObject) {
         if (manifest) "/api/companion/ui/v1/manifest" else "/api/companion/ui/v1/bundle",
     )
 
+    fun authorizeIcon(path: String): Request {
+        require(CompanionIcons.mime(path) != null)
+        return signGet("/$path")
+    }
+
     private fun signGet(target: String): Request {
         val req = Request.Builder().url("$base/api/companion/challenge")
             .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()

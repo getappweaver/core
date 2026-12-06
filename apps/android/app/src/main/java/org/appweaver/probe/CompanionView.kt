@@ -34,6 +34,7 @@ internal class CompanionView(
     private val io = Executors.newSingleThreadExecutor()
     private val updateIo = Executors.newSingleThreadExecutor()
     private val updater = CompanionUi(activity)
+    private val icons = CompanionIcons(activity)
     private val handler = Handler(Looper.getMainLooper())
     private var startup: Runnable? = null
     private var page = ""
@@ -48,7 +49,8 @@ internal class CompanionView(
     private var port: WebMessagePort? = null
     private var socket: WebSocket? = null
     private var generation = 0L
-    private var device: CompanionDevice? = null
+    @Volatile private var device: CompanionDevice? = null
+    @Volatile private var iconPeer: String? = null
     private var snapshot = "{}"
 
     fun show() {
@@ -64,6 +66,7 @@ internal class CompanionView(
         activity.setContentView(layout)
         createWebView()
         val savedPeer = CompanionDevice.saved(activity)?.let { runCatching { CompanionDevice.uiPeer(it) }.getOrNull() }
+        iconPeer = savedPeer
         load(savedPeer?.let(updater::active))
     }
 
@@ -102,7 +105,15 @@ internal class CompanionView(
                     val directory = serving?.directory
                     val stream = try {
                         if (directory == null) activity.assets.open("companion/$path") else java.io.File(directory, path).inputStream()
-                    } catch (_: FileNotFoundException) { return missing() }
+                    } catch (_: FileNotFoundException) {
+                        val mime = CompanionIcons.mime(path) ?: return missing()
+                        if (request.isForMainFrame || uri.encodedQuery != null) return missing()
+                        val peer = serving?.peer ?: iconPeer
+                        val data = peer?.let { icons.read(path, it, device) }
+                        return WebResourceResponse(if (data == null) "image/svg+xml" else mime, null, 200, "OK",
+                            mapOf("Content-Security-Policy" to "default-src 'none'; sandbox", "X-Content-Type-Options" to "nosniff",
+                                "Cache-Control" to "no-store"), ByteArrayInputStream(data ?: CompanionIcons.placeholder))
+                    }
                     return WebResourceResponse(type, if (type.startsWith("text/") || type == "application/javascript") "UTF-8" else null,
                         200, "OK", mapOf("Content-Security-Policy" to CSP, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), stream)
                 }
@@ -170,6 +181,7 @@ internal class CompanionView(
 
     fun useDevice(next: CompanionDevice?) {
         device = next
+        if (next != null) iconPeer = next.uiPeer
         offer = null
         update("idle", "")
         val old = generation
@@ -260,7 +272,7 @@ internal class CompanionView(
                         emit("connection", 0, snapshot)
                         emit("ready", 0, (current != null).toString())
                     }
-                    "connection_connect", "connection_scan", "connection_copy" -> action(body.getString("type"))
+                    "connection_connect", "connection_scan", "connection_copy", "connection_clear" -> action(body.getString("type"))
                     "connection_update" -> updateAction()
                     "open" -> {
                         if (current == null) {

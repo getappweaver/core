@@ -188,8 +188,9 @@ export function AndroidAppModal(props: {
           <div class="modal-body">
             <AndroidReleaseDownload />
             <p>
-              2. Generate a pairing QR and tap Scan (New) in the installed app.
-              The code expires in two minutes and can only be used once.
+              <strong>2.</strong> Generate a pairing QR and tap Scan (New) in
+              the installed app. The code expires in two minutes and can only be
+              used once.
             </p>
             <Show when={!canPair}>
               <p role="status">
@@ -207,12 +208,17 @@ export function AndroidAppModal(props: {
             </button>
             <Show when={qr()}>
               {(src) => (
-                <p>
+                <p class="android-pairing-qr">
                   <img
                     src={src()}
                     width="320"
-                    style={{ 'max-width': '100%' }}
+                    height="320"
                     alt="One-time Android pairing QR"
+                    tabIndex={-1}
+                    onLoad={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      event.currentTarget.scrollIntoView({ block: 'center' });
+                    }}
                   />
                 </p>
               )}

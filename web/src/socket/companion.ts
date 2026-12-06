@@ -19,6 +19,7 @@ const [connection, setConnection] = createSignal({
   status: 'Disconnected',
   busy: false,
   history: [] as string[],
+  canClearHistory: false,
 });
 
 const [connectionControlsReady, setConnectionControlsReady] =
@@ -91,7 +92,7 @@ if (isAndroidCompanion) {
 }
 
 export function companionConnectionAction(
-  action: 'connect' | 'scan' | 'copy' | 'update',
+  action: 'connect' | 'scan' | 'copy' | 'update' | 'clear',
 ): void {
   setConnectionCopied(false);
   port?.postMessage(JSON.stringify({ type: `connection_${action}` }));

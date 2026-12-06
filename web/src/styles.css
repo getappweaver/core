@@ -1552,6 +1552,23 @@ pre {
   overflow: auto;
 }
 
+.android-release-download {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.android-pairing-qr {
+  text-align: center;
+}
+
+.android-release-download img,
+.android-pairing-qr img {
+  max-width: 100%;
+  height: auto;
+}
+
 .android-linked-phones {
   list-style: none;
   padding: 0;

@@ -1,6 +1,12 @@
 name: Android release APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-release.yml'
+      - 'apps/android/**'
+      - '!apps/android/**/*.md'
   release:
     types: [published]
   workflow_dispatch:
@@ -14,16 +20,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release-${{ github.event.release.tag_name || inputs.release_tag }}
+  group: android-release-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      CARGO_CACHE_PATHS: |
+        apps/android/.build-cache/cargo/registry
+        apps/android/.build-cache/cargo/git
+        apps/android/native/target
+      GRADLE_CACHE_PATHS: |
+        apps/android/.build-cache/gradle/wrapper/dists
+        apps/android/.build-cache/gradle/caches/modules-2/files-2.1
+        apps/android/.build-cache/gradle/caches/modules-2/metadata-*
     outputs:
       tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Resolve published release
+        if: github.event_name != 'push'
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,8 +54,39 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ steps.release.outputs.tag }}
+          ref: ${{ steps.release.outputs.tag && format('refs/tags/{0}', steps.release.outputs.tag) || github.sha }}
           persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build Android toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: .github
+          file: apps/android/Dockerfile
+          platforms: linux/amd64
+          tags: appweaver-android-builder
+          load: true
+          cache-from: type=gha,scope=android-toolchain-amd64
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=android-toolchain-amd64,mode=max,ignore-error=true' || '' }}
+
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CARGO_CACHE_PATHS }}
+          key: android-cargo-v1-${{ hashFiles('apps/android/Dockerfile', 'apps/android/native/Cargo.toml', 'apps/android/native/Cargo.lock') }}-${{ hashFiles('apps/android/native/src/**', 'apps/android/native/build.rs') }}
+          restore-keys: |
+            android-cargo-v1-${{ hashFiles('apps/android/Dockerfile', 'apps/android/native/Cargo.toml', 'apps/android/native/Cargo.lock') }}-
+
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.GRADLE_CACHE_PATHS }}
+          key: android-gradle-v1-${{ hashFiles('apps/android/Dockerfile', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}-${{ hashFiles('apps/android/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/app/build.gradle.kts') }}
+          restore-keys: |
+            android-gradle-v1-${{ hashFiles('apps/android/Dockerfile', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}-
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -53,23 +100,37 @@ jobs:
           bun run web:pwa-icons
           bunx --no-install vite build --config web/vite.config.ts --outDir "$PWD/apps/android/.build-cache/companion-assets/companion" --emptyOutDir
 
-      - name: Build Android toolchain image
-        run: docker build --platform linux/amd64 -t appweaver-android-builder - < apps/android/Dockerfile
-
       - name: Build native library and unsigned APK
         run: |
           docker run --rm --platform linux/amd64 \
             --user "$(id -u):$(id -g)" \
             -e HOME=/workspace/apps/android/.build-cache \
+            -e CARGO_HOME=/workspace/apps/android/.build-cache/cargo \
+            -e CARGO_TARGET_DIR=/workspace/apps/android/native/target \
             -e JAVA_TOOL_OPTIONS=-Duser.home=/workspace/apps/android/.build-cache \
             -e GRADLE_USER_HOME=/workspace/apps/android/.build-cache/gradle \
             -e ANDROID_USER_HOME=/workspace/apps/android/.build-cache/android-user \
             -v "$PWD:/workspace" appweaver-android-builder bash -ec '
-              (cd native && cargo ndk -t arm64-v8a -P 26 -o ../app/src/main/jniLibs build --release --locked)
-              bash ./gradlew --no-daemon --console=plain -PappweaverCompanion=true :app:assembleRelease
+              (cd native && time cargo ndk -t arm64-v8a -P 26 -o ../app/src/main/jniLibs build --release --locked)
+              time bash ./gradlew --no-daemon --console=plain -PappweaverCompanion=true :app:assembleRelease
             '
 
+      - name: Save Cargo cache on main
+        if: github.event_name == 'push' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CARGO_CACHE_PATHS }}
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+      - name: Save Gradle cache on main
+        if: github.event_name == 'push' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.GRADLE_CACHE_PATHS }}
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
         with:
           name: appweaver-android-unsigned
           path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -77,6 +138,7 @@ jobs:
           retention-days: 1
 
   publish:
+    if: github.event_name != 'push'
     needs: build
     runs-on: ubuntu-24.04
     environment: android-release

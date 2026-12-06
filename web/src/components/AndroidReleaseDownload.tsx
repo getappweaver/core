@@ -130,12 +130,26 @@ export function AndroidReleaseDownload() {
 
   return (
     <>
-      <p>1. Install the AppWeaver Android Companion App.</p>
-      <a href={url()} target="_blank" rel="noopener noreferrer">
-        {download()?.best
-          ? `Download Android APK · ${download()?.best}`
-          : 'Browse GitHub Releases'}
-      </a>
+      <p>
+        <strong>1.</strong> Install the AppWeaver Android Companion App.
+      </p>
+      <div class="android-release-download">
+        <Show when={qr()?.href === url() && qr()?.image}>
+          {(src) => (
+            <img
+              src={src()}
+              width="160"
+              height="160"
+              alt="Scan to open GitHub Releases"
+            />
+          )}
+        </Show>
+        <a href={url()} target="_blank" rel="noopener noreferrer">
+          {download()?.best
+            ? `Download Android APK · ${download()?.best}`
+            : 'Browse GitHub Releases'}
+        </a>
+      </div>
       <Show when={download.loading}>
         <p role="status">Looking for a matching Android release…</p>
       </Show>
@@ -172,18 +186,6 @@ export function AndroidReleaseDownload() {
       </Show>
       <Show when={!download.loading && download() === null}>
         <p>Could not check for a matching Android APK.</p>
-      </Show>
-      <Show when={qr()?.href === url() && qr()?.image}>
-        {(src) => (
-          <p>
-            <img
-              src={src()}
-              width="160"
-              height="160"
-              alt="Scan to open GitHub Releases"
-            />
-          </p>
-        )}
       </Show>
     </>
   );

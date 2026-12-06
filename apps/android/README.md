@@ -80,6 +80,12 @@ Use a new release for a new build; the workflow does not overwrite assets.
 If another Actions workflow publishes the release using `GITHUB_TOKEN`, run
 the Android workflow manually: that token does not trigger release workflows.
 
+Pushes to `main` that change Android build inputs or the workflow warm the
+Docker toolchain layers, Cargo downloads and compilation cache, and Gradle
+dependency cache without publishing an APK. Release runs restore those caches
+when available. Compare the toolchain step and the Cargo and Gradle timings in
+the build log to see how much a warm run saves.
+
 Before publishing the first release, create a GitHub Actions environment named
 `android-release` and set these environment secrets:
 
@@ -95,6 +101,7 @@ can install updates in place. Increase `versionCode` in
 [`app/build.gradle.kts`](app/build.gradle.kts) for every APK release. The signed
 release uses application ID `org.appweaver.android` and can coexist with the
 debug probe; the first release install needs its own VPN consent and pairing.
+Upgrade the release APK in place with the same signing key to retain pairing.
 
 **Account menu → Android App** shows a download QR and link for the newest
 stable GitHub release at or below the running desktop version that has the
@@ -134,8 +141,15 @@ pinned above the composer as the timeline scrolls. Its copy toolbar button
 works even when minimized and exports the full retained history (up to 1,000 events), including
 previous launches, timestamps, elapsed times, and fallbacks. The history is
 stored on the phone and remains available when all paths fail.
+Use **Clear history** inside the expanded history to remove saved diagnostics
+without disconnecting. If first pairing times out on Wi-Fi, try putting both
+devices on the same access point and scan a fresh QR.
 Close the card with **×** to reclaim chat space and reopen it from **Account
 menu → FIPS connection**. Closing the card does not disconnect FIPS.
+
+Missing built-in and plugin icons are fetched from the paired desktop over FIPS
+without a UI bundle update. The wrapper caches fetched icons for offline use
+until Android clears the cache and shows a default icon when none is available.
 
 The debug candidate supports the command WebSocket and authenticated reads of
 `/api/health` and `/api/commands`. Uploads and additional HTTP routes are not

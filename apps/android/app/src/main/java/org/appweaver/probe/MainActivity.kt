@@ -258,7 +258,19 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Probe log copied", Toast.LENGTH_SHORT).show()
         }
         result = label("")
-        if (!CompanionView.isBundled(this)) pendingSettings = savedInstanceState?.getString("pendingSettings")?.let { JSONObject(it) }
+        pendingSettings = savedInstanceState?.getString("pendingSettings")?.let { JSONObject(it) }
+        if (pendingSettings != null) savedInstanceState?.getString("companionPermissionRun")?.let { state ->
+            val saved = JSONObject(state)
+            val server = saved.getJSONObject("server")
+            val modes = saved.getJSONArray("modes").let { items ->
+                List(items.length()) { Transport.valueOf(items.getString(it)) }
+            }
+            val enrolling = saved.getBoolean("enrolling")
+            if (enrolling) pairingTicket = server
+            companion = CompanionConnect(server, modes, enrolling, index = saved.getInt("index"), launched = true)
+            connectionState = "Waiting for VPN permission"
+            connectionBusy = true
+        }
         enrollmentScan = savedInstanceState?.getBoolean("enrollmentScan") ?: false
         modePicker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = refresh()
@@ -316,7 +328,10 @@ class MainActivity : Activity() {
                 .put("mode", mode.key)
             saveFields(webPort)
             val permission = VpnService.prepare(this)
-            if (permission == null) connect() else startActivityForResult(permission, 1)
+            if (permission == null) connect() else {
+                if (companion != null) connectionEvent("Waiting for VPN permission")
+                startActivityForResult(permission, 1)
+            }
         } catch (failure: Exception) {
             pendingSettings = null
             notifyUser(failure.message ?: "Invalid settings")
@@ -362,7 +377,13 @@ class MainActivity : Activity() {
         if (requestCode == 1) {
             if (resultCode == RESULT_OK) {
                 companion?.deadline = SystemClock.elapsedRealtime() + 12_000
-                connect()
+                if (companion?.enrolling == true && (pairingTicket?.optLong("expires") ?: 0L) <= System.currentTimeMillis()) {
+                    pendingSettings = null
+                    failCompanion("Pairing code expired — generate a new QR")
+                } else {
+                    if (companion != null) connectionEvent("VPN permission granted; continuing connection")
+                    connect()
+                }
             } else {
                 pendingSettings = null
                 if (companion != null) failCompanion("VPN permission not granted")
@@ -380,6 +401,11 @@ class MainActivity : Activity() {
         outState.putString("lanEndpoint", lanEndpoint.text.toString())
         outState.putString("mode", selectedMode().key)
         outState.putString("pendingSettings", pendingSettings?.toString())
+        if (pendingSettings != null) companion?.let { run ->
+            outState.putString("companionPermissionRun", JSONObject().put("server", run.server)
+                .put("modes", JSONArray(run.modes.map { it.name })).put("index", run.index)
+                .put("enrolling", run.enrolling).toString())
+        }
         outState.putBoolean("enrollmentScan", enrollmentScan)
         super.onSaveInstanceState(outState)
     }
@@ -453,6 +479,11 @@ class MainActivity : Activity() {
                 )
                 companionView?.copied()
             }
+            "connection_clear" -> if (foreground) {
+                connectionHistory.clear()
+                historyPrefs.edit().remove("events").apply()
+                publishConnection()
+            }
             "socket_open" -> connectionEvent("Connected via ${connectedPath ?: "FIPS"}", busy = false)
             "socket_close" -> if (connectionState != "Chat disconnected; reconnecting") {
                 connectionEvent("Chat disconnected; reconnecting", busy = false)
@@ -471,12 +502,13 @@ class MainActivity : Activity() {
 
     private fun publishConnection() {
         companionView?.updateConnection(JSONObject().put("status", connectionState).put("busy", connectionBusy)
-            .put("history", JSONArray(connectionHistory)))
+            .put("history", JSONArray(connectionHistory)).put("canClearHistory", true))
     }
 
     private fun scanQr(enrollment: Boolean) {
         enrollmentScan = enrollment
         IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setOrientationLocked(false)
             .setBeepEnabled(false).setPrompt(if (enrollment) "Scan the AppWeaver pairing QR" else "Scan AppWeaver peer settings")
             .initiateScan()
     }
@@ -598,7 +630,8 @@ class MainActivity : Activity() {
         val result = "${run.modes[run.index].label}: $reason (${elapsed} ms)"
         connectionEvent(result)
         if (run.index + 1 >= run.modes.size) {
-            failCompanion("All available paths failed")
+            failCompanion(if (run.enrolling) "All available paths failed. On Wi-Fi, try putting both devices on the same access point and scan a fresh QR."
+                else "All available paths failed")
             return
         }
         run.index++

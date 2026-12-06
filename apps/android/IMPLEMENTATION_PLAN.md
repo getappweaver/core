@@ -199,7 +199,9 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 
 - [x] Add download link and QR selection to the desktop **Android App** modal:
   recommend the newest stable APK release at or below the running desktop
-  version, with a separate desktop update hint if a newer pair exists.
+  version, with a separate desktop update hint if a newer pair exists. Show the
+  release QR centered above its link, center the pairing QR, and emphasize the
+  two step numbers.
 - [x] Add a linked phones list to the modal with device model, link time, last
   authenticated command connection, and removal of selected devices. Preserve
   existing authorizations when moving from one phone to multiple phones.
@@ -211,6 +213,19 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   one-time redemption, and persistent device registry. Validate first pairing
   both on the LAN and via cellular, including reaching enrollment before the
   phone has a device authorization record.
+- [x] Focus and scroll the pairing QR into view after it loads in the desktop
+  **Android App** dialog.
+- [ ] Investigate first-use camera permission and scanner orientation. The
+  release APK briefly displayed the scanner in landscape while held upright,
+  then returned to portrait after camera permission was granted. Check whether
+  this is related to the first pairing attempt stalling before QR redemption.
+- [x] Keep the scanner in portrait and restore the pending connection if
+  Android recreates the activity while the VPN consent dialog is open.
+- [x] Add a same-access-point troubleshooting hint when all connection paths
+  fail during pairing. The `v15.1.0` release APK paired when both devices used
+  the same access point, after LAN and Nostr UDP timed out with the Mac on the
+  extender and the phone on the main router. The cause of the cross-AP failure
+  has not been confirmed.
 - [ ] Add device auth to the approved HTTP and WebSocket surfaces. Verify that
   a reused or expired QR cannot enroll a phone, an unpaired mesh peer cannot use
   the API, and replayed proofs are rejected. Verify revocation from the local UI
@@ -228,6 +243,10 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   `.fips` DNS until the literal mesh-address path works.
   The first candidate wires command WebSockets plus signed GET requests for
   `/api/health` and `/api/commands`. Other HTTP routes and uploads are pending.
+- [x] Serve missing built-in and plugin icons over the authenticated companion
+  connection and cache them per peer without requiring **Update UI**.
+- [x] Add **Clear history** to the expanded connection history without changing
+  the active connection or saved pairing.
 - [ ] On a paired physical phone, cold-open the APK with the internet disconnected
   on the home LAN. Confirm authenticated HTTP, a live command stream, and WebSocket
   reconnect without signer interaction. Repeat on cellular with transit and
@@ -249,6 +268,12 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 - [ ] Document the Intel Mac FIPS binary setup and ship a signed ARM64 APK build.
   Check Android VPN consent, foreground-service lifecycle, process recreation,
   VPN conflicts, and ordinary internet access while connected.
+- [x] Bundle the AppWeaver logo as the Android launcher icon in the companion
+  APK (`0.1.11`, `versionCode=12`). The unsigned release APK built locally.
+- [ ] Verify an in-place upgrade from the GitHub `v15.1.0` APK preserves pairing
+  with the same signing key. On a phone, check the launcher icon, on-demand app
+  icons before **Update UI**, offline icon reuse, first-run camera/VPN consent,
+  and clearing diagnostics while connected.
 - [ ] Publish the signed **AppWeaver Android Companion App** APK as a GitHub
   Releases asset and verify the desktop modal's download link.
   The release workflow builds from the release tag, signs in the
@@ -256,9 +281,14 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   Verified the release build locally: package `org.appweaver.android`, bundled
   web UI and ARM64 FIPS library, valid APK signature with a disposable key,
   and 16 KiB ZIP alignment. The first GitHub run reached the publish job but
-  stopped because `sdkmanager` was missing. The publish job now sets up Java
-  and the Android SDK explicitly; a successful GitHub run and a signed release
-  install on the phone are pending.
+  stopped because `sdkmanager` was missing. A later run with explicit Java and
+  SDK setup published the APK and checksum on `v15.0.0`. Installation of that
+  signed APK on the phone remains to be verified.
+- [x] Configure GitHub Actions caching for Docker toolchain layers, Cargo
+  downloads and compilation, and Gradle downloads. Warm caches from Android
+  build changes on `main` so they can be reused across release tags.
+- [ ] Verify cache hits on a GitHub release run after a `main` warm-up and
+  compare the toolchain, Cargo, and Gradle timings with the uncached run.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
   publish the same signed ARM64 APK used for GitHub Releases, and verify
