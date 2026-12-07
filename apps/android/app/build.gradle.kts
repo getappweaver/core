@@ -22,8 +22,8 @@ android {
         applicationId = "org.appweaver.probe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.1.12"
+        versionCode = 15
+        versionName = "0.1.14"
         manifestPlaceholders["appLabel"] = "AppWeaver FIPS Probe"
         ndk { abiFilters += "arm64-v8a" }
     }

@@ -1,8 +1,115 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isIPv6 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { log } from '@src/logger';
+
+export const FIPSCTL_CANDIDATES = [
+  'fipsctl',
+  '/usr/local/bin/fipsctl',
+  '/opt/homebrew/bin/fipsctl',
+] as const;
+
+export type CompanionMeshPeer = {
+  npub: string;
+  udp: string | null;
+  tcp: string | null;
+};
+
+export const TEST_MESH_PEER: CompanionMeshPeer = {
+  npub: 'npub1qmc3cvfz0yu2hx96nq3gp55zdan2qclealn7xshgr448d3nh6lks7zel98',
+  udp: 'test-us01.fips.network:2121',
+  tcp: 'test-us01.fips.network:443',
+};
+const exec = promisify(execFile);
+
+export function maintainCompanionMeshPeer(
+  bin: string,
+  getPeer: () => CompanionMeshPeer | null,
+) {
+  let previous: CompanionMeshPeer | null = null;
+  let next = 0;
+  let pending = false;
+  let failed = false;
+
+  const check = async () => {
+    if (pending) {
+      return;
+    }
+
+    const peer = getPeer();
+
+    if (!peer) {
+      return;
+    }
+
+    const transports = (['udp', 'tcp'] as const).filter((type) => peer[type]);
+
+    if (!transports.length) {
+      return;
+    }
+
+    if (peer !== previous) {
+      previous = peer;
+      next = 0;
+      failed = false;
+    }
+
+    pending = true;
+    try {
+      const { stdout } = await exec(bin, ['show', 'peers'], { timeout: 3000 });
+
+      const { peers } = JSON.parse(stdout) as {
+        peers: { npub: string; connectivity: string }[];
+      };
+
+      if (peer !== getPeer()) {
+        return;
+      }
+
+      if (
+        peers.some(
+          (entry) =>
+            entry.npub === peer.npub && entry.connectivity === 'connected',
+        )
+      ) {
+        next = 0;
+      } else {
+        const type = transports[next];
+        next = (next + 1) % transports.length;
+        const endpoint = peer[type];
+
+        if (!endpoint) {
+          return;
+        }
+
+        await exec(bin, ['connect', peer.npub, endpoint, type], {
+          timeout: 3000,
+        });
+      }
+
+      failed = false;
+    } catch {
+      if (!failed) {
+        log.warn(
+          `Could not request FIPS peering with ${peer.npub}; will retry.`,
+        );
+      }
+
+      failed = true;
+    } finally {
+      pending = false;
+    }
+  };
+
+  void check();
+  setInterval(() => void check(), 60_000).unref();
+
+  return check;
+}
 
 function command(
   name: string,
@@ -18,19 +125,23 @@ function command(
 }
 
 export function discoverFips() {
-  for (const bin of [
-    'fipsctl',
-    '/usr/local/bin/fipsctl',
-    '/opt/homebrew/bin/fipsctl',
-  ]) {
+  for (const bin of FIPSCTL_CANDIDATES) {
     try {
       const status = JSON.parse(command(bin, ['show', 'status'])) as {
         npub?: string;
         ipv6_addr?: string;
+        persistent?: boolean;
+        tun_state?: string;
       };
 
       if (status.npub && status.ipv6_addr) {
-        return { bin, npub: status.npub, host: status.ipv6_addr };
+        return {
+          bin,
+          npub: status.npub,
+          host: status.ipv6_addr,
+          persistent: status.persistent ?? null,
+          tunnel: status.tun_state ?? null,
+        };
       }
     } catch {
       /* Try standard installation locations if PATH is incomplete. */

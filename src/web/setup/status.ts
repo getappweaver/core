@@ -1,8 +1,16 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { getDmCommandPrefix, getLinting, getWorkspaceTarget } from '@src/db';
 import { parseRelayUrls } from '@src/env';
 import { findExecutablePath } from '@src/executable';
 import { getNativePiperStatus } from '@src/web/native-tts';
 
+import {
+  discoverFips,
+  discoverLan,
+  FIPSCTL_CANDIDATES,
+} from '../companion-defaults';
 import type { WebRouteContext } from '../routes';
 
 type EnvStatus = {
@@ -65,7 +73,49 @@ export type SetupStatus = {
     serviceEnabled: boolean;
   };
   dependencies: SetupDependencyStatus[];
+  fips: ReturnType<typeof fipsSetupStatus>;
 };
+
+function fipsSetupStatus() {
+  const node = discoverFips();
+
+  const tool =
+    FIPSCTL_CANDIDATES.map(findExecutablePath).find((path) => path !== null) ??
+    node?.bin ??
+    null;
+
+  const standardConfig =
+    process.platform === 'darwin' || process.platform === 'freebsd'
+      ? '/usr/local/etc/fips/fips.yaml'
+      : process.platform === 'linux'
+        ? '/etc/fips/fips.yaml'
+        : process.platform === 'win32' && process.env.ProgramData
+          ? join(process.env.ProgramData, 'fips', 'fips.yaml')
+          : null;
+
+  let configFileFound = false;
+
+  if (standardConfig) {
+    try {
+      configFileFound = statSync(standardConfig).isFile();
+    } catch {
+      // The service may use a custom path or restrict access to its config.
+    }
+  }
+
+  return {
+    platform: process.platform,
+    architecture: process.arch,
+    tool,
+    meshAddress: node?.host ?? null,
+    lanEndpoint: node ? discoverLan(node.bin) || null : null,
+    persistent: node?.persistent ?? null,
+    tunnel: node?.tunnel ?? null,
+    standardConfig: tool || configFileFound ? standardConfig : null,
+    configFileFound,
+    companionDisabled: process.env.BOT_COMPANION_ENABLED === '0',
+  };
+}
 
 function dependencyStatus(props: DependencyStatusProps): SetupDependencyStatus {
   const path = findExecutablePath(props.command);
@@ -151,6 +201,7 @@ function hasEnv(name: string): boolean {
 export function createSetupStatus(ctx: WebRouteContext): SetupStatus {
   const relays = parseRelayUrls(process.env.BOT_RELAYS ?? '');
   const piper = getNativePiperStatus(ctx.dmBotRoot);
+  const fips = fipsSetupStatus();
 
   const env: EnvStatus = {
     botKey: hasEnv('BOT_KEY'),
@@ -194,6 +245,20 @@ export function createSetupStatus(ctx: WebRouteContext): SetupStatus {
       libraryPath: piper.libraryPath,
       serviceEnabled: piper.serviceEnabled,
     },
-    dependencies: setupDependencies(piper.binaryExists),
+    fips,
+    dependencies: [
+      ...setupDependencies(piper.binaryExists),
+      {
+        name: 'FIPS (Android Companion)',
+        command: 'fipsctl',
+        path: fips.tool,
+        installed: fips.tool !== null,
+        required: false,
+        installHint:
+          'See FIPS for Android Companion below to install and configure the upstream service.',
+        installUrl: '#setup-fips',
+        installCommand: null,
+      },
+    ],
   };
 }

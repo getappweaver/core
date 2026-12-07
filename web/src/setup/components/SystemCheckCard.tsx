@@ -55,7 +55,11 @@ export function SystemCheckCard(props: { status: SetupStatus }): JSX.Element {
                   {dependency.installHint}{' '}
                   <Show when={dependency.installUrl}>
                     {(url) => (
-                      <a href={url()} target="_blank" rel="noreferrer">
+                      <a
+                        href={url()}
+                        target={url().startsWith('#') ? undefined : '_blank'}
+                        rel="noreferrer"
+                      >
                         Open install guide
                       </a>
                     )}

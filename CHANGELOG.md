@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.4.0] - 2026-12-08
+
+- feat: enhance Android companion with transit node settings (5e87c31b)
+
 ## [v15.3.0] - 2026-12-06
 
-- feat: [companion] add icon zip functionality (4267228f)
+- feat: [companion] add icon zip functionality (aed6558c)
 
 ## [v15.2.0] - 2026-12-06
 

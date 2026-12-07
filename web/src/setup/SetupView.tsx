@@ -13,6 +13,7 @@ import { useConnect } from '../connect/useConnect';
 import { useNostrAuth } from '../contexts/NostrAuthContext';
 
 import { CashuSetupCard } from './components/CashuSetupCard';
+import { FipsSetupCard } from './components/FipsSetupCard';
 import { NostrToolingCard } from './components/NostrToolingCard';
 import { OpenCodeAuthCard } from './components/OpenCodeAuthCard';
 import { PiperSetupCard } from './components/PiperSetupCard';
@@ -221,6 +222,10 @@ export function SetupView(): JSX.Element {
                     token={setupToken()!}
                     status={loaded()}
                     onSaved={() => void refetch()}
+                  />
+                  <FipsSetupCard
+                    status={loaded().fips}
+                    onRefresh={() => void refetch()}
                   />
                   <PiperSetupCard
                     token={setupToken()!}

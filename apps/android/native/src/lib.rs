@@ -88,7 +88,8 @@ fn start(fd: jint, settings: Settings) -> Result<String> {
         "Desktop and phone must have distinct keys"
     );
     let rendezvous = settings.mode == "nostr";
-    let transit_mode = settings.mode == "tcp";
+    let tcp = settings.mode == "tcp";
+    let transit_mode = tcp || settings.mode == "mesh-udp";
     ensure!(
         rendezvous || transit_mode || settings.mode == "lan",
         "Unknown probe mode"
@@ -116,8 +117,8 @@ fn start(fd: jint, settings: Settings) -> Result<String> {
         );
         &settings.endpoint
     };
-    let transport = if transit_mode { "tcp" } else { "udp" };
-    let transport_config = if transit_mode {
+    let transport = if tcp { "tcp" } else { "udp" };
+    let transport_config = if tcp {
         json!({"tcp":{}})
     } else {
         json!({"udp":{"bind_addr":"0.0.0.0:0","advertise_on_nostr":rendezvous,"public":false}})

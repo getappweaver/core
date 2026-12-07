@@ -10,6 +10,16 @@ type LinkedPhone = {
   lastConnectedAt: number | null;
 };
 
+type TransitSettings = {
+  enabled: boolean;
+  hostname: string;
+  udpPort: string;
+  tcpPort: string;
+  npub: string;
+};
+
+const TEST_HOST = 'test-us01.fips.network';
+
 const formatTime = (time: number | null, missing: string) =>
   time === null ? missing : new Date(time).toLocaleString();
 
@@ -24,6 +34,9 @@ export function AndroidAppModal(props: {
   const [selected, setSelected] = createSignal<string[]>([]);
   const [phoneStatus, setPhoneStatus] = createSignal('');
   const [managing, setManaging] = createSignal(false);
+  const [transit, setTransit] = createSignal<TransitSettings | null>(null);
+  const [transitDirty, setTransitDirty] = createSignal(false);
+  const [transitStatus, setTransitStatus] = createSignal('');
 
   const canPair =
     window.location.protocol === 'https:' ||
@@ -41,13 +54,23 @@ export function AndroidAppModal(props: {
     path,
     method,
     ids,
+    settings,
   }: {
-    path: 'pair' | 'devices';
+    path: 'pair' | 'devices' | 'transit';
     method: 'GET' | 'POST' | 'DELETE';
     ids: string[];
+    settings: TransitSettings | null;
   }) {
     const endpoint = new URL(`/api/companion/${path}`, window.location.origin);
     endpoint.searchParams.set('nonce', window.crypto.randomUUID());
+
+    if (settings) {
+      endpoint.searchParams.set('enabled', settings.enabled ? '1' : '0');
+      for (const field of ['hostname', 'udpPort', 'tcpPort', 'npub'] as const) {
+        endpoint.searchParams.set(field, settings[field]);
+      }
+    }
+
     for (const id of ids) {
       endpoint.searchParams.append('device', id);
     }
@@ -66,6 +89,11 @@ export function AndroidAppModal(props: {
     });
 
     if (!res.ok) {
+      if (res.status === 400 && path === 'transit') {
+        const body = (await res.json()) as { error: string };
+        throw new Error(body.error);
+      }
+
       throw new Error(
         res.status === 404
           ? 'Companion controls unavailable. Check that AppWeaver is up to date and can reach the desktop FIPS daemon.'
@@ -87,7 +115,12 @@ export function AndroidAppModal(props: {
     setManaging(true);
     setPhoneStatus('');
     try {
-      const res = await companionRequest({ path: 'devices', method, ids });
+      const res = await companionRequest({
+        path: 'devices',
+        method,
+        ids,
+        settings: null,
+      });
 
       if (method === 'DELETE') {
         setPhones(
@@ -103,8 +136,16 @@ export function AndroidAppModal(props: {
           ids.length === 1 ? 'Linked phone removed.' : 'Linked phones removed.',
         );
       } else {
-        const { devices } = (await res.json()) as { devices: LinkedPhone[] };
+        const { devices, transit: saved } = (await res.json()) as {
+          devices: LinkedPhone[];
+          transit?: TransitSettings;
+        };
+
         setPhones(devices);
+
+        if (!transitDirty()) {
+          setTransit(saved ?? null);
+        }
       }
 
       setSelected([]);
@@ -121,8 +162,61 @@ export function AndroidAppModal(props: {
 
   onMount(() => void manage('GET'));
 
+  function editTransit(update: Partial<TransitSettings>) {
+    const current = transit();
+
+    if (!current) {
+      return;
+    }
+
+    setTransit({ ...current, ...update });
+    setTransitDirty(true);
+    setTransitStatus('');
+    setQr('');
+    setStatus('');
+    window.clearTimeout(timeout);
+  }
+
+  async function saveTransit() {
+    const settings = transit();
+
+    if (!canPair || !settings || !transitDirty() || managing() || busy()) {
+      return;
+    }
+
+    setManaging(true);
+    setTransitStatus('');
+    try {
+      const res = await companionRequest({
+        path: 'transit',
+        method: 'POST',
+        ids: [],
+        settings,
+      });
+
+      const { transit: saved } = (await res.json()) as {
+        transit: TransitSettings;
+      };
+
+      setTransit(saved);
+      setTransitDirty(false);
+
+      setTransitStatus(
+        'Saved. Scan a new pairing QR to update an already linked phone.',
+      );
+    } catch (error) {
+      setTransitStatus(
+        error instanceof Error
+          ? error.message
+          : 'Could not save transit settings.',
+      );
+    } finally {
+      setManaging(false);
+    }
+  }
+
   async function generatePairingQr() {
-    if (!canPair) {
+    if (!canPair || transitDirty()) {
       return;
     }
 
@@ -136,6 +230,7 @@ export function AndroidAppModal(props: {
         path: 'pair',
         method: 'POST',
         ids: [],
+        settings: null,
       });
 
       const ticket = (await res.json()) as { expires: number };
@@ -186,9 +281,14 @@ export function AndroidAppModal(props: {
             </button>
           </header>
           <div class="modal-body">
+            <p>
+              <strong>1.</strong> <a href="/setup#setup-fips">Set up FIPS</a> on
+              the AppWeaver host. If FIPS is already running, check its status
+              in Setup.
+            </p>
             <AndroidReleaseDownload />
             <p>
-              <strong>2.</strong> Generate a pairing QR and tap Scan (New) in
+              <strong>3.</strong> Generate a pairing QR and tap Scan (New) in
               the installed app. The code expires in two minutes and can only be
               used once.
             </p>
@@ -198,10 +298,98 @@ export function AndroidAppModal(props: {
                 pairing code or manage linked phones.
               </p>
             </Show>
+            <Show when={transit()}>
+              {(settings) => (
+                <section class="android-transit" aria-label="FIPS transit">
+                  <label>
+                    <input
+                      type="checkbox"
+                      class="checkbox-retro"
+                      checked={settings().enabled}
+                      disabled={busy() || managing()}
+                      onChange={(event) =>
+                        editTransit({ enabled: event.currentTarget.checked })
+                      }
+                    />{' '}
+                    Use transit node
+                  </label>
+                  <Show when={settings().enabled}>
+                    <div class="android-transit-fields">
+                      <label class="field-block">
+                        Host
+                        <input
+                          type="text"
+                          value={settings().hostname}
+                          disabled={busy() || managing()}
+                          onInput={(event) =>
+                            editTransit({
+                              hostname: event.currentTarget.value,
+                              npub: '',
+                            })
+                          }
+                        />
+                      </label>
+                      <For each={['udpPort', 'tcpPort'] as const}>
+                        {(field) => (
+                          <label class="field-block">
+                            {field === 'udpPort' ? 'UDP port' : 'TCP port'}
+                            <input
+                              type="text"
+                              inputmode="numeric"
+                              value={settings()[field]}
+                              disabled={busy() || managing()}
+                              onInput={(event) =>
+                                editTransit({
+                                  [field]: event.currentTarget.value,
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                    <Show
+                      when={
+                        settings().hostname.trim().toLowerCase() !== TEST_HOST
+                      }
+                    >
+                      <label class="field-block">
+                        FIPS public key (npub)
+                        <input
+                          type="text"
+                          value={settings().npub}
+                          disabled={busy() || managing()}
+                          onInput={(event) =>
+                            editTransit({ npub: event.currentTarget.value })
+                          }
+                        />
+                      </label>
+                    </Show>
+                    <small>
+                      Leave a port blank to skip that transport. UDP is tried
+                      first.
+                    </small>
+                  </Show>
+                  <Show when={transitDirty()}>
+                    <button
+                      type="button"
+                      class="web-button"
+                      disabled={busy() || managing()}
+                      onClick={() => void saveTransit()}
+                    >
+                      Save transit settings
+                    </button>
+                  </Show>
+                  <Show when={transitStatus()}>
+                    <small role="status">{transitStatus()}</small>
+                  </Show>
+                </section>
+              )}
+            </Show>
             <button
               type="button"
               class="web-button"
-              disabled={busy() || managing() || !canPair}
+              disabled={busy() || managing() || transitDirty() || !canPair}
               onClick={() => void generatePairingQr()}
             >
               Generate pairing QR

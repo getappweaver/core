@@ -9,13 +9,18 @@ import {
 import { readFileSync } from 'node:fs';
 import { isIPv6 } from 'node:net';
 
+import { nip19 } from 'nostr-tools';
+
 import { getState, setState, type CoreDb } from '@src/db';
 import { log } from '@src/logger';
 
 import {
   discoverFips,
   discoverLan,
+  maintainCompanionMeshPeer,
   provisionCompanionTls,
+  TEST_MESH_PEER,
+  type CompanionMeshPeer,
 } from './companion-defaults';
 import {
   createCompanionIconArchive,
@@ -33,6 +38,64 @@ import type { WebSocketData } from './ws';
 
 const KEY = 'web_companion_device_v1';
 const ROOT = '/api/companion/';
+
+const DEFAULT_TRANSIT = {
+  enabled: true,
+  hostname: 'test-us01.fips.network',
+  udpPort: '2121',
+  tcpPort: '443',
+  npub: TEST_MESH_PEER.npub,
+};
+
+function readTransit(
+  params: URLSearchParams,
+  desktop: string,
+): typeof DEFAULT_TRANSIT {
+  const enabled = params.get('enabled');
+  const hostname = (params.get('hostname') ?? '').trim().toLowerCase();
+  const udpPort = (params.get('udpPort') ?? '').trim();
+  const tcpPort = (params.get('tcpPort') ?? '').trim();
+
+  const npub =
+    hostname === DEFAULT_TRANSIT.hostname
+      ? DEFAULT_TRANSIT.npub
+      : (params.get('npub') ?? '').trim();
+
+  const validPort = (port: string) =>
+    !port ||
+    (/^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535);
+
+  if (
+    enabled !== '1' ||
+    !/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(hostname) ||
+    (!udpPort && !tcpPort) ||
+    !validPort(udpPort) ||
+    !validPort(tcpPort) ||
+    npub === desktop ||
+    !npub.startsWith('npub1') ||
+    nip19.decode(npub).type !== 'npub'
+  ) {
+    throw new Error('Invalid transit settings');
+  }
+
+  return { enabled: true, hostname, udpPort, tcpPort, npub };
+}
+
+function transitPeer(
+  settings: typeof DEFAULT_TRANSIT,
+): CompanionMeshPeer | null {
+  return settings.enabled
+    ? {
+        npub: settings.npub,
+        udp: settings.udpPort
+          ? `${settings.hostname}:${settings.udpPort}`
+          : null,
+        tcp: settings.tcpPort
+          ? `${settings.hostname}:${settings.tcpPort}`
+          : null,
+      }
+    : null;
+}
 
 const HTTP = new Set([
   '/api/health',
@@ -152,7 +215,20 @@ export function readCompanionConfig(root: string) {
 
   const pin = createHash('sha256').update(leaf.raw).digest('hex');
 
-  return { host, port, npub, lan, pin, tls: { cert, key } };
+  const meshPeerBin = fips ?? discoverFips();
+
+  return {
+    host,
+    port,
+    npub,
+    lan,
+    pin,
+    tls: { cert, key },
+    meshPeerBin:
+      meshPeerBin?.npub === npub && meshPeerBin.host === host
+        ? meshPeerBin.bin
+        : null,
+  };
 }
 
 type CompanionProps = {
@@ -187,6 +263,17 @@ export function startCompanion({
 
   const ownerProofs = new Map<string, number>();
   let ticket: { secret: string; expires: number } | null = null;
+  const transitKey = `web_companion_transit_v1:${owner}`;
+  const savedTransit = getState(db, transitKey);
+  let transit = savedTransit
+    ? (JSON.parse(savedTransit) as typeof DEFAULT_TRANSIT)
+    : {
+        ...DEFAULT_TRANSIT,
+        enabled:
+          process.env.BOT_COMPANION_TEST_MESH !== '0' &&
+          config.npub !== DEFAULT_TRANSIT.npub,
+      };
+  let meshPeer = transitPeer(transit);
   const registryKey = `${KEY}:${owner}`;
   const stored = getState(db, registryKey);
 
@@ -251,8 +338,6 @@ export function startCompanion({
           ) ||
           typeof publicKey !== 'string' ||
           typeof signature !== 'string' ||
-          devices.size >= MAX_DEVICES ||
-          devices.has(deviceId(publicKey)) ||
           !proof(
             publicKey,
             signature,
@@ -260,6 +345,18 @@ export function startCompanion({
           )
         ) {
           return reject();
+        }
+
+        const id = deviceId(publicKey);
+
+        if (devices.has(id)) {
+          ticket = null;
+
+          return response(200, { ok: true });
+        }
+
+        if (devices.size >= MAX_DEVICES) {
+          return response(409, { error: 'Linked phone limit reached.' });
         }
 
         const model =
@@ -275,7 +372,7 @@ export function startCompanion({
         };
 
         saveDevices([...devices.values(), device]);
-        devices.set(deviceId(publicKey), device);
+        devices.set(id, device);
         ticket = null;
 
         return response(200, { ok: true });
@@ -405,6 +502,10 @@ export function startCompanion({
 
   log.info(`Android companion TLS: https://[${config.host}]:${server.port}`);
 
+  const checkMeshPeer = config.meshPeerBin
+    ? maintainCompanionMeshPeer(config.meshPeerBin, () => meshPeer)
+    : null;
+
   return (req: Request, remote: string | undefined): Response | null => {
     const requested = new URL(req.url);
     const path = requested.pathname;
@@ -439,10 +540,12 @@ export function startCompanion({
     const managing =
       path === `${ROOT}devices` && ['GET', 'DELETE'].includes(req.method);
 
+    const configuring = path === `${ROOT}transit` && req.method === 'POST';
+
     const pairing =
       path === `${ROOT}pair` && ['POST', 'DELETE'].includes(req.method);
 
-    if (managing || pairing) {
+    if (managing || pairing || configuring) {
       const now = Date.now();
       for (const [id, expires] of ownerProofs) {
         if (expires <= now) {
@@ -483,6 +586,7 @@ export function startCompanion({
 
     if (managing && req.method === 'GET') {
       return response(200, {
+        transit,
         devices: [...devices].map(
           ([id, { model, linkedAt, lastConnectedAt }]) => ({
             id,
@@ -492,6 +596,29 @@ export function startCompanion({
           }),
         ),
       });
+    }
+
+    if (configuring) {
+      let updated: typeof transit;
+      try {
+        updated =
+          requested.searchParams.get('enabled') === '0'
+            ? { ...transit, enabled: false }
+            : readTransit(requested.searchParams, config.npub);
+      } catch {
+        return response(400, {
+          error:
+            'Enter a valid hostname, FIPS public key and at least one port (1–65535).',
+        });
+      }
+
+      setState(db, transitKey, JSON.stringify(updated));
+      transit = updated;
+      meshPeer = transitPeer(transit);
+      ticket = null;
+      void checkMeshPeer?.();
+
+      return response(200, { transit });
     }
 
     if ((managing || pairing) && req.method === 'DELETE') {
@@ -545,12 +672,6 @@ export function startCompanion({
       return response(404, { error: 'not_found' });
     }
 
-    if (devices.size >= MAX_DEVICES) {
-      return response(409, {
-        error: 'Linked phone limit reached.',
-      });
-    }
-
     ticket = { secret: random(), expires: Date.now() + 120_000 };
 
     return response(200, {
@@ -560,6 +681,7 @@ export function startCompanion({
       mesh: config.host,
       port: config.port,
       lanEndpoint: config.lan,
+      meshPeer,
       pin: config.pin,
       secret: ticket.secret,
       expires: ticket.expires,

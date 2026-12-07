@@ -24,6 +24,7 @@ Open-source app hub for running AI-powered tools from a project or workspace fol
 - **AI-powered apps** — Install apps for todos, bookmarks, jobs, files, browser actions, journaling, Nostr feeds, translation, memory, peer networking, and more. See the [plugin system](docs/PLUGIN_SYSTEM.md) and [capability services](docs/PLUGIN_CAPABILITY_SERVICES.md).
 - **Universal search** — Search participating installed apps from the header, with grouped results and direct resource links. See [universal search](docs/UNIVERSAL_SEARCH.md).
 - **Multiple control surfaces** — Use the [web UI](docs/WEB_RENDERER.md), Nostr DMs, terminal chat, or AI-agent tool calls.
+- **[Android Companion (Beta)](#android-companion-beta)** — Use your AppWeaver workspace from your phone, especially when your instance runs at home or on a local machine.
 - **Responsive workspace UI, push notifications & TTS** — Dock multiple app widgets alongside the chat timeline on desktop, use the compact mobile PWA layout, receive browser push notifications, and listen to assistant cards locally with Piper TTS ([web renderer](docs/WEB_RENDERER.md)).
 - **Interactive walkthroughs** — Apps can ship sandboxed guided walkthroughs (`/story`) that run inside AppWeaver or in the static website demo without touching real data ([demo & story system](docs/DEMO_SYSTEM.md)).
 - **Flexible Nostr sign-in & onboarding** — Connect with a browser **Extension** (NIP-07), **Google (FROST)** (threshold-sharded Pomegranate keys via ChillDKG for instant onboarding without managing an `nsec`), **Bunker URL** / **Nostr Connect** (NIP-46), **Amber** (Android NIP-55), or encrypted **ncryptsec** (NIP-49).
@@ -97,6 +98,23 @@ commit matches `HEAD`. `bun run runtime:prepare` forces preparation explicitly.
 `/bot update` installs locked dependencies and rebuilds the UI before requesting a
 restart. See [runtime preparation and updates](docs/RUNTIME_PREPARATION.md) and the
 [prebuilt Alpine image](ALPINE_DOCKER.md).
+
+### Android Companion (Beta)
+
+The **AppWeaver Android Companion** connects your phone to an existing AppWeaver
+instance. It’s especially useful for instances running at home or on a local
+machine: the phone connects over FIPS without requiring a public AppWeaver URL
+or router port forwarding.
+
+1. In your instance’s web UI, open **Account menu → Android App** to find the
+   recommended ARM64 APK on [GitHub Releases](https://github.com/getappweaver/core/releases).
+2. After installing the APK, select **Generate pairing QR** in the same dialog.
+   On your phone, open **FIPS connection → Scan (New)**, scan the code, and
+   approve the Android VPN prompt if asked.
+3. On later launches, tap **Connect** to use the saved pairing.
+
+See the [Android Companion guide](apps/android/README.md#pair-and-connect-the-companion)
+for host FIPS setup and pairing requirements.
 
 ## Dependencies
 

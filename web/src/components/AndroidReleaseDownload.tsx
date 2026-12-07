@@ -131,7 +131,7 @@ export function AndroidReleaseDownload() {
   return (
     <>
       <p>
-        <strong>1.</strong> Install the AppWeaver Android Companion App.
+        <strong>2.</strong> Install the AppWeaver Android Companion App.
       </p>
       <div class="android-release-download">
         <Show when={qr()?.href === url() && qr()?.image}>

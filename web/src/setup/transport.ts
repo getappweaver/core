@@ -32,6 +32,18 @@ export type SetupStatus = {
     serviceEnabled: boolean;
   };
   dependencies: SetupDependencyStatus[];
+  fips?: {
+    platform: string;
+    architecture: string;
+    tool: string | null;
+    meshAddress: string | null;
+    lanEndpoint: string | null;
+    persistent: boolean | null;
+    tunnel: string | null;
+    companionDisabled: boolean;
+    standardConfig?: string | null;
+    configFileFound?: boolean;
+  };
 };
 
 export type SetupDependencyStatus = {

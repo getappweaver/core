@@ -107,6 +107,15 @@ When it cannot recommend a version, it links to the general release list.
 
 ### Pair and connect the companion
 
+From **Account menu → Android App**, follow the three steps: set up FIPS on the
+host, install the Android companion, and scan a pairing QR. **Set up FIPS**
+opens the optional section just before Piper in AppWeaver Setup. It shows the
+service, mesh identity, LAN endpoint, and standard config path when available.
+**Ready** means the local FIPS checks passed. Confirm cellular access separately
+with Wi-Fi off. The section links to upstream releases and includes a copyable
+prompt for backing up, reviewing, and editing `fips.yaml`. Run administrator
+steps on the host, outside the browser.
+
 On startup AppWeaver queries the running desktop FIPS daemon through `fipsctl`,
 detects its mesh IPv6, npub and LAN UDP endpoint when available, and provisions
 a persistent TLS identity using OpenSSL. It binds the companion listener only
@@ -128,9 +137,24 @@ and close their command connections. They must pair again to reconnect. Phones
 linked before model and timestamp tracking stay authorized; their missing
 details are shown as unknown or not recorded.
 
-**Connect** tries LAN UDP when the desktop is on the same subnet,
-then direct UDP via Nostr/STUN, then TCP transit if a relay is configured on
-the phone. It checks the paired server over pinned TLS before opening the UI;
+**Always prioritize UDP.** **Connect** tries LAN UDP on the same subnet, then
+direct UDP via Nostr/STUN, then the selected transit node over UDP and finally
+TCP. With no custom node configured, transit defaults to
+`test-us01.fips.network` (UDP 2121, TCP 443). TCP on this public node is
+best-effort and has not been verified in our setup.
+
+In the desktop **Android App** dialog, **Use transit node** controls whether
+transit is attempted. Enter a custom hostname and its FIPS public key (npub)
+to use that node instead, or leave a port blank to skip that transport. Save
+before generating the pairing QR. The QR shares the selected peer key and
+endpoints with the phone. Scan a new QR after changing transit settings to
+update an existing phone. The host asks its local FIPS daemon to connect,
+preferring UDP and trying TCP on the next one-minute check if still disconnected.
+When no setting has been saved, `BOT_COMPANION_TEST_MESH=0` defaults the checkbox
+to off. Use `fipsctl show peers` to confirm host peering and the phone's
+connection history to see which path worked.
+
+The phone checks the paired server over pinned TLS before opening the UI;
 an authentication or certificate rejection stops the attempt. After switching
 networks with the app open, tap **Connect** to reselect a path. The card stays
 pinned above the composer as the timeline scrolls. Its copy toolbar button
@@ -226,13 +250,13 @@ Use a dedicated test AppWeaver instance with no production credentials. Bind
 its web listener to the Intel Mac's **FIPS IPv6 address**, never to all interfaces.
 Confirm the listener serves the real `/api/health` route. Obtain the desktop
 npub from `fipsctl show status`. See the upstream [test-mesh setup](https://github.com/jmcorgan/fips/blob/v0.5.3/docs/tutorials/join-the-test-mesh.md)
-for the Mac's TCP transit connection.
+for the Mac's UDP test-mesh connection.
 
 1. Install `app-debug.apk` on an ARM64 Android device. Open **AppWeaver FIPS
     Probe**, enter the desktop npub and AppWeaver port, and check that the
-    derived **Desktop mesh IPv6** matches the Mac's `ipv6_addr`. Select **TCP
-    transit** to force native TCP transit. Tap **Use FIPS test mesh** to restore
-    the default transit peer's npub and endpoint, or enter a compatible peer.
+    derived **Desktop mesh IPv6** matches the Mac's `ipv6_addr`. Tap **Use FIPS
+    test mesh** to force UDP via `test-us01`. To test TCP separately, select
+    **TCP transit** and enter a compatible peer's npub and endpoint.
 2. Connect the Mac to the same test mesh, tap **Start VPN**, approve Android's
     VPN dialog, then tap **Probe /api/health**. **VPN: Active** means the local
     tunnel is up; it does not imply a connected peer or successful request.
@@ -240,10 +264,10 @@ for the Mac's TCP transit connection.
     require stopping the VPN. Use **Copy last probe log** to share the URL,
     transport, HTTP result or error, elapsed time, and TUN counters. Verify the
     transit path from FIPS diagnostics on the Mac.
-3. With UDP blocked for the phone in a controlled test network, repeat the
-   probe and confirm it fails when the Mac's transit route is removed. For a
-   separate LAN check, stop the VPN, select **Direct LAN UDP**, and enter the
-   Mac's LAN UDP endpoint instead of the transit endpoint.
+3. Repeat the test-mesh UDP probe on cellular with Wi-Fi off. To verify TCP
+   with UDP blocked in a controlled network, switch both devices to the
+   [private TCP transit](#private-tcp-transit-on-a-vps) setup first. For a separate
+   LAN check, stop the VPN and select **Direct LAN UDP** with the Mac's LAN endpoint.
 
 The probe sends a single unauthenticated cleartext HTTP request to the selected
 mesh IPv6 address and does not follow redirects. It uses a disposable,

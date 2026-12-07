@@ -151,6 +151,20 @@ Android tooling. Do not vendor the macOS executable in Git.
   Earlier ADB runs returned HTTP 200 once in 980 ms and timed out once with
   4 TUN packets out and 0 in. The confirmed direct path is not yet a reliable
   reconnect guarantee.
+- [x] Confirm the Mac authenticates to public `test-us01` on UDP 2121
+  (186 ms RTT); its TCP 443 attempt opened a socket but did not authenticate.
+- [x] Implement UDP-first fallback: the host maintains a UDP link to `test-us01`;
+  Android tries it after direct UDP and before configured TCP. ARM64 companion
+  debug APK v0.1.13 built and its signature verified.
+- [x] Add desktop **Use transit node** settings and include the saved peer and
+  ports in new pairing QRs. Linked phones can scan a new QR without creating
+  a duplicate registration. ARM64 debug APK v0.1.14 built and signature verified.
+- [ ] Verify saving and reloading transit settings and refreshing an already
+  linked phone. Confirm custom UDP then TCP, public fallback when using the
+  defaults, and direct-only operation after disabling transit and rescanning.
+- [ ] With Wi-Fi off and direct UDP unavailable, verify Android selects mesh
+  UDP and completes an authenticated AppWeaver request. Verify that automatic
+  host peering restores the link after loss.
 - [x] Add the [debug-only ADB transport runner](README.md#adb-transport-runner).
   Built, installed, and invoked it on the Samsung: it started the VPN, returned
   structured HTTP and TUN diagnostics, and stopped the worker without UI input.
@@ -185,6 +199,12 @@ Android tooling. Do not vendor the macOS executable in Git.
 
 ### 2. Enroll and revoke a linked device
 
+- [ ] Qualify the optional **FIPS for Android Companion** Setup card on a fresh
+  host. The Android dialog links to this section, which provides read-only host
+  diagnostics, upstream installation guidance, and a copyable configuration
+  prompt. Automatic service installation and end-to-end cellular checks are
+  not part of this flow.
+
 - [ ] Verify config-free onboarding on the physical phone: discover the existing
   daemon with `fipsctl`, provision persistent TLS, generate the owner QR, and
   connect from the Android launcher without manually starting the VPN. Managed
@@ -201,7 +221,7 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   recommend the newest stable APK release at or below the running desktop
   version, with a separate desktop update hint if a newer pair exists. Show the
   release QR centered above its link, center the pairing QR, and emphasize the
-  two step numbers.
+  three step numbers: FIPS setup, APK installation, and pairing.
 - [x] Add a linked phones list to the modal with device model, link time, last
   authenticated command connection, and removal of selected devices. Preserve
   existing authorizations when moving from one phone to multiple phones.
@@ -249,8 +269,9 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   ZIP synced on connect, verified before replacing the old cache.
   Verified the local ZIP checksum and 20 entries; the unsigned `0.1.12`
   (`versionCode=13`) release APK built successfully.
-- [ ] Verify on a phone that more than four uncached icons appear after connecting
-  and that reconnecting to an unchanged desktop does not download the ZIP again.
+- [x] Verify icon sync on a physical phone. The user confirmed it worked.
+- [ ] Verify that reconnecting to an unchanged desktop does not download the
+  icon ZIP again.
 - [x] Add **Clear history** to the expanded connection history without changing
   the active connection or saved pairing.
 - [ ] On a paired physical phone, cold-open the APK with the internet disconnected
@@ -295,6 +316,10 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   dispatch from `main` so each release can populate caches for the next one.
 - [ ] Verify cache hits on a subsequent manually dispatched release and
   compare the toolchain, Cargo, and Gradle timings with the uncached run.
+- [ ] Add in-app APK upgrades: check for a newer compatible release, verify the
+  downloaded APK matches the installed package and release signing identity,
+  and hand it off to Android’s installer for user confirmation. Verify the
+  upgrade preserves pairing and remains separate from **Update UI**.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
   publish the same signed ARM64 APK used for GitHub Releases, and verify

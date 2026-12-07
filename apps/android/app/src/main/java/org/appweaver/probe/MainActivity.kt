@@ -234,10 +234,7 @@ class MainActivity : Activity() {
         label("Mac LAN address and UDP port")
         lanEndpoint = field("LAN host:port", value("lanEndpoint", if (legacyLan) value("endpoint", "") else ""))
         preset = button("Use FIPS test mesh") {
-            prefs.edit().putBoolean("useTestTransit", true).apply()
-            modePicker.setSelection(Transport.TCP.ordinal)
-            transit.setText(TEST_NPUB)
-            endpoint.setText(TEST_ENDPOINT)
+            modePicker.setSelection(Transport.MESH_UDP.ordinal)
         }
         scan = button("Scan peer QR") {
             scanQr(enrollment = false)
@@ -311,22 +308,27 @@ class MainActivity : Activity() {
         desktopAddress.text = "Desktop mesh IPv6 (from npub): $address"
     }
 
-    private fun startProbeVpn() {
+    private fun startProbeVpn(run: CompanionConnect? = null) {
         try {
-            val desktopKey = desktop.text.toString().trim()
+            val desktopKey = run?.server?.getString("npub") ?: desktop.text.toString().trim()
             require(desktopKey.isNotEmpty()) { "Enter the desktop npub" }
-            val webPort = readPort()
+            val webPort = run?.server?.getInt("port") ?: readPort()
             identity(desktopKey)
-            val transitKey = transit.text.toString().trim()
-            val mode = selectedMode()
-            val host = when (mode) {
+            val mode = run?.let { it.modes[it.index] } ?: selectedMode()
+            val transitKey = when {
+                run != null -> relayFor(run.server)?.npub.orEmpty()
+                mode == Transport.MESH_UDP -> TEST_NPUB
+                else -> transit.text.toString().trim()
+            }
+            val host = if (run != null) companionEndpoint(run.server, mode) else when (mode) {
                 Transport.LAN -> lanEndpoint.text.toString().trim()
                 Transport.TCP -> endpoint.text.toString().trim()
+                Transport.MESH_UDP -> TEST_UDP_ENDPOINT
                 Transport.NOSTR -> ""
             }
             pendingSettings = JSONObject().put("desktop", desktopKey).put("transit", transitKey).put("endpoint", host)
                 .put("mode", mode.key)
-            saveFields(webPort)
+            if (run == null) saveFields(webPort)
             val permission = VpnService.prepare(this)
             if (permission == null) connect() else {
                 if (companion != null) connectionEvent("Waiting for VPN permission")
@@ -456,6 +458,7 @@ class MainActivity : Activity() {
             require(webPort in 1..65535)
             val lan = ticket.optString("lanEndpoint")
             require(lan.isEmpty() || Regex("[A-Za-z0-9.-]{1,253}:[0-9]{1,5}").matches(lan) && lan.substringAfterLast(':').toInt() in 1..65535)
+            relayFor(ticket)?.let { require(it.npub != key && it.npub != identity().getString("npub")); identity(it.npub) }
             pairingTicket = ticket
             connectCompanion(ticket)
         } catch (_: Exception) {
@@ -516,13 +519,12 @@ class MainActivity : Activity() {
     private fun connectCompanion(server: JSONObject) {
         if (companion != null || pendingSettings != null || request != null || probeRunning) return
         val lan = server.optString("lanEndpoint")
-        val relay = transit.text.toString().trim()
-        val relayEndpoint = endpoint.text.toString().trim()
+        val relay = relayFor(server)
         val modes = buildList {
             if (isLocalLanEndpoint(lan)) add(Transport.LAN)
             add(Transport.NOSTR)
-            if (relay.isNotEmpty() && relayEndpoint.isNotEmpty() &&
-                (relay != TEST_NPUB || relayEndpoint != TEST_ENDPOINT || prefs.getBoolean("useTestTransit", false))) add(Transport.TCP)
+            if (relay?.udp != null) add(Transport.MESH_UDP)
+            if (relay?.tcp != null) add(Transport.TCP)
         }
         companion = CompanionConnect(server, modes, pairingTicket != null)
         connectedPath = null
@@ -560,15 +562,12 @@ class MainActivity : Activity() {
         }
         if (request != null) return
 
-        val expectedEndpoint = when (mode) {
-            Transport.LAN -> run.server.optString("lanEndpoint")
-            Transport.NOSTR -> ""
-            Transport.TCP -> endpoint.text.toString().trim()
-        }
+        val expectedEndpoint = companionEndpoint(run.server, mode)
+        val expectedPeer = relayFor(run.server)?.npub
         if (session != null && !info.optBoolean("stopping") && !stopRequested && running &&
             session.optString("desktop") == run.server.getString("npub") && session.optString("mode") == mode.key &&
             session.optString("endpoint") == expectedEndpoint &&
-            (mode != Transport.TCP || session.optString("transit") == transit.text.toString().trim())) {
+            (!mode.isTransit || session.optString("transit") == expectedPeer)) {
             checkCompanionPath(run, mode, info.optString("requestId"))
             return
         }
@@ -580,13 +579,9 @@ class MainActivity : Activity() {
             drainCompanionVpn(run)
             return
         }
-        desktop.setText(run.server.getString("npub"))
-        port.setText(run.server.getInt("port").toString())
-        lanEndpoint.setText(run.server.optString("lanEndpoint"))
-        modePicker.setSelection(mode.ordinal)
         run.launched = true
         run.deadline = now + 12_000
-        startProbeVpn()
+        startProbeVpn(run)
         if (request == null && pendingSettings == null) nextCompanionPath(run, "VPN could not start")
     }
 
@@ -595,7 +590,7 @@ class MainActivity : Activity() {
         val budget = when (mode) {
             Transport.LAN -> 4500L
             Transport.NOSTR -> 24_000L
-            Transport.TCP -> 15_000L
+            Transport.MESH_UDP, Transport.TCP -> 15_000L
         }
         Thread {
             val outcome = runCatching { CompanionDevice(run.server).checkPath(run.enrolling, budget) }
@@ -756,16 +751,47 @@ class MainActivity : Activity() {
         private fun transport(key: String) = Transport.entries.firstOrNull { it.key == key } ?: Transport.TCP
         private fun path(session: JSONObject): String {
             val mode = transport(session.getString("mode"))
-            val peer = session.getString(if (mode == Transport.TCP) "transit" else "desktop")
+            val peer = session.getString(if (mode.isTransit) "transit" else "desktop")
             val endpoint = if (mode == Transport.NOSTR) "Nostr/STUN rendezvous" else session.getString("endpoint")
             return "Path (selected): ${mode.label}\nFirst hop (configured): $peer\nEndpoint: $endpoint"
         }
         private fun counters(info: JSONObject) = "TUN packets: ${info.optLong("sent")} out, ${info.optLong("received")} in"
         private const val TEST_NPUB = "npub1qmc3cvfz0yu2hx96nq3gp55zdan2qclealn7xshgr448d3nh6lks7zel98"
         private const val TEST_ENDPOINT = "test-us01.fips.network:443"
+        private const val TEST_UDP_ENDPOINT = "test-us01.fips.network:2121"
     }
 
     private enum class Transport(val key: String, val label: String) {
         LAN("lan", "Direct LAN UDP"), NOSTR("nostr", "Direct UDP via Nostr"), TCP("tcp", "TCP transit"),
+        MESH_UDP("mesh-udp", "UDP via FIPS relay");
+
+        val isTransit get() = this == MESH_UDP || this == TCP
+    }
+
+    private data class MeshPeer(val npub: String, val udp: String?, val tcp: String?)
+
+    private fun relayFor(server: JSONObject): MeshPeer? {
+        if (!server.has("meshPeer")) return MeshPeer(TEST_NPUB, TEST_UDP_ENDPOINT, TEST_ENDPOINT)
+        if (server.isNull("meshPeer")) return null
+        val peer = server.getJSONObject("meshPeer")
+        val npub = peer.getString("npub")
+        require(npub.matches(Regex("npub1[023456789acdefghjklmnpqrstuvwxyz]{58}")))
+        fun endpoint(name: String): String? {
+            if (peer.isNull(name)) return null
+            val value = peer.getString(name)
+            require(value.matches(Regex("[A-Za-z0-9.-]{1,253}:[0-9]{1,5}")) && value.substringAfterLast(':').toInt() in 1..65535)
+            return value
+        }
+        val udp = endpoint("udp")
+        val tcp = endpoint("tcp")
+        require(udp != null || tcp != null)
+        return MeshPeer(npub, udp, tcp)
+    }
+
+    private fun companionEndpoint(server: JSONObject, mode: Transport) = when (mode) {
+        Transport.LAN -> server.optString("lanEndpoint")
+        Transport.NOSTR -> ""
+        Transport.MESH_UDP -> requireNotNull(relayFor(server)?.udp)
+        Transport.TCP -> requireNotNull(relayFor(server)?.tcp)
     }
 }
