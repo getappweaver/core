@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.4.1] - 2026-12-08
+
+- fix: improve mobile composer layout, modal dragging, and modal scroll (729ff270)
+
 ## [v15.4.0] - 2026-12-08
 
-- feat: enhance Android companion with transit node settings (5e87c31b)
+- feat: enhance Android companion with transit node settings (70b3f3ec)
 
 ## [v15.3.0] - 2026-12-06
 

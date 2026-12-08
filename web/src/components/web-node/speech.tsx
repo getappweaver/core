@@ -43,16 +43,60 @@ export function consumeScrollIntoViewOnceKey(key: string): boolean {
 
 const TIMELINE_SCROLL_TOP_BREATHING_PX = 8;
 
-export function scrollWebElementIntoView(el: HTMLElement): void {
+function resolveMeasurableTarget(el: HTMLElement): HTMLElement {
+  if (
+    window.getComputedStyle(el).display === 'table-row' &&
+    el.firstElementChild instanceof HTMLElement
+  ) {
+    const childRect = el.firstElementChild.getBoundingClientRect();
+
+    if (childRect.height > 0) {
+      return el.firstElementChild;
+    }
+  }
+
   const rect = el.getBoundingClientRect();
 
-  const targetEl =
-    rect.height > 0
-      ? el
-      : el.firstElementChild instanceof HTMLElement
-        ? el.firstElementChild
-        : el;
+  if (rect.height > 0) {
+    return el;
+  }
 
+  return el.firstElementChild instanceof HTMLElement
+    ? el.firstElementChild
+    : el;
+}
+
+function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
+  let cursor: Node | null = el.parentElement ?? el.getRootNode();
+
+  while (cursor != null) {
+    if (cursor instanceof ShadowRoot) {
+      cursor = cursor.host;
+      continue;
+    }
+
+    if (cursor instanceof HTMLElement) {
+      const overflowY = window.getComputedStyle(cursor).overflowY;
+
+      if (
+        (overflowY === 'auto' || overflowY === 'scroll') &&
+        cursor.scrollHeight > cursor.clientHeight + 1
+      ) {
+        return cursor;
+      }
+
+      cursor = cursor.parentElement ?? cursor.getRootNode();
+      continue;
+    }
+
+    break;
+  }
+
+  return null;
+}
+
+export function scrollWebElementIntoView(el: HTMLElement): void {
+  const targetEl = resolveMeasurableTarget(el);
   const rootNode = el.getRootNode();
 
   const lightAnchor =
@@ -61,46 +105,27 @@ export function scrollWebElementIntoView(el: HTMLElement): void {
       : el;
 
   const card = lightAnchor.closest<HTMLElement>('.card');
-  const cardBody = lightAnchor.closest<HTMLElement>('.timeline-card-body');
+  const scrollContainer = findVerticalScrollContainer(el);
 
-  if (cardBody != null) {
-    const bodyOverflowY = window.getComputedStyle(cardBody).overflowY;
+  if (scrollContainer != null) {
+    const isTimeline = scrollContainer.classList.contains('timeline');
 
-    if (bodyOverflowY === 'auto' || bodyOverflowY === 'scroll') {
-      const targetTop =
-        cardBody.scrollTop +
-        (targetEl.getBoundingClientRect().top -
-          cardBody.getBoundingClientRect().top) -
-        TIMELINE_SCROLL_TOP_BREATHING_PX;
+    const stickyHead = isTimeline
+      ? card?.querySelector<HTMLElement>('.card-head--timeline-sticky')
+      : null;
 
-      cardBody.scrollTo({
-        top: Math.max(0, targetTop),
-        behavior: 'smooth',
-      });
-
-      return;
-    }
-  }
-
-  const timeline = lightAnchor.closest<HTMLElement>('.timeline');
-
-  if (timeline != null) {
-    const stickyHead = card?.querySelector<HTMLElement>(
-      '.card-head--timeline-sticky',
-    );
-
-    const stickyInset =
+    const topInset =
       (stickyHead != null
         ? Math.ceil(stickyHead.getBoundingClientRect().height)
         : 0) + TIMELINE_SCROLL_TOP_BREATHING_PX;
 
     const targetTop =
-      timeline.scrollTop +
+      scrollContainer.scrollTop +
       (targetEl.getBoundingClientRect().top -
-        timeline.getBoundingClientRect().top) -
-      stickyInset;
+        scrollContainer.getBoundingClientRect().top) -
+      topInset;
 
-    timeline.scrollTo({
+    scrollContainer.scrollTo({
       top: Math.max(0, targetTop),
       behavior: 'smooth',
     });

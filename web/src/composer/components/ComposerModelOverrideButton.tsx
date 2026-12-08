@@ -18,9 +18,19 @@ type Props = {
   state: ComposerAiState | null;
   wsConnected: boolean;
   modelStateUnavailable: boolean;
+  compactModelLabel: boolean;
   onRequestState: () => void;
   onRunWebAction: (action: WebAction, params?: RunWebActionParams) => void;
 };
+
+function shortModelId(value: string): string {
+  const trimmed = value.trim();
+  const slash = trimmed.lastIndexOf('/');
+
+  return slash >= 0 && slash < trimmed.length - 1
+    ? trimmed.slice(slash + 1)
+    : trimmed;
+}
 
 export function ComposerModelOverrideButton(props: Props) {
   const [open, setOpen] = createSignal(false);
@@ -61,6 +71,30 @@ export function ComposerModelOverrideButton(props: Props) {
     }
 
     return props.state.modelSource.state.effectiveModelId || 'Choose model';
+  };
+
+  const displayModelLabel = () => {
+    if (!props.compactModelLabel) {
+      return modelLabel();
+    }
+
+    if (changingTo()) {
+      return `Changing to ${shortModelId(changingTo()!)}...`;
+    }
+
+    const effective = props.state?.modelSource.state.effectiveModelId;
+
+    if (
+      props.state &&
+      props.state.modelSource.state.transitionState !== 'pending' &&
+      props.state.modelSource.state.transitionState !== 'failed' &&
+      props.state.modelSource.state.health.status !== 'unavailable' &&
+      effective
+    ) {
+      return shortModelId(effective);
+    }
+
+    return modelLabel();
   };
 
   const updatePosition = () => {
@@ -214,7 +248,7 @@ export function ComposerModelOverrideButton(props: Props) {
           setOpen((value) => !value);
         }}
       >
-        {modelLabel()}
+        {displayModelLabel()}
       </button>
       <Portal>
         <Show when={open() && tree() !== null}>

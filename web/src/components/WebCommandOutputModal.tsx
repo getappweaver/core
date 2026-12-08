@@ -17,6 +17,7 @@ import {
 } from '../composer/components/ComposerFilePicker';
 
 import { ModalHeaderActions } from './ModalHeaderActions';
+import { useModalDrag } from './useModalDrag';
 import { useModalMaximize } from './useModalMaximize';
 import { WebNodeShadowRoot } from './WebNodeShadowRoot';
 
@@ -49,7 +50,23 @@ export function WebCommandOutputModal(
   const [fileSuggestionInput, setFileSuggestionInput] =
     createSignal<HTMLTextAreaElement | null>(null);
 
+  let modalEl: HTMLDivElement | undefined;
+  let headerEl: HTMLDivElement | undefined;
+
   const { maximized, toggleMaximized, backdropStyle } = useModalMaximize();
+
+  const {
+    dragging,
+    draggable,
+    modalStyle,
+    outlineStyle,
+    shouldIgnoreBackdropClick,
+    onHeaderPointerDown,
+  } = useModalDrag({
+    maximized,
+    modalRef: () => modalEl,
+    headerRef: () => headerEl,
+  });
 
   function insertFilePath(value: string): void {
     const input = fileSuggestionInput();
@@ -70,6 +87,10 @@ export function WebCommandOutputModal(
   }
 
   function handleBackdropClick(e: MouseEvent): void {
+    if (shouldIgnoreBackdropClick()) {
+      return;
+    }
+
     if (e.target === e.currentTarget) {
       props.onClose();
     }
@@ -93,10 +114,24 @@ export function WebCommandOutputModal(
       aria-label={props.ariaLabel}
     >
       <div
+        ref={(el) => {
+          modalEl = el;
+        }}
         class="modal panel status-modal-panel"
         classList={{ 'modal--maximized': maximized() }}
+        style={modalStyle()}
       >
-        <div class="modal-header">
+        <div
+          ref={(el) => {
+            headerEl = el;
+          }}
+          class="modal-header"
+          classList={{
+            'modal-header--draggable': draggable(),
+            'modal-header--dragging': dragging(),
+          }}
+          onPointerDown={onHeaderPointerDown}
+        >
           <span class="modal-title modal-title--with-icon">
             <Show when={props.iconUrl}>
               {(iconUrl) => (
@@ -193,6 +228,11 @@ export function WebCommandOutputModal(
           </Show>
         </div>
       </div>
+      <Show when={outlineStyle()}>
+        {(style) => (
+          <div class="modal-drag-outline" style={style()} aria-hidden="true" />
+        )}
+      </Show>
     </div>
   );
 }

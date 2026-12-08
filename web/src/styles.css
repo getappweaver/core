@@ -1454,6 +1454,33 @@ pre {
   color: #202020;
 }
 
+.modal-header--draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.modal-header--dragging {
+  cursor: grabbing;
+}
+
+body.modal-dragging,
+body.modal-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.modal-drag-outline {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  border: 2px dashed var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  box-sizing: border-box;
+  z-index: 1;
+  will-change: transform;
+}
+
 .modal-header-actions {
   display: inline-flex;
   align-items: center;
@@ -1917,7 +1944,7 @@ pre {
 }
 
 .diff-card__stat {
-  font-family: monospace;
+  font-family: inherit;
 }
 
 .diff-card__stat--add {
@@ -3053,7 +3080,7 @@ pre {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
     'launcher input'
-    '. footer';
+    'footer footer';
   column-gap: calc(0.3rem + 6px);
   row-gap: 0;
   padding: 0;
@@ -3436,8 +3463,8 @@ button.composer-file-picker__show-all:focus-visible {
   gap: 0.55rem;
   align-items: center;
   min-width: 0;
-  margin-top: 0.08rem;
-  margin-left: 8px;
+  margin-top: 0.45rem;
+  margin-left: 0;
 }
 
 button.composer-chip {
@@ -3467,13 +3494,15 @@ button.composer-chip:active {
 }
 
 button.composer-skills-button {
+  box-sizing: border-box;
   display: inline-grid;
   place-items: center;
+  flex-shrink: 0;
   width: 1.45rem;
   height: 1.25rem;
   min-height: 0;
-  padding: 0.12rem;
-  border: none;
+  padding: 0.1rem;
+  border: 1px solid var(--color-border);
   border-radius: 0;
   background: var(--color-warning);
   box-shadow: none;
@@ -3483,6 +3512,7 @@ button.composer-skills-button {
 button.composer-skills-button:hover,
 button.composer-skills-button:focus-visible,
 button.composer-skills-button:active {
+  border-color: #fff;
   background: #fff;
   box-shadow: none;
   transform: none;
@@ -3503,9 +3533,10 @@ button.composer-skills-button img {
 
 button.composer-intervention-button {
   box-sizing: border-box;
-  min-width: 2.35rem;
+  flex-shrink: 0;
+  min-width: 1.65rem;
   height: 1.25rem;
-  padding: 0 0.4rem;
+  padding: 0 0.25rem;
   border: 1px solid var(--color-border);
   border-radius: 0;
   background: #000;
@@ -3513,7 +3544,7 @@ button.composer-intervention-button {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.01em;
 }
 
 button.composer-intervention-button:hover,
@@ -3656,12 +3687,15 @@ button.composer-chip.composer-chip--success {
 }
 
 .composer-session-diff {
+  flex-shrink: 0;
+  margin-left: auto;
   min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
   color: var(--color-text-muted);
+  cursor: pointer;
   font: inherit;
   white-space: nowrap;
   text-decoration: underline;
@@ -3680,7 +3714,7 @@ button.composer-chip.composer-chip--success {
   display: none;
 }
 
-@media (max-width: 900px) {
+@media (pointer: coarse) {
   .composer-session-diff {
     display: none;
   }
@@ -3722,8 +3756,31 @@ button.composer-meta-text--context.is-compacting {
   text-decoration: none;
 }
 
-.composer-meta-dropdown--context {
+.composer-meta-dropdown.composer-meta-dropdown--context {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.composer-working-btn-wrap.is-working ~ .composer-session-diff,
+.composer-working-btn-wrap.is-interrupted ~ .composer-session-diff {
   margin-left: 0;
+}
+
+.composer-working-btn-wrap.is-working ~ .composer-meta-dropdown--context,
+.composer-working-btn-wrap.is-interrupted ~ .composer-meta-dropdown--context,
+.composer-session-diff:not(:disabled) ~ .composer-meta-dropdown--context {
+  margin-left: 0;
+}
+
+@media (pointer: coarse) {
+  .composer-session-diff:not(:disabled) ~ .composer-meta-dropdown--context {
+    margin-left: auto;
+  }
+
+  .composer-working-btn-wrap.is-working ~ .composer-meta-dropdown--context,
+  .composer-working-btn-wrap.is-interrupted ~ .composer-meta-dropdown--context {
+    margin-left: 0;
+  }
 }
 
 .composer:has(.composer-meta-dropdown--context .web-overflow-panel) {
@@ -3732,6 +3789,8 @@ button.composer-meta-text--context.is-compacting {
 
 .composer-meta-dropdown--context .web-overflow-panel {
   z-index: var(--z-web-overflow-open);
+  margin-right: 0;
+  max-width: calc(100vw - 1rem);
 }
 
 .composer-meta-dropdown--context .composer-meta-text--context {
@@ -3762,7 +3821,8 @@ button.composer-meta-text--context.is-compacting {
 
 .composer-session-rename input {
   min-width: 0;
-  width: 14rem;
+  flex: 1 1 auto;
+  width: min(14rem, 100%);
   padding: 0.4rem;
   border: 1px solid var(--color-border);
   border-radius: 0.35rem;
@@ -3777,6 +3837,7 @@ button.composer-meta-text--context.is-compacting {
 .composer-meta-dropdown {
   position: relative;
   display: inline-flex;
+  flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
   vertical-align: baseline;
@@ -3785,7 +3846,8 @@ button.composer-meta-text--context.is-compacting {
 button.composer-chip.composer-chip--model-override {
   color: var(--color-text);
   opacity: 0.9;
-  max-width: 14rem;
+  min-width: 0;
+  max-width: min(14rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3807,30 +3869,30 @@ button.composer-chip.composer-chip--model-override {
   min-width: 0;
 }
 
- /* composer working indicator — fixed-width slot, pushes context flush-right */
+ /* composer working indicator — shown only when active, pushes context flush-right */
  .composer-working-btn-wrap {
   position: relative;
-  display: inline-flex;
+  display: none;
   align-items: center;
   margin-left: auto;
   flex-shrink: 0;
-  visibility: hidden;
   pointer-events: none;
 }
 
  .composer-working-btn-wrap.is-working,
  .composer-working-btn-wrap.is-interrupted {
-  visibility: visible;
+  display: inline-flex;
   pointer-events: auto;
 }
 
  .composer-working-bar {
   appearance: none;
+  box-sizing: border-box;
   border: 0;
-  /* generous vertical padding for hit area without affecting visual size */
-  padding: 0.45rem 0;
+  padding: 0;
   margin: 0;
-  min-height: 1.7rem;
+  height: 1.25rem;
+  min-height: 0;
   background: transparent;
   cursor: pointer;
   display: flex;

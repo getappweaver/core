@@ -3741,6 +3741,7 @@ function AppInner(): JSX.Element {
                       state={composerAiState()}
                       wsConnected={wsConnected()}
                       modelStateUnavailable={modelStateUnavailable()}
+                      compactModelLabel={touchPrimaryInput()}
                       onRequestState={requestComposerAiState}
                       onRunWebAction={runWebAction}
                     />
