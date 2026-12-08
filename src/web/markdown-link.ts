@@ -175,6 +175,61 @@ export function parseMarkdownInline({
   return segments;
 }
 
+export type MarkdownLineAnchor = {
+  line: number;
+  endLine: number | null;
+};
+
+export function parseMarkdownLineAnchor(
+  raw: string,
+): MarkdownLineAnchor | null {
+  const trimmed = raw.trim().replace(/^#/, '');
+  const match = /^L(\d+)(?:[-–]L?(\d+))?$/i.exec(trimmed);
+
+  if (!match || !match[1]) {
+    return null;
+  }
+
+  const line = Number.parseInt(match[1], 10);
+
+  if (!Number.isSafeInteger(line) || line < 1) {
+    return null;
+  }
+
+  const endRaw = match[2];
+
+  if (!endRaw) {
+    return { line, endLine: null };
+  }
+
+  const parsedEnd = Number.parseInt(endRaw, 10);
+
+  return {
+    line,
+    endLine:
+      Number.isSafeInteger(parsedEnd) && parsedEnd >= line ? parsedEnd : null,
+  };
+}
+
+function splitTrailingLineSuffix(rawPath: string): {
+  path: string;
+  line: number | null;
+} {
+  const match = /^(.+?):(\d+)(?:[-–](\d+))?$/.exec(rawPath);
+
+  if (!match || !match[1] || !match[2]) {
+    return { path: rawPath, line: null };
+  }
+
+  const line = Number.parseInt(match[2], 10);
+
+  if (!Number.isSafeInteger(line) || line < 1) {
+    return { path: rawPath, line: null };
+  }
+
+  return { path: match[1], line };
+}
+
 export function resolveMarkdownLink({
   destination,
   currentPath,
@@ -218,22 +273,38 @@ export function resolveMarkdownLink({
       return { href: `#${slug}`, external: false };
     }
 
+    const lineAnchor = parseMarkdownLineAnchor(slug);
+
     return {
       href: workspaceFileResourceHref({
         providerId: fileResourceProviderId,
         path: currentPath,
-        line: null,
-        heading: slug,
+        line: lineAnchor?.line ?? null,
+        heading: lineAnchor === null ? slug : null,
       }),
       external: false,
     };
   }
 
   const hashIndex = trimmed.indexOf('#');
-  const pathPart = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+  const rawPathPart = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+
+  const rawFragment =
+    hashIndex >= 0 ? decodeHashSlug(trimmed.slice(hashIndex + 1)) : null;
+
+  const fragmentLineAnchor =
+    rawFragment !== null ? parseMarkdownLineAnchor(rawFragment) : null;
+
+  const pathSplit = splitTrailingLineSuffix(rawPathPart);
+  const pathPart = pathSplit.path;
+  const line = fragmentLineAnchor?.line ?? pathSplit.line;
 
   const heading =
-    hashIndex >= 0 ? decodeHashSlug(trimmed.slice(hashIndex + 1)) : null;
+    fragmentLineAnchor === null &&
+    rawFragment !== null &&
+    rawFragment.length > 0
+      ? rawFragment
+      : null;
 
   const resolvedPath = resolveWorkspaceRelativePath({
     currentPath: pathBase === 'workspace' ? null : currentPath,
@@ -248,8 +319,8 @@ export function resolveMarkdownLink({
     href: workspaceFileResourceHref({
       providerId: fileResourceProviderId,
       path: resolvedPath,
-      line: null,
-      heading: heading !== null && heading.length > 0 ? heading : null,
+      line,
+      heading,
     }),
     external: false,
   };
@@ -712,9 +783,10 @@ function readFileMention(text: string, start: number): ReadResult | null {
 
   const rest = text.slice(start + 1);
 
-  const match = /^((?:\.\/|\.\.\/|[A-Za-z0-9._-]+\/)[A-Za-z0-9._/-]*)/.exec(
-    rest,
-  );
+  const match =
+    /^((?:\.\/|\.\.\/|[A-Za-z0-9._-]+\/)[A-Za-z0-9._/-]*(?::\d+(?:[-–]\d+)?|#L\d+(?:[-–]L?\d+)?)?)/i.exec(
+      rest,
+    );
 
   if (!match || !match[1]) {
     return null;

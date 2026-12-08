@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.4.2] - 2026-12-08
+
+- fix: markdown line anchor parsing (3b3a5e3d)
+
 ## [v15.4.1] - 2026-12-08
 
-- fix: improve mobile composer layout, modal dragging, and modal scroll (729ff270)
+- fix: improve mobile composer layout, modal dragging, and modal scroll (735ebce6)
 
 ## [v15.4.0] - 2026-12-08
 
