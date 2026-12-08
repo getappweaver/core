@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import { androidCompanionLink } from '../src/android-companion-link';
 import { landingFeatures } from '../src/landing-features';
 import type { OfficialApp } from '../src/landing-data';
 import { officialApps, officialAuthor } from '../src/landing-data';
@@ -313,7 +314,19 @@ function renderIndexMarkup(recentPosts: BlogPostPreview[]): string {
             <div class="hero-copy">
               <div class="hero-brand" aria-hidden="true">
                 <div class="hero-brand-text">AppWeaver</div>
+              </div>
+              <div class="hero-brand-launch-row">
                 <img src="${LOGO_URL}" alt="" class="hero-brand-logo" />
+                <a class="hero-android-link" href="${androidCompanionLink.href}">
+                  <span class="hero-android-badge">
+                    <img src="${androidCompanionLink.badgeSrc}" alt="" width="44" height="44" />
+                    <span class="hero-android-badge-text">NEW</span>
+                  </span>
+                  <span>
+                    <span class="hero-android-label">${androidCompanionLink.label} <span aria-hidden="true">→</span></span>
+                    <span class="hero-android-tagline">${androidCompanionLink.tagline}</span>
+                  </span>
+                </a>
               </div>
               <h1 class="hero-title">
                 An <span class="hero-title-ai">AI</span>-powered

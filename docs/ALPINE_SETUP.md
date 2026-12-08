@@ -102,3 +102,32 @@ handled by the setup page.
 ```text
 https://<reverse-dns-hostname>/setup?secret=<generated-secret>
 ```
+
+## Optional: Android Companion over FIPS
+
+The setup script leaves FIPS installation to the host administrator. If you
+already have a working FIPS daemon, reuse it and preserve its identity.
+
+1. Install OpenSSL with `doas apk add openssl`. Install the upstream `fips`
+   daemon and `fipsctl` for your CPU architecture and Alpine's musl runtime.
+   Start with [Learn FIPS](https://learn.fips.network/lessons/13-try-it) and
+   choose a compatible build from the
+   [upstream releases](https://github.com/jmcorgan/fips/releases). The OpenWrt
+   `.apk` used by the [Alpine container build](../ALPINE_DOCKER.md#android-companion-over-fips)
+   is a source for the control binary, not an Alpine service installer.
+2. Start the daemon with an active TUN interface and persistent identity. From
+   the account that runs AppWeaver, run `fipsctl show status` and
+   `fipsctl show transports` to check that it can use the control socket and
+   that the expected transport is listening. Back up the active FIPS config
+   and its private identity (`fips.key` or an inline key) with their permissions
+   intact.
+3. In the authenticated AppWeaver UI, go to **Setup → FIPS for Android Companion**,
+   turn on **Enable Android Companion**, then restart AppWeaver manually. Open
+   **Account menu → Android App → Generate pairing QR** and follow the
+   [Android pairing guide](../apps/android/README.md).
+
+The phone connects to a separate mesh-only HTTPS listener. The Caddy HTTPS
+site remains the owner web interface; do not proxy or expose the Companion
+listener publicly. For cellular access, FIPS needs working direct UDP or a
+reachable transit peer. Turn off Wi-Fi on the phone, tap **Connect**, and check
+the connection history to see which path worked.

@@ -42,6 +42,7 @@ import {
   getCommandDetailForWeb,
   listAllCommandsDetailForWeb,
 } from './command-catalog';
+import { setCompanionEnabled } from './companion-defaults';
 import { executeBuiltinCommand } from './execute';
 import { handleInferenceRoute, isInferenceRoute } from './inference-routes';
 import { fetchLinkPreview } from './link-preview';
@@ -769,6 +770,29 @@ export function createWebFetchHandler(
 
       if (req.method === 'GET' && path === '/api/setup/status') {
         return jsonResponse(createSetupStatus(ctx));
+      }
+
+      if (req.method === 'POST' && path === '/api/setup/companion') {
+        return req
+          .json()
+          .catch(() => null)
+          .then((body: unknown) => {
+            if (
+              !body ||
+              typeof body !== 'object' ||
+              !('enabled' in body) ||
+              typeof body.enabled !== 'boolean'
+            ) {
+              return jsonResponse(
+                { error: 'Expected a boolean enabled field.' },
+                { status: 400 },
+              );
+            }
+
+            setCompanionEnabled(ctx.seenDb, body.enabled);
+
+            return jsonResponse({ ok: true });
+          });
       }
 
       if (req.method === 'POST' && path === '/api/setup/restart') {

@@ -17,7 +17,7 @@ type LandingRouteRequestProps = {
 };
 
 function landingRoutesPlugin(): Plugin {
-  const redirects = new Map([['/demo/app', '/demo/app/']]);
+  const redirects = new Map([['/demo/app', '/demo/app/'], ['/android', '/android/']]);
   const appRoutes = new Set([...officialApps.map((app) => app.href)]);
 
   function handleRequest({
@@ -102,6 +102,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
+        android: resolve(import.meta.dirname, 'android/index.html'),
       },
     },
   },

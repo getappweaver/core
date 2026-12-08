@@ -30,6 +30,7 @@ const SITE_ORIGIN = 'https://getappweaver.com';
 const DEFAULT_BLOG_IMAGE = `${SITE_ORIGIN}/favicon/android-chrome-512x512.png`;
 const STATIC_SITEMAP_PATHS = [
   { path: '/', priority: '1.0', changefreq: 'weekly' },
+  { path: '/android/', priority: '0.8', changefreq: 'monthly' },
   ...officialApps.map((app) => ({ path: app.href, priority: '0.8', changefreq: 'monthly' })),
   { path: '/blog/', priority: '0.7', changefreq: 'weekly' },
 ] as const;
@@ -896,4 +897,3 @@ if (import.meta.main) {
       process.exit(1);
     });
 }
-

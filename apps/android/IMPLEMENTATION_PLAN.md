@@ -165,10 +165,10 @@ Android tooling. Do not vendor the macOS executable in Git.
 - [ ] With Wi-Fi off and direct UDP unavailable, verify Android selects mesh
   UDP and completes an authenticated AppWeaver request. Verify that automatic
   host peering restores the link after loss.
-- [x] Add the [debug-only ADB transport runner](README.md#adb-transport-runner).
+- [x] Add the [debug-only ADB transport runner](DEVELOPMENT.md#adb-transport-runner).
   Built, installed, and invoked it on the Samsung: it started the VPN, returned
   structured HTTP and TUN diagnostics, and stopped the worker without UI input.
-- [x] Prepare [private VPS TCP transit](README.md#private-tcp-transit-on-a-vps).
+- [x] Prepare [private VPS TCP transit](DEVELOPMENT.md#private-tcp-transit-on-a-vps).
   Verified local Docker startup, TCP listener, and default-deny ACL with both
   test identities. The public test peer never completed its TCP handshake
   from either the Mac or the VPS.
@@ -196,6 +196,48 @@ Android tooling. Do not vendor the macOS executable in Git.
 - [ ] Verify direct LAN reachability with public connectivity off, and recovery
   after switching between Wi-Fi and cellular with the VPN left running. Record
   the selected path and time to reconnect; a ping alone does not pass this phase.
+- [x] Qualify the Companion listener in disposable Alpine x86-64 Docker.
+  The upstream musl `fipsctl` reached the FIPS daemon through a shared socket,
+  and the real listener generated TLS and served the UI manifest to a synthetic
+  linked device (HTTP 200; unsigned requests returned 401).
+- [x] Add pinned musl `fipsctl` and OpenSSL to `Dockerfile.alpine`. Verified
+  the dependencies in a local derivative and ran AppWeaver 15.4.2 with the
+  FIPS sidecar; the Mac reached its mesh HTTPS listener, which returned 401
+  for an unauthenticated UI manifest request.
+- [x] Verify physical-phone pairing and connectivity against the isolated
+  AppWeaver 15.4.2 Alpine Docker stack. The phone connected on Wi-Fi and on
+  cellular; direct UDP via Nostr was observed.
+- [x] Document opt-in FIPS setup for [native Alpine](../../docs/ALPINE_SETUP.md#optional-android-companion-over-fips)
+  and [self-managed Alpine Docker](../../ALPINE_DOCKER.md#android-companion-over-fips),
+  including the separation from LNVPS managed web ingress.
+- [ ] Follow up after publication: verify the new image digest and seed revision,
+  open chat, apply a Companion UI update, and reconnect after a container
+  restart without re-pairing. These are separate from the local connectivity result.
+
+#### LNVPS managed catalog (deferred)
+
+Keep [LNVPS PR #397](https://github.com/LNVPS/api/pull/397) web-only. Revisit
+managed Companion support after that PR merges; the self-managed Alpine setup
+does not depend on this work.
+
+- [ ] Ask LNVPS whether the operator can provision a per-deployment FIPS sidecar
+  in the same pod as AppWeaver. The current operator creates a separate pod per
+  catalog service. Grant only the daemon `/dev/net/tun` and `NET_ADMIN` through
+  an operator-controlled policy; keep AppWeaver unprivileged.
+- [ ] Share the daemon's control socket with AppWeaver's runtime UID and persist
+  a unique FIPS identity per deployment in daemon-only storage. Verify AppWeaver
+  discovers the daemon and binds to the mesh address without customer host setup.
+- [ ] Verify transit reachability from the pod and a physical phone, then check
+  direct UDP against LNVPS NAT and network policy. Evaluate raw UDP exposure only
+  if needed for the daemon's transport. Keep Companion HTTPS mesh-only, and
+  verify that the phone reconnects after pod replacement without re-pairing.
+
+#### Companion launch page
+
+- [x] Verify the homepage announcement and dedicated `/android/` page in the
+  static landing build, including discovery in the sitemap and the setup-guide link.
+- [ ] Replace the launch illustration with a real Companion screenshot from a
+  clean demo workspace when available.
 
 ### 2. Enroll and revoke a linked device
 
@@ -204,6 +246,21 @@ Android tooling. Do not vendor the macOS executable in Git.
   diagnostics, upstream installation guidance, and a copyable configuration
   prompt. Automatic service installation and end-to-end cellular checks are
   not part of this flow.
+- [x] Include host diagnostics and a permission-aware backup and edit workflow
+  in the copyable prompt. Explain automatic persistence in `fips.key` and how
+  to redact an inline `nsec` for sharing while preserving it in the live config.
+- [x] Generate the Android README in the landing docs and link the Setup prompt
+  to its pairing section. Verified the landing build and confirmed the release
+  workflow and Gradle configuration are referenced as text, not copied as assets.
+- [x] Make the published Android README a user guide for installation, pairing,
+  cellular use, and updates. Move build and diagnostic details to
+  [DEVELOPMENT.md](DEVELOPMENT.md) and verify both pages generate.
+- [x] Replace companion environment overrides with automatic FIPS discovery,
+  generated TLS, a remembered listener port (6663–6672), and an authenticated
+  Setup toggle applied on manual restart. The Android App dialog owns transit.
+- [ ] Verify disabling and re-enabling Companion through Setup, and occupying
+  the preferred port to verify fallback, the QR's actual port, and reuse on
+  the next restart.
 
 - [ ] Verify config-free onboarding on the physical phone: discover the existing
   daemon with `fipsctl`, provision persistent TLS, generate the owner QR, and

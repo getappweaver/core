@@ -24,6 +24,7 @@ import type { ProviderDb } from '@src/providers/db';
 import type { WalletDb } from '@src/wallet/db';
 
 import { readCompanionConfig, startCompanion } from './companion';
+import { isCompanionEnabled } from './companion-defaults';
 import { loadCompanionUi } from './companion-ui';
 import { verifyNip98Authorization } from './nip98-verify';
 import { createWebFetchHandler, type WebRouteContext } from './routes';
@@ -335,7 +336,11 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
       websocket,
     });
 
-    if (!options.setupMode && options.config.masterPubkey) {
+    if (
+      !options.setupMode &&
+      options.config.masterPubkey &&
+      isCompanionEnabled(options.seenDb)
+    ) {
       try {
         const config = readCompanionConfig(options.dmBotRoot);
 

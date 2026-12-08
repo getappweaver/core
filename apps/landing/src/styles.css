@@ -1916,6 +1916,94 @@ a {
   height: auto;
 }
 
+.hero-brand-launch-row {
+  --hero-android-badge-size: 2.75rem;
+  --hero-android-link-inset: 0.45rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.hero-brand-launch-row .hero-brand-logo {
+  grid-column: 2;
+}
+
+.hero-android-link {
+  display: inline-flex;
+  align-self: start;
+  align-items: center;
+  gap: 0.5rem;
+  justify-self: start;
+  /* Center the badge on the logo's top-right edge. */
+  margin-inline-start: calc(-0.5 * var(--hero-android-badge-size) - var(--hero-android-link-inset));
+  padding-block: 0.4rem;
+  padding-inline: var(--hero-android-link-inset) 0.65rem;
+  color: #ffe5e7;
+  text-align: left;
+  text-decoration: none;
+}
+
+.hero-android-link:is(:hover, :focus-visible) :is(.hero-android-label, .hero-android-tagline) {
+  text-decoration: underline;
+}
+
+.hero-android-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--hero-android-badge-size);
+  height: var(--hero-android-badge-size);
+}
+
+.hero-android-badge > * {
+  grid-area: 1 / 1;
+}
+
+.hero-android-badge img {
+  width: 100%;
+  height: 100%;
+}
+
+.hero-android-badge-text {
+  color: #fff;
+  font: 900 0.75rem / 1 Arial, sans-serif;
+  rotate: -15deg;
+}
+
+.hero-android-label,
+.hero-android-tagline {
+  display: block;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.hero-android-label {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.hero-android-tagline {
+  color: #e4e4e7;
+}
+
+@media (width < 680px) {
+  .hero-brand-launch-row {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    row-gap: 0.25rem;
+  }
+
+  .hero-brand-launch-row .hero-brand-logo {
+    grid-column: auto;
+  }
+
+  .hero-android-link {
+    justify-self: center;
+    margin-inline-start: 0;
+  }
+}
+
 .hero-eyebrow {
   display: inline-flex;
   align-items: center;

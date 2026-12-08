@@ -10,6 +10,7 @@ import {
   discoverFips,
   discoverLan,
   FIPSCTL_CANDIDATES,
+  isCompanionEnabled,
 } from '../companion-defaults';
 import type { WebRouteContext } from '../routes';
 
@@ -76,7 +77,7 @@ export type SetupStatus = {
   fips: ReturnType<typeof fipsSetupStatus>;
 };
 
-function fipsSetupStatus() {
+function fipsSetupStatus(db: WebRouteContext['seenDb']) {
   const node = discoverFips();
 
   const tool =
@@ -113,7 +114,7 @@ function fipsSetupStatus() {
     tunnel: node?.tunnel ?? null,
     standardConfig: tool || configFileFound ? standardConfig : null,
     configFileFound,
-    companionDisabled: process.env.BOT_COMPANION_ENABLED === '0',
+    companionDisabled: !isCompanionEnabled(db),
   };
 }
 
@@ -201,7 +202,7 @@ function hasEnv(name: string): boolean {
 export function createSetupStatus(ctx: WebRouteContext): SetupStatus {
   const relays = parseRelayUrls(process.env.BOT_RELAYS ?? '');
   const piper = getNativePiperStatus(ctx.dmBotRoot);
-  const fips = fipsSetupStatus();
+  const fips = fipsSetupStatus(ctx.seenDb);
 
   const env: EnvStatus = {
     botKey: hasEnv('BOT_KEY'),

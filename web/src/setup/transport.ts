@@ -354,6 +354,21 @@ export async function fetchSetupStatus(token: string): Promise<SetupStatus> {
   return (await res.json()) as SetupStatus;
 }
 
+export async function saveSetupCompanionEnabled(
+  token: string,
+  enabled: boolean,
+): Promise<void> {
+  const res = await fetch('/api/setup/companion', {
+    method: 'POST',
+    headers: { ...setupAuthHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`setup_companion_save_failed:${res.status}`);
+  }
+}
+
 export async function setSetupMasterPubkey(
   token: string,
   pubkey: string,

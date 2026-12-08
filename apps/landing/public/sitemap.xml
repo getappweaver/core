@@ -6,6 +6,11 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/android/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/apps/todo</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -227,6 +232,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/plugins/teams-todo/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/tsumu/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -796,12 +806,22 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/plugins/tsumu/docs/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/.appweaver/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/apps/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/apps/android/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1711,6 +1731,21 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/plugins/tsumu/architecture/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/tsumu/tsumu-design-and-implementation-plan/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/tsumu/readme/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/.appweaver/agents/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -1726,12 +1761,22 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/apps/android/readme/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/contributing/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/plugins/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/apps/android/implementation-plan/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1762,6 +1807,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/apps/landing/locality-plan/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/apps/android/development/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

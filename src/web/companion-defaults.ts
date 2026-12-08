@@ -5,7 +5,63 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { getState, setState, type CoreDb } from '@src/db';
 import { log } from '@src/logger';
+
+const ENABLED_KEY = 'web_companion_enabled';
+const PORT_KEY = 'web_companion_port';
+const FIRST_PORT = 6663;
+const LAST_PORT = 6672;
+
+export function isCompanionEnabled(db: CoreDb): boolean {
+  return getState(db, ENABLED_KEY) !== '0';
+}
+
+export function setCompanionEnabled(db: CoreDb, enabled: boolean): void {
+  setState(db, ENABLED_KEY, enabled ? '1' : '0');
+}
+
+export function bindCompanionPort<T>(db: CoreDb, bind: (port: number) => T): T {
+  const saved = Number(getState(db, PORT_KEY));
+
+  const ports = Array.from(
+    { length: LAST_PORT - FIRST_PORT + 1 },
+    (_, i) => FIRST_PORT + i,
+  );
+
+  if (ports.includes(saved)) {
+    ports.unshift(...ports.splice(ports.indexOf(saved), 1));
+  }
+
+  for (const port of ports) {
+    let server: T;
+    try {
+      server = bind(port);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code !== 'EADDRINUSE') {
+        throw error;
+      }
+
+      continue;
+    }
+
+    if (port !== saved) {
+      try {
+        setState(db, PORT_KEY, String(port));
+      } catch (error) {
+        log.warn(
+          `Could not remember Android Companion port ${port}: ${String(error)}`,
+        );
+      }
+    }
+
+    return server;
+  }
+
+  throw new Error(
+    `Android Companion ports ${FIRST_PORT}–${LAST_PORT} are all in use on the FIPS address.`,
+  );
+}
 
 export const FIPSCTL_CANDIDATES = [
   'fipsctl',
@@ -237,7 +293,8 @@ export function provisionCompanionTls(root: string, host: string) {
         '-config',
         '/dev/stdin',
         '-keyout',
-        '/dev/stdout',
+        // OpenSSL must write to stdout directly; reopening /dev/stdout can fail on Bun's Linux socket.
+        '-',
       ],
       { stdin: Buffer.from(config), stderr: 'pipe', timeout: 5000 },
     );

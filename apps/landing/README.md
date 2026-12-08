@@ -12,6 +12,10 @@ and copies media, builds the blog and documentation into `public/`, runs Vite,
 then creates static app pages in `dist/apps/`. Deploy the resulting build with
 the existing Vercel CLI workflow. Generators do not publish or deploy anything.
 
+The homepage links to `/android/`, a dedicated static Vite entry at
+`android/index.html`. It introduces the Android Companion and sends users to the
+[pairing guide](../android/README.md) for setup and the recommended APK.
+
 ## Plugin-owned content
 
 Each registered local plugin exports `landingPage` from its root `landing.ts`.

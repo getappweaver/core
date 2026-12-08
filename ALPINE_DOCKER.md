@@ -37,9 +37,17 @@ build SHA on a local branch tracking that remote branch, with full update ancest
 For managed deployments, pin the image by digest as well: the digest fixes the
 initial runtime and application seed. After `/bot update`, the persistent
 installation can run a newer revision than the image's seed.
-Obtain the digest from CI publication output or
-`docker buildx imagetools inspect ghcr.io/getappweaver/core:alpine`. Verify the
-selected platform is `linux/amd64` and the image embeds the intended seed SHA.
+Obtain the published `sha256:…` digest from the successful workflow's Docker
+build-and-push step. Verify the exact artifact before updating a managed catalog:
+
+```bash
+docker buildx imagetools inspect 'ghcr.io/getappweaver/core@sha256:<verified-digest>'
+```
+
+Confirm the artifact contains `linux/amd64` and the workflow's source SHA matches
+the intended seed. Use the published image digest, not the Git SHA or a moving tag,
+in the catalog's `image:` field.
+
 Do not override `APPWEAVER_GIT_SHA` to select another release at runtime; build/use
 the matching image. An OCI label alone does not identify an updated installation.
 
@@ -91,8 +99,8 @@ so this is not a verification of every executable file in the workspace.
 ## Networking
 
 Basic startup uses TCP 5551 without host networking or elevated privileges.
-The image does not block UDP, and `EXPOSE` is not a firewall. Optional apps such
-as FIPS additionally require UDP egress and working NAT traversal. Docker bridge
+The image does not block UDP, and `EXPOSE` is not a firewall. The optional FIPS
+plugin requires UDP egress and working NAT traversal. Docker bridge
 NAT and VPS/provider firewalls can affect peer reachability; successful STUN
 discovery does not guarantee hole punching. The current FIPS transport binds
 dynamic UDP ports, so publishing one arbitrary fixed UDP port is insufficient.
@@ -101,6 +109,34 @@ The setup page is an admin interface. Bind port 5551 to loopback unless a truste
 TLS reverse proxy protects it. API-key and device-code OpenCode providers work
 without additional ports. Providers that require a browser callback to localhost
 need a separate tunnel and are not suitable for managed deployments without one.
+
+### Android Companion over FIPS
+
+The x86-64 Alpine image includes OpenSSL and the upstream FIPS control client
+(`fipsctl`). For self-managed Docker, run the upstream `fips` daemon separately:
+
+1. Give only the daemon `/dev/net/tun` and `NET_ADMIN`. Persist its active
+   configuration and identity in daemon-owned storage. If needed for LAN
+   reachability, publish the daemon's configured UDP transport port on the
+   container that owns the network namespace.
+2. Share that network namespace with AppWeaver (for example,
+   `--network container:<fips-container>`), so it can bind HTTPS on the FIPS
+   mesh address. Share the control-socket directory with AppWeaver and give
+   its runtime UID permission to connect. Keep the daemon's private identity
+   files out of the AppWeaver container. Run `fipsctl show status` and
+   `fipsctl show transports` inside AppWeaver to verify access.
+3. Keep the owner web UI reachable through a trusted HTTPS proxy or local
+   loopback forwarding. In authenticated **Setup → FIPS for Android Companion**,
+   turn on **Enable Android Companion**, then restart the AppWeaver container.
+   Use **Account menu → Android App → Generate pairing QR** and follow the
+   [Android pairing guide](apps/android/README.md). Do not publish the Companion
+   HTTPS listener on the host; the phone reaches it over FIPS.
+
+This setup requires a host that can provision the daemon and shared namespace.
+The proposed LNVPS managed catalog entry uses web ingress and does not
+provision a FIPS sidecar. See the
+[Alpine Companion probe](apps/android/DEVELOPMENT.md#alpine-companion-listener-probe)
+for the local Docker validation.
 
 ## Updates and Persistent State
 
@@ -115,8 +151,13 @@ workspace's configuration and user files:
 - `.env`, original encryption key material, and externally supplied secrets such
   as `BOT_KEY`, so stored secrets remain decryptable.
 - Core databases, `plugins.json`, and all installed plugin configuration/data.
-  Keep `plugins/fips/db.sqlite` and sidecars to retain FIPS identity, pairings,
-  peers, and relay settings.
+  The core database holds Android Companion's linked-device registry and
+  settings. Preserve `.appweaver/companion-tls/` for the Companion TLS key and
+  certificate. Back up the upstream daemon's active configuration and private
+  identity separately, including `fips.key` if used; they are outside the
+  AppWeaver volume.
+- If installed, keep `plugins/fips/db.sqlite` and its sidecars for the separate
+  FIPS plugin's identity, pairings, peers, and relay settings.
 - `.data/` HOME/XDG credentials/configuration, `.appweaver/`, `.opencode/`, and any
   other workspace data or external mounts.
 

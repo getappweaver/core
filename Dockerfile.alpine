@@ -7,6 +7,8 @@ ARG OPENCODE_VERSION=1.18.30
 ARG OPENCODE_SHA256=a4eb84374d4f262ac46fe8b25c9e193a54a6f40f44bbe155a29c9c6309a34a5e
 ARG NGIT_VERSION=3.0.1
 ARG NGIT_SHA256=5c3768b0544af3db2b2fdfc47e4e25b94d1ba86dec09793555908fbcfcccf1be
+ARG FIPS_VERSION=0.5.3
+ARG FIPS_APK_SHA256=e8e873150da89aea3b062ab03b31d1ee2c46727052ccbd9b5bca38bc412508b9
 ARG PIPER_VERSION=1.8.0-r0
 ARG PIPER_VOICE=en_US-lessac-medium
 ARG PIPER_VOICE_SHA256=5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
@@ -35,6 +37,7 @@ RUN printf '%s\n' "@testing ${TESTING_REPOSITORY}" >> /etc/apk/repositories \
       curl \
       git \
       openssh-client \
+      openssl \
       py3-flask \
       "py3-piper-tts@testing=${PIPER_VERSION}" \
       python3 \
@@ -43,6 +46,18 @@ RUN printf '%s\n' "@testing ${TESTING_REPOSITORY}" >> /etc/apk/repositories \
     && adduser -D -u 1000 -G appweaver appweaver \
     && mkdir -p /opt/appweaver /opt/appweaver-seed /opt/bun/bin /opt/piper /workspace/appweaver \
     && chown -R appweaver:appweaver /opt/appweaver /opt/appweaver-seed /opt/bun /opt/piper /workspace
+
+# Extract only the musl control client; the FIPS daemon runs separately.
+RUN fips_package="/tmp/fips_v${FIPS_VERSION}_x86_64.apk" \
+    && curl --fail --location --proto '=https' --tlsv1.2 \
+      "https://github.com/jmcorgan/fips/releases/download/v${FIPS_VERSION}/${fips_package##*/}" \
+      --output "${fips_package}" \
+    && echo "${FIPS_APK_SHA256}  ${fips_package}" | sha256sum -c - \
+    && mkdir /tmp/fips-package \
+    && apk extract --allow-untrusted --destination /tmp/fips-package "${fips_package}" \
+    && install -m 0755 /tmp/fips-package/usr/bin/fipsctl /usr/local/bin/fipsctl \
+    && fipsctl --version \
+    && rm -r /tmp/fips-package "${fips_package}"
 
 RUN export HOME=/tmp \
       XDG_CONFIG_HOME=/tmp/xdg/config \

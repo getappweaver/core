@@ -6,7 +6,6 @@ import {
   verify,
   X509Certificate,
 } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { isIPv6 } from 'node:net';
 
 import { nip19 } from 'nostr-tools';
@@ -15,6 +14,7 @@ import { getState, setState, type CoreDb } from '@src/db';
 import { log } from '@src/logger';
 
 import {
+  bindCompanionPort,
   discoverFips,
   discoverLan,
   maintainCompanionMeshPeer,
@@ -156,29 +156,14 @@ function proof(key: string, signature: string, payload: string): boolean {
 }
 
 export function readCompanionConfig(root: string) {
-  if (process.env.BOT_COMPANION_ENABLED === '0') {
+  const fips = discoverFips();
+
+  if (!fips) {
     return null;
   }
 
-  const fips =
-    process.env.BOT_COMPANION_HOST && process.env.BOT_COMPANION_NPUB
-      ? null
-      : discoverFips();
-
-  const host = process.env.BOT_COMPANION_HOST?.trim() || fips?.host;
-  const npub = process.env.BOT_COMPANION_NPUB?.trim() || fips?.npub;
-
-  if (!host || !npub) {
-    return null;
-  }
-
-  const lan =
-    process.env.BOT_COMPANION_LAN?.trim() ??
-    (fips ? discoverLan(fips.bin) : '');
-
-  const port = Number(process.env.BOT_COMPANION_PORT ?? '6663');
-  const certPath = process.env.BOT_COMPANION_TLS_CERT;
-  const keyPath = process.env.BOT_COMPANION_TLS_KEY;
+  const { host, npub, bin } = fips;
+  const lan = discoverLan(bin);
 
   if (
     !isIPv6(host) ||
@@ -188,22 +173,12 @@ export function readCompanionConfig(root: string) {
     (lan &&
       (!/^[A-Za-z0-9.-]{1,253}:\d{1,5}$/.test(lan) ||
         !Number(lan.split(':')[1]) ||
-        Number(lan.split(':')[1]) > 65535)) ||
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535 ||
-    Boolean(certPath) !== Boolean(keyPath)
+        Number(lan.split(':')[1]) > 65535))
   ) {
     throw new Error('Invalid companion mesh listener configuration');
   }
 
-  const { cert, key } =
-    certPath && keyPath
-      ? {
-          cert: readFileSync(certPath, 'utf8'),
-          key: readFileSync(keyPath, 'utf8'),
-        }
-      : provisionCompanionTls(root, host);
+  const { cert, key } = provisionCompanionTls(root, host);
 
   const leaf = new X509Certificate(cert);
 
@@ -215,19 +190,13 @@ export function readCompanionConfig(root: string) {
 
   const pin = createHash('sha256').update(leaf.raw).digest('hex');
 
-  const meshPeerBin = fips ?? discoverFips();
-
   return {
     host,
-    port,
     npub,
     lan,
     pin,
     tls: { cert, key },
-    meshPeerBin:
-      meshPeerBin?.npub === npub && meshPeerBin.host === host
-        ? meshPeerBin.bin
-        : null,
+    meshPeerBin: bin,
   };
 }
 
@@ -269,9 +238,7 @@ export function startCompanion({
     ? (JSON.parse(savedTransit) as typeof DEFAULT_TRANSIT)
     : {
         ...DEFAULT_TRANSIT,
-        enabled:
-          process.env.BOT_COMPANION_TEST_MESH !== '0' &&
-          config.npub !== DEFAULT_TRANSIT.npub,
+        enabled: config.npub !== DEFAULT_TRANSIT.npub,
       };
   let meshPeer = transitPeer(transit);
   const registryKey = `${KEY}:${owner}`;
@@ -298,213 +265,219 @@ export function startCompanion({
     setState(db, registryKey, JSON.stringify([...phones]));
   }
 
-  const server = Bun.serve<WebSocketData>({
-    hostname: config.host,
-    port: config.port,
-    tls: config.tls,
-    maxRequestBodySize: 4096,
-    fetch: async (req, server) => {
-      const url = new URL(req.url);
-      const target = url.pathname + url.search;
+  const server = bindCompanionPort(db, (port) =>
+    Bun.serve<WebSocketData>({
+      hostname: config.host,
+      port,
+      tls: config.tls,
+      maxRequestBodySize: 4096,
+      fetch: async (req, server) => {
+        const url = new URL(req.url);
+        const target = url.pathname + url.search;
 
-      if (req.headers.has('Origin')) {
-        return reject();
-      }
-
-      if (target === `${ROOT}enroll` && req.method === 'POST') {
-        const body: unknown = await req.json().catch(() => null);
-
-        if (
-          !body ||
-          typeof body !== 'object' ||
-          !('secret' in body) ||
-          !('publicKey' in body) ||
-          !('signature' in body)
-        ) {
+        if (req.headers.has('Origin')) {
           return reject();
         }
 
-        const { secret, publicKey, signature } = body;
+        if (target === `${ROOT}enroll` && req.method === 'POST') {
+          const body: unknown = await req.json().catch(() => null);
 
-        // The validation, registry write and ticket consumption are synchronous.
-        if (
-          !ticket ||
-          ticket.expires <= Date.now() ||
-          typeof secret !== 'string' ||
-          !hex.test(secret) ||
-          !timingSafeEqual(
-            Buffer.from(secret, 'hex'),
-            Buffer.from(ticket.secret, 'hex'),
-          ) ||
-          typeof publicKey !== 'string' ||
-          typeof signature !== 'string' ||
-          !proof(
+          if (
+            !body ||
+            typeof body !== 'object' ||
+            !('secret' in body) ||
+            !('publicKey' in body) ||
+            !('signature' in body)
+          ) {
+            return reject();
+          }
+
+          const { secret, publicKey, signature } = body;
+
+          // The validation, registry write and ticket consumption are synchronous.
+          if (
+            !ticket ||
+            ticket.expires <= Date.now() ||
+            typeof secret !== 'string' ||
+            !hex.test(secret) ||
+            !timingSafeEqual(
+              Buffer.from(secret, 'hex'),
+              Buffer.from(ticket.secret, 'hex'),
+            ) ||
+            typeof publicKey !== 'string' ||
+            typeof signature !== 'string' ||
+            !proof(
+              publicKey,
+              signature,
+              `aw-enroll-v1\n${config.pin}\n${secret}\n${publicKey}`,
+            )
+          ) {
+            return reject();
+          }
+
+          const id = deviceId(publicKey);
+
+          if (devices.has(id)) {
+            ticket = null;
+
+            return response(200, { ok: true });
+          }
+
+          if (devices.size >= MAX_DEVICES) {
+            return response(409, { error: 'Linked phone limit reached.' });
+          }
+
+          const model =
+            'model' in body && typeof body.model === 'string'
+              ? body.model.replace(/\p{C}/gu, '').trim().slice(0, 120) || null
+              : null;
+
+          const device = {
             publicKey,
-            signature,
-            `aw-enroll-v1\n${config.pin}\n${secret}\n${publicKey}`,
-          )
-        ) {
-          return reject();
-        }
+            model,
+            linkedAt: Date.now(),
+            lastConnectedAt: null,
+          };
 
-        const id = deviceId(publicKey);
-
-        if (devices.has(id)) {
+          saveDevices([...devices.values(), device]);
+          devices.set(id, device);
           ticket = null;
 
           return response(200, { ok: true });
         }
 
-        if (devices.size >= MAX_DEVICES) {
-          return response(409, { error: 'Linked phone limit reached.' });
+        if (target === `${ROOT}challenge` && req.method === 'POST') {
+          const key = req.headers.get('X-AppWeaver-Device') ?? '';
+          const device = devices.get(deviceId(key));
+
+          if (!device) {
+            return reject();
+          }
+
+          const now = Date.now();
+
+          let outstanding = 0;
+          for (const [nonce, challenge] of challenges) {
+            if (challenge.expires <= now) {
+              challenges.delete(nonce);
+            } else if (challenge.device === device) {
+              outstanding++;
+            }
+          }
+
+          if (outstanding >= 16) {
+            return response(429, { error: 'too_many_challenges' });
+          }
+
+          const nonce = random();
+
+          challenges.set(nonce, { device, expires: now + 30_000 });
+
+          return response(200, { nonce });
         }
 
-        const model =
-          'model' in body && typeof body.model === 'string'
-            ? body.model.replace(/\p{C}/gu, '').trim().slice(0, 120) || null
-            : null;
+        const icon = isCompanionIconPath(target);
+        const archive = isCompanionIconArchiveTarget(target);
 
-        const device = {
-          publicKey,
-          model,
-          linkedAt: Date.now(),
-          lastConnectedAt: null,
-        };
+        if (
+          req.method !== 'GET' ||
+          (target !== '/ws' && !HTTP.has(target) && !icon && !archive)
+        ) {
+          return response(404, { error: 'not_found' });
+        }
 
-        saveDevices([...devices.values(), device]);
-        devices.set(id, device);
-        ticket = null;
+        const nonce = req.headers.get('X-AppWeaver-Nonce') ?? '';
+        const signature = req.headers.get('X-AppWeaver-Proof') ?? '';
+        const challenge = challenges.get(nonce);
 
-        return response(200, { ok: true });
-      }
-
-      if (target === `${ROOT}challenge` && req.method === 'POST') {
-        const key = req.headers.get('X-AppWeaver-Device') ?? '';
-        const device = devices.get(deviceId(key));
-
-        if (!device) {
+        if (
+          !challenge ||
+          challenge.expires <= Date.now() ||
+          !proof(
+            challenge.device.publicKey,
+            signature,
+            `aw-request-v1\n${config.pin}\n${nonce}\nGET\n${target}`,
+          )
+        ) {
           return reject();
         }
 
-        const now = Date.now();
+        challenges.delete(nonce);
 
-        let outstanding = 0;
-        for (const [nonce, challenge] of challenges) {
-          if (challenge.expires <= now) {
-            challenges.delete(nonce);
-          } else if (challenge.device === device) {
-            outstanding++;
+        if (archive) {
+          return iconArchive(target);
+        }
+
+        if (icon) {
+          return serveCompanionIcon(root, target);
+        }
+
+        if (
+          target === COMPANION_UI_MANIFEST ||
+          target === COMPANION_UI_BUNDLE
+        ) {
+          if (!ui) {
+            return response(404, { error: 'companion_ui_unavailable' });
           }
+
+          return target === COMPANION_UI_MANIFEST
+            ? response(200, ui.manifest)
+            : new Response(ui.bundle, {
+                headers: {
+                  'Content-Type': 'application/octet-stream',
+                  'Cache-Control': 'no-store',
+                },
+              });
         }
 
-        if (outstanding >= 16) {
-          return response(429, { error: 'too_many_challenges' });
+        if (target !== '/ws') {
+          return route(req);
         }
 
-        const nonce = random();
+        const data = { ...socketData(), nip98Authenticated: true };
+        upgrades.set(data, challenge.device);
 
-        challenges.set(nonce, { device, expires: now + 30_000 });
-
-        return response(200, { nonce });
-      }
-
-      const icon = isCompanionIconPath(target);
-      const archive = isCompanionIconArchiveTarget(target);
-
-      if (
-        req.method !== 'GET' ||
-        (target !== '/ws' && !HTTP.has(target) && !icon && !archive)
-      ) {
-        return response(404, { error: 'not_found' });
-      }
-
-      const nonce = req.headers.get('X-AppWeaver-Nonce') ?? '';
-      const signature = req.headers.get('X-AppWeaver-Proof') ?? '';
-      const challenge = challenges.get(nonce);
-
-      if (
-        !challenge ||
-        challenge.expires <= Date.now() ||
-        !proof(
-          challenge.device.publicKey,
-          signature,
-          `aw-request-v1\n${config.pin}\n${nonce}\nGET\n${target}`,
-        )
-      ) {
-        return reject();
-      }
-
-      challenges.delete(nonce);
-
-      if (archive) {
-        return iconArchive(target);
-      }
-
-      if (icon) {
-        return serveCompanionIcon(root, target);
-      }
-
-      if (target === COMPANION_UI_MANIFEST || target === COMPANION_UI_BUNDLE) {
-        if (!ui) {
-          return response(404, { error: 'companion_ui_unavailable' });
-        }
-
-        return target === COMPANION_UI_MANIFEST
-          ? response(200, ui.manifest)
-          : new Response(ui.bundle, {
-              headers: {
-                'Content-Type': 'application/octet-stream',
-                'Cache-Control': 'no-store',
-              },
-            });
-      }
-
-      if (target !== '/ws') {
-        return route(req);
-      }
-
-      const data = { ...socketData(), nip98Authenticated: true };
-      upgrades.set(data, challenge.device);
-
-      if (server.upgrade(req, { data })) {
-        return;
-      }
-
-      return response(400, { error: 'upgrade_required' });
-    },
-    websocket: {
-      ...websocket,
-      open(ws) {
-        const device = upgrades.get(ws.data);
-
-        if (!device || devices.get(deviceId(device.publicKey)) !== device) {
-          ws.close(1008, 'Device revoked');
-
+        if (server.upgrade(req, { data })) {
           return;
         }
 
-        device.lastConnectedAt = Date.now();
-        saveDevices(devices.values());
-        sockets.set(ws, device);
-        websocket.open?.(ws);
+        return response(400, { error: 'upgrade_required' });
       },
-      message(ws, message) {
-        if (sockets.has(ws)) {
-          websocket.message(ws, message);
-        }
+      websocket: {
+        ...websocket,
+        open(ws) {
+          const device = upgrades.get(ws.data);
+
+          if (!device || devices.get(deviceId(device.publicKey)) !== device) {
+            ws.close(1008, 'Device revoked');
+
+            return;
+          }
+
+          device.lastConnectedAt = Date.now();
+          saveDevices(devices.values());
+          sockets.set(ws, device);
+          websocket.open?.(ws);
+        },
+        message(ws, message) {
+          if (sockets.has(ws)) {
+            websocket.message(ws, message);
+          }
+        },
+        close(ws, code, reason) {
+          sockets.delete(ws);
+          websocket.close?.(ws, code, reason);
+        },
       },
-      close(ws, code, reason) {
-        sockets.delete(ws);
-        websocket.close?.(ws, code, reason);
-      },
-    },
-  });
+    }),
+  );
 
   log.info(`Android companion TLS: https://[${config.host}]:${server.port}`);
 
-  const checkMeshPeer = config.meshPeerBin
-    ? maintainCompanionMeshPeer(config.meshPeerBin, () => meshPeer)
-    : null;
+  const checkMeshPeer = maintainCompanionMeshPeer(
+    config.meshPeerBin,
+    () => meshPeer,
+  );
 
   return (req: Request, remote: string | undefined): Response | null => {
     const requested = new URL(req.url);
@@ -616,7 +589,7 @@ export function startCompanion({
       transit = updated;
       meshPeer = transitPeer(transit);
       ticket = null;
-      void checkMeshPeer?.();
+      void checkMeshPeer();
 
       return response(200, { transit });
     }
@@ -679,7 +652,7 @@ export function startCompanion({
       version: 1,
       npub: config.npub,
       mesh: config.host,
-      port: config.port,
+      port: server.port,
       lanEndpoint: config.lan,
       meshPeer,
       pin: config.pin,

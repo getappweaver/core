@@ -52,7 +52,7 @@ if (includeCompanion.get()) {
     val verifyCompanionAssets by tasks.registering {
         doLast {
             check(companionAssets.file("companion/index.html").asFile.isFile) {
-                "Build the shared client before assembling the companion APK (see apps/android/README.md)."
+                "Build the shared client before assembling the companion APK (see apps/android/DEVELOPMENT.md)."
             }
         }
     }

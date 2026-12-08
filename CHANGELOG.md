@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.5.0] - 2026-12-08
+
+- feat: integrate Android Companion setup and FIPS support with updated documentation and UI enhancements (1c1902d5)
+
 ## [v15.4.2] - 2026-12-08
 
-- fix: markdown line anchor parsing (3b3a5e3d)
+- fix: markdown line anchor parsing (4e0787f4)
 
 ## [v15.4.1] - 2026-12-08
 

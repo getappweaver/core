@@ -224,6 +224,7 @@ export function SetupView(): JSX.Element {
                     onSaved={() => void refetch()}
                   />
                   <FipsSetupCard
+                    token={setupToken()!}
                     status={loaded().fips}
                     onRefresh={() => void refetch()}
                   />

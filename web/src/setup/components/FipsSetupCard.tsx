@@ -1,54 +1,74 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 
-import type { SetupStatus } from '../transport';
+import { saveSetupCompanionEnabled, type SetupStatus } from '../transport';
 
 const RELEASE = 'https://github.com/jmcorgan/fips/releases';
-const DOCS = 'https://github.com/jmcorgan/fips/blob/master/packaging/README.md';
-const APPWEAVER = 'https://getappweaver.com/';
+const DOCS = 'https://learn.fips.network/lessons/13-try-it';
 
-const COMPANION_DOCS =
-  'https://github.com/getappweaver/core/blob/main/apps/android/README.md#pair-and-connect-the-companion';
+const APPWEAVER_DOCS =
+  'https://getappweaver.com/docs/core/apps/android/readme/';
 
-const guides: Record<string, { label: string; anchor: string; hint: string }> =
-  {
-    darwin: {
-      label: 'macOS',
-      anchor: '#macos-pkg',
-      hint: 'Download the macOS .pkg for your Mac (arm64 for Apple Silicon or x86_64 for Intel). Open it in Installer and approve the installation if prompted. The package loads the FIPS background service.',
-    },
-    linux: {
-      label: 'Linux',
-      anchor: '',
-      hint: 'Follow the upstream instructions for your distribution and service manager. If the fips service is already installed on a systemd host, you can start it with sudo systemctl start fips.',
-    },
-    win32: {
-      label: 'Windows',
-      anchor: '#windows-zip',
-      hint: 'Use the upstream Windows ZIP and follow the Wintun and service setup instructions. Run the upstream service installer in an Administrator PowerShell window; Windows may ask for UAC approval.',
-    },
-  };
+const guides: Record<string, { label: string; hint: string }> = {
+  darwin: {
+    label: 'macOS',
+    hint: 'Download the macOS .pkg for your Mac (arm64 for Apple Silicon or x86_64 for Intel). Open it in Installer and approve the installation if prompted. The package loads the FIPS background service.',
+  },
+  linux: {
+    label: 'Linux',
+    hint: 'Follow the upstream instructions for your distribution and service manager. If the fips service is already installed on a systemd host, you can start it with sudo systemctl start fips.',
+  },
+  win32: {
+    label: 'Windows',
+    hint: 'Use the upstream Windows ZIP and follow the Wintun and service setup instructions. Run the upstream service installer in an Administrator PowerShell window; Windows may ask for UAC approval.',
+  },
+};
 
 function agentPrompt(status: SetupStatus['fips']) {
   const host = status
     ? `${guides[status.platform]?.label ?? status.platform} (${status.architecture})`
     : 'unknown; help me identify it';
 
-  return `Help me set up upstream FIPS for AppWeaver Android Companion on the machine running AppWeaver. Host reported by AppWeaver: ${host}. Usual package config path, if known: ${status?.standardConfig ?? 'unknown'}.
+  const tool = status ? (status.tool ?? 'not detected') : 'unknown';
 
-Start with the AppWeaver site (${APPWEAVER}) and its Android Companion guide (${COMPANION_DOCS}; apps/android/README.md in a local checkout). Use the latest stable upstream FIPS release (${RELEASE}) for new installs after checking compatibility, and use the upstream docs for the version actually installed (${DOCS}). Ask whether AppWeaver is native or in a container and whether I need home Wi-Fi only or cellular too. Start with read-only checks: find fipsctl, check the service, and identify its actual config path. Reuse a working installation and preserve its identity and linked phones.
+  const daemon = status
+    ? status.meshAddress
+      ? 'responded to fipsctl'
+      : 'not confirmed reachable'
+    : 'unknown';
 
-If changes are needed, show me the exact commands and a config diff before applying anything. Back up the existing fips.yaml with its permissions intact. On a fresh install, if it is still the stock config, propose a complete replacement for me to review; otherwise make only the necessary edits. Preserve existing keys and file permissions. Avoid vi: on macOS or Linux, suggest sudoedit with a simple editor such as nano, or show me how to prepare the file unprivileged and review it before installing it. On Windows, explain the Administrator PowerShell equivalent. I will run privileged steps locally.
+  const configPath = status?.standardConfig
+    ? `${status.standardConfig} (${status.configFileFound ? 'file found at standard path' : 'expected standard path'}; active path not verified)`
+    : 'not detected';
 
-If you cannot inspect the file, tell me which sections you need and how to copy only a redacted excerpt (for example, using pbcopy on macOS). Do not ask for the entire file, admin passwords, private keys or nsecs, or other credentials. Keep secrets out of any diff or replacement shown in chat.
+  return `Help me set up upstream FIPS for AppWeaver Android Companion on the machine running AppWeaver.
 
-Check that the mesh identity persists and that the TUN and LAN UDP endpoint are available. For cellular, explain what FIPS Nostr rendezvous and direct UDP need on the host, and what TCP transit requires on both host and phone. Don't enable a public transit service or change peer access policies without asking. Then show how to start or reload only FIPS, verify with fipsctl show status and fipsctl show transports, and check AppWeaver's companion listener after I restart AppWeaver. Distinguish configuration checks from a real phone connection test.`;
+AppWeaver host diagnostics:
+- OS and architecture: ${host}
+- fipsctl: ${tool}
+- FIPS daemon: ${daemon}
+- Config path: ${configPath}
+
+Start with the Android Companion guide (${APPWEAVER_DOCS}; apps/android/README.md in a local checkout). For FIPS installation, start with Learn FIPS (${DOCS}) and check the instructions against the version and package actually installed. Use the latest compatible stable release (${RELEASE}) for new installs. Assume I want both home Wi-Fi and cellular access. Ask whether AppWeaver runs natively or in a container. Start with read-only checks: find fipsctl, check the service, and identify its actual config path. Reuse a working installation and preserve its identity and linked phones.
+
+The YAML may require administrator access even to read. If access is denied, give me a local read-only command using sudo on macOS or Linux (for example, sudo less on the confirmed config path), or an elevated PowerShell equivalent on Windows. Ask me to inspect node.identity for an uncommented nsec field. For a new persistent identity, prefer node.identity.persistent: true with no inline nsec: FIPS automatically creates and reuses a separate fips.key next to the configuration. Preserve an existing identity, whether it uses fips.key or an inline nsec.
+
+If you need to see the YAML, tell me which sections to share. Ask me to make a separate excerpt locally, replace any active nsec value with REDACTED, remove any other credentials, and review it before copying (for example, pbcopy < redacted-excerpt.yaml on macOS). Do not ask me to paste raw YAML, fips.key, the original nsec, or an admin password. Keep secrets out of any diff or replacement shown in chat.
+
+Before any edit or replacement, show me the exact commands and a secret-free diff, and have me back up the existing fips.yaml locally with its permissions intact. Use sudo only where needed; I will run privileged steps locally. Prefer targeted edits to the original file using sudoedit with a simple editor such as nano on macOS or Linux, or the Windows equivalent. If a complete replacement is appropriate, stage it in a separate file for review. REDACTED is just a marker for the copy shared in chat. If the original uses an inline nsec, leave it untouched when editing in place, or restore the exact original key privately in the staged file before installing it. Do not regenerate or overwrite the existing fips.key.
+
+Check that the mesh identity persists and that the TUN and LAN UDP endpoint are available. Android tries LAN UDP when eligible, then direct UDP via Nostr/STUN, then any enabled transit endpoints, UDP before TCP. Explain what needs to be in place on the host for those fallbacks. Don't change peer access policies or enable a public transit service without asking. Show how to start or reload only FIPS, verify with fipsctl show status and fipsctl show transports, and check the companion listener after I restart AppWeaver. Finally, have me turn off Wi-Fi on the phone, tap Connect, and check the connection history to see which path worked. A successful connection verifies that path, not every fallback.`;
 }
 
 export function FipsSetupCard(props: {
+  token: string;
   status: SetupStatus['fips'];
   onRefresh: () => void;
 }) {
   const [message, setMessage] = createSignal('');
+  const [saving, setSaving] = createSignal(false);
+  const [savedEnabled, setSavedEnabled] = createSignal<boolean>();
+  const [settingMessage, setSettingMessage] = createSignal('');
+  const enabled = () => savedEnabled() ?? !props.status?.companionDisabled;
   const guide = () => guides[props.status?.platform ?? ''];
   const prompt = () => agentPrompt(props.status);
 
@@ -60,7 +80,7 @@ export function FipsSetupCard(props: {
       status.tunnel === 'active' &&
       status.persistent &&
       status.lanEndpoint &&
-      !status.companionDisabled,
+      enabled(),
     );
   };
 
@@ -152,10 +172,40 @@ export function FipsSetupCard(props: {
                 )}
               </Show>
             </ul>
-            <Show when={status().companionDisabled}>
-              <p class="setup-copy">
-                The AppWeaver companion listener is disabled by
-                BOT_COMPANION_ENABLED=0.
+            <label class="setup-copy">
+              <input
+                type="checkbox"
+                class="checkbox-retro"
+                checked={enabled()}
+                disabled={saving()}
+                onChange={async (event) => {
+                  const input = event.currentTarget;
+                  const next = input.checked;
+                  setSaving(true);
+                  setSettingMessage('');
+                  try {
+                    await saveSetupCompanionEnabled(props.token, next);
+                    setSavedEnabled(next);
+
+                    setSettingMessage(
+                      'Saved. Restart AppWeaver manually to apply.',
+                    );
+                  } catch {
+                    input.checked = enabled();
+
+                    setSettingMessage(
+                      'Could not save the Android Companion setting.',
+                    );
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              />{' '}
+              Enable Android Companion
+            </label>
+            <Show when={settingMessage()}>
+              <p class="setup-copy" role="status">
+                {settingMessage()}
               </p>
             </Show>
           </>
@@ -173,16 +223,12 @@ export function FipsSetupCard(props: {
           FIPS downloads
         </a>
         {' · '}
-        <a
-          href={`${DOCS}${guide()?.anchor ?? ''}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Official installation guide
+        <a href={DOCS} target="_blank" rel="noopener noreferrer">
+          FIPS installation guide
         </a>
         {' · '}
-        <a href={APPWEAVER} target="_blank" rel="noopener noreferrer">
-          AppWeaver website
+        <a href={APPWEAVER_DOCS} target="_blank" rel="noopener noreferrer">
+          Android Companion guide
         </a>
       </p>
       <p class="setup-copy">
@@ -197,15 +243,7 @@ export function FipsSetupCard(props: {
         cellular access, check that Nostr rendezvous is configured on the host
         for direct UDP. If direct UDP fails, TCP fallback requires a compatible
         transit route on both the host and phone. Turn off Wi-Fi on the phone
-        and connect over cellular to confirm remote access. See the{' '}
-        <a
-          href="https://github.com/jmcorgan/fips/blob/master/packaging/common/fips.yaml"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          upstream configuration example
-        </a>
-        .
+        and connect over cellular to confirm remote access.
       </p>
       <details>
         <summary>Get help with installation and fips.yaml</summary>

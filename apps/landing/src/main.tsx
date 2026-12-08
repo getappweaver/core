@@ -2,6 +2,7 @@ import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import { NostrAuthProvider } from '@web/src/contexts/NostrAuthContext';
 
+import { androidCompanionLink } from './android-companion-link';
 import { AppWeaverInstallBlock } from './appweaver-install-block';
 import { BlogPostsSection } from './blog-posts';
 import { scheduleStageHashScroll, scrollStageToHash } from './hash-scroll';
@@ -99,7 +100,21 @@ function HomePage(props: HomePageProps) {
       <div class="hero-copy">
         <div class="hero-brand" aria-hidden="true">
           <div class="hero-brand-text">AppWeaver</div>
+        </div>
+        <div class="hero-brand-launch-row">
           <img src={logoUrl} alt="" class="hero-brand-logo" />
+          <a class="hero-android-link" href={androidCompanionLink.href}>
+            <span class="hero-android-badge">
+              <img src={androidCompanionLink.badgeSrc} alt="" width="44" height="44" />
+              <span class="hero-android-badge-text">NEW</span>
+            </span>
+            <span>
+              <span class="hero-android-label">
+                {androidCompanionLink.label} <span aria-hidden="true">→</span>
+              </span>
+              <span class="hero-android-tagline">{androidCompanionLink.tagline}</span>
+            </span>
+          </a>
         </div>
         <h1 class="hero-title">
           An <span class="hero-title-ai">AI</span>-powered{' '}
@@ -472,4 +487,3 @@ render(
   ),
   root,
 );
-
