@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.7.0] - 2026-12-09
+
+- feat: implement openai AI usage tracking (3efded55)
+
 ## [v15.6.0] - 2026-12-09
 
-- feat: add authenticated widget fragments and Companion diagnostics (1e1babd1)
+- feat: add authenticated widget fragments and Companion diagnostics (f7a3a175)
 
 ## [v15.5.0] - 2026-12-08
 

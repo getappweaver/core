@@ -22,6 +22,18 @@ type CommandFormsAdapters = {
     subcommand: CommandSubcommand,
     values: CommandPayload,
   ) => Promise<void>;
+  openChromeWidget: (props: {
+    command: string;
+    subcommand: string;
+    title: string;
+    iconUrl?: string | null;
+    payload?: CommandPayload;
+  }) => void;
+  resolveWidgetIconUrl: (props: {
+    source: 'builtin' | 'plugin';
+    pluginAlias?: string;
+    icon?: string;
+  }) => string | null;
   saveTimelineForm: (
     item: Extract<TimelineItem, { type: 'command_form' }>,
   ) => void;
@@ -89,29 +101,33 @@ export function useCommandForms(adapters: CommandFormsAdapters) {
 
     const mode = subcommand.inferredWeb?.executionMode ?? 'requires_input';
 
-    if (
-      preferRun &&
-      mode !== 'requires_input' &&
-      !adapters.hasMissingRequiredInputs(
-        subcommand,
-        initialValues ?? adapters.defaultPayload(subcommand),
-      )
-    ) {
-      await adapters.runCommand(
-        command.name,
-        subcommand,
-        initialValues ?? adapters.defaultPayload(subcommand),
-      );
+    const resolvedPayload =
+      initialValues ?? adapters.defaultPayload(subcommand);
+
+    const canRunImmediately =
+      mode === 'runnable_default' ||
+      (preferRun &&
+        mode !== 'requires_input' &&
+        !adapters.hasMissingRequiredInputs(subcommand, resolvedPayload));
+
+    if (canRunImmediately && subcommand.webWidget?.surface === 'modal') {
+      adapters.openChromeWidget({
+        command: command.name,
+        subcommand: subcommand.name,
+        title: subcommand.webWidget.modalTitle,
+        iconUrl: adapters.resolveWidgetIconUrl({
+          source: command.source ?? 'builtin',
+          pluginAlias: command.pluginAlias,
+          icon: subcommand.webWidget.icon,
+        }),
+        payload: resolvedPayload,
+      });
 
       return;
     }
 
-    if (mode === 'runnable_default') {
-      await adapters.runCommand(
-        command.name,
-        subcommand,
-        initialValues ?? adapters.defaultPayload(subcommand),
-      );
+    if (canRunImmediately) {
+      await adapters.runCommand(command.name, subcommand, resolvedPayload);
 
       return;
     }

@@ -180,6 +180,7 @@ export type CommandsHook = {
     subcommand: string;
     title: string;
     iconUrl?: string | null;
+    payload?: CommandPayload;
   }) => void;
   refreshComposerAiState: () => Promise<void>;
   requestChromeCommand: (props: RequestChromeCommandProps) => void;

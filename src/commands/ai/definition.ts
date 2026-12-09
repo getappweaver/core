@@ -12,6 +12,7 @@ import {
   getAiUnfavoriteSubcommandDefinition,
 } from './model-source-definitions';
 import { getAiModelsSubcommandDefinition } from './models/definition';
+import { getAiUsagesSubcommandDefinition } from './usages/definition';
 
 type GetAiCommandDefinitionProps = {
   prefix: string;
@@ -29,8 +30,8 @@ export function getAiCommandDefinition({
     subcommands: [
       createHelpSubcommandDefinition(prefix, 'ai', {
         topicArgSummary:
-          'Optional: source, model, models, favorite, unfavorite, recent-limit.',
-        exampleTopics: ['source', 'model', 'models'],
+          'Optional: source, model, models, usages, favorite, unfavorite, recent-limit.',
+        exampleTopics: ['source', 'model', 'models', 'usages'],
       }),
       {
         name: 'source',
@@ -51,6 +52,7 @@ export function getAiCommandDefinition({
       },
       getAiModelSubcommandDefinition(p),
       getAiModelsSubcommandDefinition(p),
+      getAiUsagesSubcommandDefinition(p),
       getAiFavoriteSubcommandDefinition(),
       getAiUnfavoriteSubcommandDefinition(),
       getAiRecentLimitSubcommandDefinition(),

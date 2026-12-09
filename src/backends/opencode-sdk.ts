@@ -1291,7 +1291,7 @@ export function getOpenCodeAuthJsonPath(): string {
   );
 }
 
-function readOpenCodeAuthJson(): StoredAuthJson {
+export function readOpenCodeAuthJson(): StoredAuthJson {
   const path = getOpenCodeAuthJsonPath();
 
   if (!existsSync(path)) {

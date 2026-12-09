@@ -12,6 +12,7 @@ import { renderBuiltinHelpText } from '../help/renderers/text';
 import { renderAiCli } from './cli-representation';
 import { handleAiModel } from './model/handler';
 import { handleAiModels } from './models/handler';
+import { handleAiUsages } from './usages/handler';
 
 export const handleAiRoot: BuiltinHandler = async (ctx) => {
   const p = ctx.prefix;
@@ -30,7 +31,7 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
   }
 
   if (!sub) {
-    return `Usage: ${p}ai source | model | models | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+    return `Usage: ${p}ai source | model | models | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
   }
 
   if (sub === 'source') {
@@ -71,6 +72,10 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
 
       return renderAiCli(rep, { prefix: p });
     }, 'Failed to list models');
+  }
+
+  if (sub === 'usages' || sub === 'usage') {
+    return handleAiUsages(ctx);
   }
 
   if (sub === 'favorite' || sub === 'unfavorite') {
@@ -133,5 +138,5 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
     }, 'OpenCode runtime action failed');
   }
 
-  return `Usage: ${p}ai source | model | models | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+  return `Usage: ${p}ai source | model | models | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
 };

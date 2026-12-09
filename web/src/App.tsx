@@ -2933,6 +2933,8 @@ function AppInner(): JSX.Element {
       createId,
       closePalette,
       runCommand,
+      openChromeWidget,
+      resolveWidgetIconUrl,
       saveTimelineForm: saveTimelineFormBridge,
       defaultPayload,
       mergeCommandPayload,

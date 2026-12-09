@@ -692,6 +692,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     subcommand: string;
     title: string;
     iconUrl?: string | null;
+    payload?: import('../types').CommandPayload;
   }): void {
     adapters.setChromeModal({
       command: props.command,
@@ -704,7 +705,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       command: props.command,
       subcommand: props.subcommand,
       title: props.title,
-      payload: { arguments: {}, options: {} },
+      payload: props.payload ?? { arguments: {}, options: {} },
     });
   }
 
