@@ -44,6 +44,12 @@ const [companionUiUpdate, setCompanionUiUpdate] = createSignal({
 });
 
 export { companionUiUpdate };
+const [companionApkOffer, setCompanionApkOffer] = createSignal('');
+export { companionApkOffer };
+
+export function companionApkAction(action: 'check' | 'download'): void {
+  port?.postMessage(JSON.stringify({ type: `apk_${action}` }));
+}
 
 export function markCompanionUiRendered() {
   uiRendered = true;
@@ -91,6 +97,12 @@ if (isAndroidCompanion) {
       if (type === 'ui_update') {
         setCompanionUiUpdate(
           JSON.parse(data) as ReturnType<typeof companionUiUpdate>,
+        );
+      }
+
+      if (type === 'apk_offer') {
+        setCompanionApkOffer(
+          /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(data) ? data : '',
         );
       }
     });

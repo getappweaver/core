@@ -108,7 +108,9 @@ bridge to qualify the Android path.
 
 The **Android release APK** workflow (`.github/workflows/android-release.yml`)
 builds the source at the published `vMAJOR.MINOR.PATCH` tag and attaches
-`appweaver-android-arm64.apk` and its `.sha256` file to that GitHub release.
+`appweaver-android-arm64.apk`, its `.sha256` file, and
+`appweaver-android-arm64.json` (package and version read from the signed APK)
+to that GitHub release.
 After publishing a release, run **Android release APK** manually from `main`
 and enter the tag of the published release that contains the Android build
 sources. Neither pushing nor publishing a release starts the workflow.
@@ -142,6 +144,13 @@ stable GitHub release at or below the running desktop version that has the
 ARM64 APK. An older APK may not be compatible. If a newer matching desktop/APK
 pair is available, the dialog links to that release as a desktop update option.
 When it cannot recommend a version, it links to the general release list.
+
+The phone's **FIPS connection** panel checks the public GitHub releases via the
+native app, independently of the paired host. It considers stable releases with
+all three APK assets and compares the published APK's `versionCode` with the
+installed package. The download opens in the browser and Android validates the
+package and signing identity when it installs the upgrade. **Update UI** still
+uses the paired host's bundle.
 
 ### Pair and connect the companion
 

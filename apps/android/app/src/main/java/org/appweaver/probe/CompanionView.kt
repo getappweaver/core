@@ -36,6 +36,11 @@ internal class CompanionView(
     private lateinit var layout: LinearLayout
     private val io = Executors.newSingleThreadExecutor()
     private val updateIo = Executors.newSingleThreadExecutor()
+    private val apkUpdates = CompanionApkUpdates(activity)
+    private val apkIo = Executors.newSingleThreadExecutor()
+    private var apkOffer: CompanionApkUpdates.Offer? = null
+    private var apkCheckRunning = false
+    private var lastApkCheck: Long? = null
     private val iconIo = Executors.newSingleThreadExecutor()
     private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
     private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
@@ -180,6 +185,8 @@ internal class CompanionView(
         emit("fragment_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
         emitUpdate()
+        emitApkOffer()
+        checkApkUpdate()
     }
 
     fun updateConnection(data: JSONObject) {
@@ -287,6 +294,35 @@ internal class CompanionView(
         emit("ui_update", 0, JSONObject().put("state", updateState).put("message", updateText).toString())
     }
 
+    private fun emitApkOffer() {
+        emit("apk_offer", 0, apkOffer?.version.orEmpty())
+    }
+
+    private fun checkApkUpdate() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (apkCheckRunning || lastApkCheck?.let { now - it < 60_000 } == true) return
+        lastApkCheck = now
+        apkCheckRunning = true
+        apkIo.execute {
+            val result = runCatching { apkUpdates.check() }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                apkCheckRunning = false
+                result.onSuccess { apkOffer = it }
+                emitApkOffer()
+            }
+        }
+    }
+
+    private fun openApkDownload() {
+        val offer = apkOffer ?: return
+        try {
+            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(offer.downloadUrl)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(activity, "No browser is available to download the APK.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun attach() {
         val channel = web.createWebMessageChannel()
         port = channel[0]
@@ -311,6 +347,11 @@ internal class CompanionView(
                     }
                     "connection_connect", "connection_scan", "connection_copy", "connection_clear" -> action(body.getString("type"))
                     "connection_update" -> updateAction()
+                    "apk_check" -> {
+                        emitApkOffer()
+                        checkApkUpdate()
+                    }
+                    "apk_download" -> openApkDownload()
                     "open" -> {
                         if (current == null) {
                             emit("close", id, "")
@@ -429,6 +470,8 @@ internal class CompanionView(
         port?.close()
         io.shutdownNow()
         updateIo.shutdownNow()
+        apkUpdates.cancel()
+        apkIo.shutdownNow()
         iconIo.shutdownNow()
         fragmentIo.shutdownNow()
         if (::web.isInitialized) {

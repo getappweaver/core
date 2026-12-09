@@ -181,8 +181,26 @@ jobs:
           unzip -p appweaver-android-arm64.apk lib/arm64-v8a/libappweaver_fips.so > /dev/null
           sha256sum appweaver-android-arm64.apk > appweaver-android-arm64.apk.sha256
 
-      - name: Attach APK and checksum to GitHub release
+      - name: Read version metadata from the signed APK
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          aapt2 = Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0/aapt2'
+          apk = 'appweaver-android-arm64.apk'
+          badging = subprocess.check_output([str(aapt2), 'dump', 'badging', apk], text=True)
+          fields = re.search(r"^package: name='(org\.appweaver\.android)' versionCode='([0-9]+)' versionName='([0-9]+\.[0-9]+\.[0-9]+)'", badging, re.M)
+          if not fields or int(fields[2]) <= 0:
+              raise SystemExit('Missing or invalid signed Companion APK metadata')
+          Path('appweaver-android-arm64.json').write_text(json.dumps({
+              'schema': 1, 'packageName': fields[1],
+              'versionCode': int(fields[2]), 'versionName': fields[3],
+          }) + '\n', encoding='utf-8')
+          PY
+
+      - name: Attach APK, checksum, and version metadata to GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
-        run: gh release upload "$RELEASE_TAG" appweaver-android-arm64.apk appweaver-android-arm64.apk.sha256 --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$RELEASE_TAG" appweaver-android-arm64.apk appweaver-android-arm64.apk.sha256 appweaver-android-arm64.json --repo "$GITHUB_REPOSITORY"

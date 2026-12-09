@@ -411,10 +411,13 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   dispatch from `main` so each release can populate caches for the next one.
 - [ ] Verify cache hits on a subsequent manually dispatched release and
   compare the toolchain, Cargo, and Gradle timings with the uncached run.
-- [ ] Add in-app APK upgrades: check for a newer compatible release, verify the
-  downloaded APK matches the installed package and release signing identity,
-  and hand it off to Android’s installer for user confirmation. Verify the
-  upgrade preserves pairing and remains separate from **Update UI**.
+- [x] Add phone-side APK discovery independent of the host: publish version
+  metadata from the signed APK and offer the official browser download only for
+  a newer installed-package version code. Android enforces signing identity
+  during installation. Keep the action separate from **Update UI**.
+- [ ] Verify on a signed phone build that the button appears for a subsequent
+  release with all three assets, works with the paired host offline, and that
+  an in-place install preserves pairing and clears the offer.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
   publish the same signed ARM64 APK used for GitHub Releases, and verify

@@ -41,8 +41,11 @@ Wi-Fi network and generate a fresh pairing QR.
 
 - **Update the app:** Get the recommended APK from **Account menu → Android
   App** and install it over your current copy to keep your pairing. The panel
-  links to a newer APK when GitHub has one. The phone prefers the APK's built-in
-  UI when it is newer than its cached host UI.
+  links to a newer APK when GitHub has one. Starting with APK 0.1.19, the
+  phone's **FIPS connection** panel also shows **Download APK** when a newer
+  signed release is available. The link opens in your browser; install the
+  download through Android. The phone prefers the APK's built-in UI when it is
+  newer than its cached host UI.
 - **Update the interface:** If the phone offers **Update UI**, tap it to refresh
   the interface from your host. This is separate from installing a new APK.
   If the host has a newer checkout, the desktop **Android App → Companion UI**

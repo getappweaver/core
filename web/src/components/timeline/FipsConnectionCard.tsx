@@ -1,6 +1,8 @@
-import { Show } from 'solid-js';
+import { createEffect, Show } from 'solid-js';
 
 import {
+  companionApkAction,
+  companionApkOffer,
   companionConnectionAction,
   companionUiUpdate,
   connection,
@@ -12,6 +14,12 @@ import { cardHeadCopyIcon } from './timelineCardHeadIcons';
 import { TimelineCollapsibleCard } from './TimelineCollapsibleCard';
 
 export function FipsConnectionCard(props: { onDismiss: () => void }) {
+  createEffect(() => {
+    if (connectionControlsReady()) {
+      companionApkAction('check');
+    }
+  });
+
   const actionsDisabled = () => !connectionControlsReady() || connection().busy;
   const title = () => <strong>FIPS connection</strong>;
 
@@ -86,6 +94,17 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
                   ? 'Use host UI'
                   : 'Check for UI update'}
             </button>
+          </Show>
+          <Show when={companionApkOffer()}>
+            {(version) => (
+              <button
+                type="button"
+                class="web-button"
+                onClick={() => companionApkAction('download')}
+              >
+                Download APK {version()}
+              </button>
+            )}
           </Show>
         </div>
         <Show when={companionUiUpdate().message}>
