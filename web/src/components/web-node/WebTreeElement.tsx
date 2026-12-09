@@ -12,6 +12,7 @@ import {
 import type {
   WebElementNode,
   WebAction,
+  WebNode,
   WebNodeRoot,
 } from '@src/web/ui-schema';
 
@@ -54,6 +55,7 @@ import {
 } from './speech';
 import {
   childTreeItems,
+  buildTreeFilterIndex,
   isTreeBodyNodeExpandable,
   cachedTreeFilterIndex,
   normalizedFilterQuery,
@@ -67,6 +69,10 @@ import {
   runLocalWebAction,
   setTreeItemsExpanded,
 } from './tree-state';
+import {
+  WebFragmentAutoLoadContext,
+  WebFragmentPagesContext,
+} from './WebFragmentElement';
 
 const TREE_FILTER_INITIAL_DEBOUNCE_MS = 1_000;
 const TREE_FILTER_MIN_QUERY_LENGTH = 3;
@@ -142,6 +148,14 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
   };
 
   const [expanded, setExpanded] = createSignal(initialExpanded());
+
+  const [loadFragments, setLoadFragments] = createSignal(
+    initialExpanded() && props.element.props?.defaultExpanded === true,
+  );
+
+  const allowFragmentLoad = () =>
+    loadFragments() && expanded() && !hasActiveTextFilter();
+
   const [lazyLoading, setLazyLoading] = createSignal(false);
   const autoExpandedById = expandedById ?? new Map<string, boolean>();
 
@@ -210,7 +224,10 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
     setExpanded(next);
 
     if (next) {
+      setLoadFragments(true);
       loadLazyChildrenIfNeeded();
+    } else {
+      setLoadFragments(false);
     }
   }
 
@@ -371,12 +388,16 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
                   {props.element.props?.lazyLoadingLabel ?? 'Loading…'}
                 </div>
               </Show>
-              <For each={body()}>{(child) => props.renderChild(child)}</For>
+              <WebFragmentAutoLoadContext.Provider value={allowFragmentLoad}>
+                <For each={body()}>{(child) => props.renderChild(child)}</For>
+              </WebFragmentAutoLoadContext.Provider>
             </div>
           </Show>
           <Show when={hasChildren() && hasActiveTextFilter()}>
             <div class="web-tree-item-children is-children is-filtered">
-              <For each={body()}>{(child) => props.renderChild(child)}</For>
+              <WebFragmentAutoLoadContext.Provider value={allowFragmentLoad}>
+                <For each={body()}>{(child) => props.renderChild(child)}</For>
+              </WebFragmentAutoLoadContext.Provider>
             </div>
           </Show>
         </div>
@@ -416,6 +437,21 @@ export function WebTreeElement(props: WebTreeElementProps) {
   const toggleContext = useContext(WebToggleContext);
   const timeFilterState = useContext(TreeTimeFilterStateContext);
   const rootUpdateEpoch = useContext(WebRootUpdateEpochContext);
+
+  const [loadedPages, setLoadedPages] = createSignal(
+    new Map<string, WebNode[]>(),
+  );
+
+  createEffect(() => {
+    void props.element;
+    setLoadedPages(new Map());
+  });
+
+  const fragmentPages = {
+    get: (id: string) => loadedPages().get(id),
+    save: (id: string, nodes: WebNode[]) =>
+      setLoadedPages((pages) => new Map(pages).set(id, nodes)),
+  };
 
   const expandedById =
     useContext(TreeItemExpandedStateContext) ?? new Map<string, boolean>();
@@ -468,7 +504,9 @@ export function WebTreeElement(props: WebTreeElementProps) {
 
   const filterIndex = createMemo(() =>
     filterEnabled()
-      ? cachedTreeFilterIndex(props.element)
+      ? loadedPages().size > 0
+        ? buildTreeFilterIndex(props.element, fragmentPages.get)
+        : cachedTreeFilterIndex(props.element)
       : EMPTY_TREE_FILTER_INDEX,
   );
 
@@ -824,15 +862,17 @@ export function WebTreeElement(props: WebTreeElementProps) {
                       </Show>
                     </div>
                   </Show>
-                  <For each={props.element.children ?? []}>
-                    {(child) => (
-                      <TreeReorderGutterContext.Provider
-                        value={() => Boolean(props.element.props?.reorder)}
-                      >
-                        {props.renderChild(child)}
-                      </TreeReorderGutterContext.Provider>
-                    )}
-                  </For>
+                  <WebFragmentPagesContext.Provider value={fragmentPages}>
+                    <For each={props.element.children ?? []}>
+                      {(child) => (
+                        <TreeReorderGutterContext.Provider
+                          value={() => Boolean(props.element.props?.reorder)}
+                        >
+                          {props.renderChild(child)}
+                        </TreeReorderGutterContext.Provider>
+                      )}
+                    </For>
+                  </WebFragmentPagesContext.Provider>
                 </div>
               </TreeRootItemCountContext.Provider>
             </TreeFilterStateContext.Provider>

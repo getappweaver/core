@@ -1,6 +1,12 @@
+import type { WebFragment } from '@src/web/fragment-protocol';
 import type { WebOptionFieldHintValue } from '@src/web/ui-schema';
 
-import { companionReady, readCompanionApi } from './socket/companion';
+import {
+  companionReady,
+  isAndroidCompanion,
+  readCompanionApi,
+  readCompanionFragment,
+} from './socket/companion';
 import type {
   CommandDetail,
   CommandField,
@@ -508,6 +514,38 @@ async function fetchAppRead(url: string, useNostr: boolean): Promise<Response> {
   return fetch(url, {
     headers: useNostr ? await buildAuthHeaders(url, 'GET') : {},
   });
+}
+
+export async function readWebFragment(
+  id: string,
+  signal: AbortSignal,
+): Promise<WebFragment> {
+  signal.throwIfAborted();
+
+  const { WebFragmentSchema, webFragmentTarget } =
+    await import('@src/web/fragment-protocol');
+
+  signal.throwIfAborted();
+  const url = webFragmentTarget(id);
+
+  const res = isAndroidCompanion
+    ? await readCompanionFragment(id, signal)
+    : await fetch(url, { headers: await buildAuthHeaders(url, 'GET'), signal });
+
+  if (res.status === 404) {
+    throw new Error(
+      'Widget fragment unavailable. Refresh the widget to load it again.',
+    );
+  }
+
+  if (!res.ok) {
+    throw new Error(`Widget fragment request failed (${res.status})`);
+  }
+
+  const fragment = WebFragmentSchema.parse(await res.json());
+  signal.throwIfAborted();
+
+  return fragment;
 }
 
 export async function postJson<T>(url: string, body: unknown): Promise<T> {

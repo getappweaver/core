@@ -1,18 +1,24 @@
 package org.appweaver.probe
 
 import android.content.Context
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import javax.net.ssl.SSLException
 
 internal class CompanionUi(context: Context) {
     data class Manifest(val version: String, val bridge: Int, val size: Long, val sha256: String)
     data class Bundle(val peer: String, val sha256: String, val directory: File)
+    class DownloadFailure(val diagnostic: String, cause: Exception) : Exception(cause)
+    private class DownloadRejected(val reason: String) : Exception(reason)
 
     private val root = File(context.noBackupFilesDir, "companion-ui-v1")
     private val state = context.getSharedPreferences("companion_ui_v1", Context.MODE_PRIVATE)
@@ -47,43 +53,63 @@ internal class CompanionUi(context: Context) {
     }
 
     fun download(device: CompanionDevice, manifest: Manifest): Bundle {
-        check(manifest.bridge == BRIDGE)
-        check(root.isDirectory || root.mkdirs())
-        val working = java.nio.file.Files.createTempDirectory(root.toPath(), "stage-").toFile()
+        val started = SystemClock.elapsedRealtime()
+        var received = 0L
+        var stage = "prepare"
+        var working: File? = null
         try {
-            val archive = File(working, "bundle.gz")
+            check(manifest.bridge == BRIDGE)
+            check(root.isDirectory || root.mkdirs())
+            val staging = java.nio.file.Files.createTempDirectory(root.toPath(), "stage-").toFile()
+            working = staging
+            val archive = File(staging, "bundle.gz")
             val digest = MessageDigest.getInstance("SHA-256")
             val client = device.client.newBuilder().callTimeout(120, TimeUnit.SECONDS).build()
+            stage = "request"
             client.newCall(device.authorizeUi(manifest = false)).execute().use { response ->
-                check(response.isSuccessful) { "The paired server refused the UI download." }
+                if (!response.isSuccessful) throw DownloadRejected("HTTP ${response.code}")
+                stage = "transfer"
                 val body = checkNotNull(response.body)
                 val input = body.byteStream()
                 archive.outputStream().use { output ->
                     val buffer = ByteArray(32 * 1024)
-                    var total = 0L
                     while (true) {
-                        check(!Thread.currentThread().isInterrupted)
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
                         val count = input.read(buffer)
                         if (count == -1) break
-                        total += count
-                        check(total <= manifest.size) { "The UI download has an unexpected size." }
+                        received += count
+                        if (received > manifest.size) throw DownloadRejected("unexpected size")
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
-                    check(total == manifest.size) { "The UI download was incomplete." }
+                    if (received != manifest.size) throw DownloadRejected("incomplete download")
                 }
             }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == manifest.sha256) {
-                "The UI checksum did not match."
+            stage = "verify checksum"
+            if (digest.digest().joinToString("") { "%02x".format(it) } != manifest.sha256) {
+                throw DownloadRejected("checksum mismatch")
             }
-            val assets = File(working, "assets").apply { check(mkdir()) }
+            stage = "unpack"
+            val assets = File(staging, "assets").apply { check(mkdir()) }
             unpack(archive, assets)
+            stage = "stage bundle"
             val destination = directory(device.uiPeer, manifest.sha256)
             if (destination.exists()) check(destination.deleteRecursively())
             java.nio.file.Files.move(assets.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             return Bundle(device.uiPeer, manifest.sha256, destination)
+        } catch (error: Exception) {
+            val reason = when (error) {
+                is DownloadRejected -> error.reason
+                is SocketTimeoutException -> "socket timeout"
+                is InterruptedIOException -> if (error.message == "timeout") "call timeout" else "I/O interrupted"
+                is SSLException -> "TLS error"
+                is InterruptedException -> "interrupted"
+                else -> error.javaClass.simpleName
+            }
+            val elapsed = SystemClock.elapsedRealtime() - started
+            throw DownloadFailure("UI ${manifest.version} download failed at $stage ($reason; $received/${manifest.size} bytes; $elapsed ms)", error)
         } finally {
-            working.deleteRecursively()
+            working?.deleteRecursively()
         }
     }
 

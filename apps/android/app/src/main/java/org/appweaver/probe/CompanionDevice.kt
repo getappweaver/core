@@ -5,6 +5,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -99,6 +100,11 @@ internal class CompanionDevice(private val settings: JSONObject) {
         return signGet(target)
     }
 
+    fun authorizeFragment(id: String, newCall: (Request) -> Call): Request {
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        return signGet("/api/web-fragments/v1/$id", newCall)
+    }
+
     fun authorizeUi(manifest: Boolean): Request = signGet(
         if (manifest) "/api/companion/ui/v1/manifest" else "/api/companion/ui/v1/bundle",
     )
@@ -109,12 +115,12 @@ internal class CompanionDevice(private val settings: JSONObject) {
             else "/api/companion/icons/v1/archive?sha256=$hash")
     }
 
-    private fun signGet(target: String): Request {
+    private fun signGet(target: String, newCall: (Request) -> Call = client::newCall): Request {
         val req = Request.Builder().url("$base/api/companion/challenge")
             .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()
-        val nonce = client.newCall(req).execute().use {
+        val nonce = newCall(req).execute().use {
             check(it.code == 200) { "Linked device was not accepted (${it.code})" }
-            JSONObject(requireNotNull(it.body).string()).getString("nonce")
+            JSONObject(it.peekBody(1024).string()).getString("nonce")
         }
         require(nonce.matches(Regex("[a-f0-9]{64}")))
         return Request.Builder().url(base + target).header("X-AppWeaver-Nonce", nonce)

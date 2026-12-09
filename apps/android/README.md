@@ -43,6 +43,8 @@ Wi-Fi network and generate a fresh pairing QR.
   App** and install it over your current copy to keep your pairing.
 - **Update the interface:** If the phone offers **Update UI**, tap it to refresh
   the interface from your host. This is separate from installing a new APK.
+  If the download fails, copy the history from **FIPS connection** to share the
+  failure details. The current interface stays in place.
 - **Unlink a phone:** In **Account menu → Android App**, select it under **Linked
   phones** and choose **Remove linked phone(s)**. It must pair again to reconnect.
 

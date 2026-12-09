@@ -11,7 +11,7 @@ import { isIPv6 } from 'node:net';
 import { nip19 } from 'nostr-tools';
 
 import { getState, setState, type CoreDb } from '@src/db';
-import { log } from '@src/logger';
+import { debug, log } from '@src/logger';
 
 import {
   bindCompanionPort,
@@ -33,6 +33,8 @@ import {
   COMPANION_UI_MANIFEST,
   type loadCompanionUi,
 } from './companion-ui';
+import { webFragmentId } from './fragment-protocol';
+import { serveWebFragment } from './fragments';
 import { verifyNip98Authorization } from './nip98-verify';
 import type { WebSocketData } from './ws';
 
@@ -221,6 +223,8 @@ export function startCompanion({
   ui,
   root,
 }: CompanionProps) {
+  const trace = process.env.DEBUG === '1';
+  let nextDebugConnectionId = 0;
   const iconArchive = createCompanionIconArchive(root);
   const sockets = new Map<Bun.ServerWebSocket<WebSocketData>, LinkedPhone>();
   const upgrades = new WeakMap<WebSocketData, LinkedPhone>();
@@ -274,6 +278,12 @@ export function startCompanion({
       fetch: async (req, server) => {
         const url = new URL(req.url);
         const target = url.pathname + url.search;
+        const fragmentId = webFragmentId(target);
+
+        const uiRequest =
+          target === COMPANION_UI_MANIFEST || target === COMPANION_UI_BUNDLE;
+
+        const uiStarted = trace && uiRequest ? performance.now() : null;
 
         if (req.headers.has('Origin')) {
           return reject();
@@ -381,7 +391,11 @@ export function startCompanion({
 
         if (
           req.method !== 'GET' ||
-          (target !== '/ws' && !HTTP.has(target) && !icon && !archive)
+          (target !== '/ws' &&
+            !HTTP.has(target) &&
+            !icon &&
+            !archive &&
+            !fragmentId)
         ) {
           return response(404, { error: 'not_found' });
         }
@@ -392,6 +406,8 @@ export function startCompanion({
 
         if (
           !challenge ||
+          devices.get(deviceId(challenge.device.publicKey)) !==
+            challenge.device ||
           challenge.expires <= Date.now() ||
           !proof(
             challenge.device.publicKey,
@@ -404,6 +420,10 @@ export function startCompanion({
 
         challenges.delete(nonce);
 
+        if (fragmentId) {
+          return serveWebFragment(fragmentId, req.signal);
+        }
+
         if (archive) {
           return iconArchive(target);
         }
@@ -412,15 +432,25 @@ export function startCompanion({
           return serveCompanionIcon(root, target);
         }
 
-        if (
-          target === COMPANION_UI_MANIFEST ||
-          target === COMPANION_UI_BUNDLE
-        ) {
+        if (uiRequest) {
+          const manifest = target === COMPANION_UI_MANIFEST;
+
+          if (uiStarted !== null) {
+            debug('[companion] UI response prepared', {
+              at: new Date().toISOString(),
+              resource: manifest ? 'manifest' : 'bundle',
+              status: ui ? 200 : 404,
+              version: ui?.manifest.version ?? null,
+              bundleBytes: ui?.manifest.size ?? null,
+              elapsedMs: Math.round(performance.now() - uiStarted),
+            });
+          }
+
           if (!ui) {
             return response(404, { error: 'companion_ui_unavailable' });
           }
 
-          return target === COMPANION_UI_MANIFEST
+          return manifest
             ? response(200, ui.manifest)
             : new Response(ui.bundle, {
                 headers: {
@@ -434,7 +464,12 @@ export function startCompanion({
           return route(req);
         }
 
-        const data = { ...socketData(), nip98Authenticated: true };
+        const data: WebSocketData = {
+          ...socketData(),
+          nip98Authenticated: true,
+          ...(trace && { companionDebugId: ++nextDebugConnectionId }),
+        };
+
         upgrades.set(data, challenge.device);
 
         if (server.upgrade(req, { data })) {
@@ -457,6 +492,14 @@ export function startCompanion({
           device.lastConnectedAt = Date.now();
           saveDevices(devices.values());
           sockets.set(ws, device);
+
+          if (trace) {
+            debug('[companion] WebSocket opened', {
+              at: new Date().toISOString(),
+              connection: ws.data.companionDebugId,
+            });
+          }
+
           websocket.open?.(ws);
         },
         message(ws, message) {
@@ -466,6 +509,15 @@ export function startCompanion({
         },
         close(ws, code, reason) {
           sockets.delete(ws);
+
+          if (trace) {
+            debug('[companion] WebSocket closed', {
+              at: new Date().toISOString(),
+              connection: ws.data.companionDebugId,
+              code,
+            });
+          }
+
           websocket.close?.(ws, code, reason);
         },
       },

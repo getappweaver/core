@@ -110,6 +110,7 @@ import {
 } from './ws-schema';
 
 export type WebSocketData = {
+  companionDebugId?: number;
   promptSession: WebSocketPromptSession;
   questionSessions: Set<string>;
   interventionEnabled: boolean;
@@ -200,9 +201,35 @@ function sendMessage(
   ws: Bun.ServerWebSocket<WebSocketData>,
   message: WebSocketServerMessage,
 ): void {
+  const connection = ws.data.companionDebugId;
+  const trace = connection !== undefined && message.type === 'command_result';
+
   if (ws.readyState === 1) {
-    ws.send(JSON.stringify(message));
+    const payload = JSON.stringify(message);
+    const status = ws.send(payload);
+
+    if (trace) {
+      debug('[companion] WebSocket command result send', {
+        at: new Date().toISOString(),
+        connection,
+        requestId: diagnosticRequestId(message.requestId),
+        bytes: Buffer.byteLength(payload),
+        status:
+          status === 0 ? 'dropped' : status < 0 ? 'backpressure' : 'accepted',
+      });
+    }
+  } else if (trace) {
+    debug('[companion] WebSocket command result skipped', {
+      at: new Date().toISOString(),
+      connection,
+      requestId: diagnosticRequestId(message.requestId),
+      readyState: ws.readyState,
+    });
   }
+}
+
+function diagnosticRequestId(id: string): string {
+  return /^[a-zA-Z0-9_-]{1,80}$/.test(id) ? id : '[nonstandard]';
 }
 
 function ensureInterventionBridge(
@@ -1081,6 +1108,22 @@ async function handleRunCommand(params: {
     });
   }
 
+  const connection = ws.data.companionDebugId;
+  const started = connection !== undefined ? performance.now() : null;
+
+  const requestId =
+    started !== null ? diagnosticRequestId(message.requestId) : null;
+
+  if (started !== null) {
+    debug('[companion] WebSocket command start', {
+      at: new Date().toISOString(),
+      connection,
+      requestId,
+      command: message.command,
+      subcommand: message.subcommand,
+    });
+  }
+
   const result = await executeBuiltinCommand({
     ctx,
     sessionId: message.timelineId,
@@ -1129,6 +1172,15 @@ async function handleRunCommand(params: {
           scopeId: ws.data.paymentScopeId,
         })
       : undefined,
+  }).finally(() => {
+    if (started !== null) {
+      debug('[companion] WebSocket command execution ended', {
+        at: new Date().toISOString(),
+        connection,
+        requestId,
+        elapsedMs: Math.round(performance.now() - started),
+      });
+    }
   });
 
   let timelineEventId: string | undefined;

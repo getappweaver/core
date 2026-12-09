@@ -220,6 +220,37 @@ file or plugin-specific browser branch is needed. File content is generated only
 when clicked, not embedded in every rendered view. Implementations live in
 `web/src/utils/download.ts` and the generic client-action dispatcher.
 
+## Widget fragment transport
+
+Widget fragments are read-only pages of `WebNode` children, sent as
+`{ nodes: [...] }` over a separate authenticated HTTP request. The WebSocket can
+carry a fragment ID without carrying the page itself. Each response has a
+256 KiB UTF-8 limit. Page the source data before rendering to stay under the
+limit; there is no byte-level reassembly.
+
+The host's `registerWebFragment(read)` (`src/web/fragments.ts`) returns an opaque
+ID for a lazy reader. Capture the authorized workspace scope, filter, and page
+cursor in that reader; there is no client-supplied command or path to dispatch.
+Readers receive an abort signal and should stop promptly when it fires. Store
+only the context needed for the read. IDs are in-memory, bounded by a
+least-recently-used cache, and can be used again for explicit retries. If an ID
+is evicted or the host restarts, refresh the widget to obtain a new one.
+
+`readWebFragment(id, signal)` in `web/src/utils.ts` validates the page before
+returning it. Browser requests use owner NIP-98 authentication; Android uses
+the paired device proof on the existing Companion HTTPS listener. See the
+[Android development guide](../apps/android/DEVELOPMENT.md) for bridge limits
+and rollout.
+
+Render a `fragment` node with `props.fragmentId` to put a load button in a
+specific location. Its response replaces only that slot with the returned
+children. `props.label` and `props.lazyLoadingLabel` customize the button and
+status text. Set `fragmentAutoLoad: true` to load on mount; inside a tree item,
+that means individual expansion (or an initially open branch), rather than a
+bulk expand. The renderer offers a local retry, aborts on unmount, and keeps
+successfully loaded tree pages until the widget is refreshed. Tree filters
+include loaded pages without fetching unloaded ones.
+
 ## Scoped styles (Shadow DOM)
 
 Command web UIs (`WebNodeRoot`, `kind: 'ui'`) render inside a **Shadow DOM** island on the web client. Shared primitives (`.web-node`, `.web-button`, tree, overflow menu, tone utilities, etc.) come from a **base stylesheet** injected automatically; optional **`stylesheets`** on the root payload add presentation-only CSS scoped to that render.

@@ -342,6 +342,28 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   startup handshake, and retain a retry path plus the bundled recovery UI.
   The desktop companion artifact and the debug APK built successfully; the
   transfer and rollback behavior have not yet been verified on a phone.
+- [x] Record failed UI download stage, safe reason, byte count, and elapsed
+  time in copyable Android connection history without changing chat status.
+- [ ] In the next GitHub-built APK, verify on a linked phone that an interrupted
+  download records those details and leaves the current UI and retry available.
+- [x] Add host-side `DEBUG=1` logs for Companion command timing, response byte
+  count and send status, socket lifecycle, and UI response preparation.
+- [x] Correlate a File Tree stall with a 36,090,725-byte result, Bun reporting
+  backpressure, and a subsequent abnormal WebSocket close. The exact close
+  trigger and the UI bundle failure are still unconfirmed.
+- [x] Implement the authenticated [widget fragment bridge](../../docs/WEB_RENDERER.md#widget-fragment-transport)
+  on the existing Companion HTTPS port, with bounded cancellable pages, a
+  browser client, and native capability detection.
+- [x] Integrate the generic fragment slot and bind the File Tree pilot. The
+  initial command returns one bounded page at the requested directory; later
+  pages and branch reads use HTTPS with branch-local retry. The shared
+  stuck-widget state after socket loss remains separate.
+  A local host-side check verified `src` scope and two non-overlapping `src/web`
+  pages: 156,242 bytes for the initial root and 127,906 / 68,089 bytes for the
+  pages. It did not exercise the phone or the FIPS link.
+- [ ] Qualify with a GitHub-built APK on a paired phone. Compare initial and
+  per-page bytes, confirm chat stays responsive during a slow page fetch, and
+  verify cancellation, retry, and compatibility with older APKs and hosts.
 - [ ] Verify on a physical phone: update from a different desktop build, confirm
   the new UI survives relaunch, interrupt a download, verify startup rollback,
   reject an incompatible bridge, and confirm a different paired desktop does

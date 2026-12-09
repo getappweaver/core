@@ -283,7 +283,7 @@ class MainActivity : Activity() {
             }
         }
         if (CompanionView.isBundled(this)) {
-            companionView = CompanionView(this, ::onCompanionAction).also { it.show() }
+            companionView = CompanionView(this, ::onCompanionAction, ::recordConnectionHistory).also { it.show() }
             publishConnection()
         } else setContentView(scroll)
         refresh()
@@ -497,6 +497,10 @@ class MainActivity : Activity() {
     private fun connectionEvent(message: String, busy: Boolean = connectionBusy) {
         connectionState = message
         connectionBusy = busy
+        recordConnectionHistory(message)
+    }
+
+    private fun recordConnectionHistory(message: String) {
         connectionHistory.add("${Instant.now()}  $message")
         if (connectionHistory.size > 1000) connectionHistory.removeAt(0)
         historyPrefs.edit().putString("events", JSONArray(connectionHistory).toString()).apply()

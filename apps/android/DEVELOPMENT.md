@@ -66,6 +66,35 @@ previous UI if the new one fails to start. After a failed check or download, use
 **Check for UI update** to retry. The APK still includes a UI for first launch
 and recovery; native wrapper updates are installed as signed APK updates.
 
+For a download failure, copy **FIPS connection → Connection history**. The
+failed attempt records the UI version, failure stage and safe reason, bytes
+received versus expected, and elapsed time. The timestamp can be matched with
+the server log. It does not include request URLs, pairing data, or raw exception
+messages, and does not change the displayed connection state.
+
+For a widget that stalls or disconnects, start AppWeaver with `DEBUG=1` and
+compare `[companion]` lines in the host log with the phone's connection history.
+The host records socket open/close events, command execution time, and command
+result size and send status without recording command payloads or results. An
+accepted or queued send does not confirm that Android received the result.
+Authenticated UI requests also log when the host prepares the response, which
+does not confirm download completion.
+
+### Widget fragment bridge
+
+APK 0.1.16 (`versionCode=17`) adds a native bridge for
+[widget fragments](../../docs/WEB_RENDERER.md#widget-fragment-transport).
+It signs a GET for exactly `/api/web-fragments/v1/<id>` on the existing paired
+HTTPS listener (normally port 6663). The WebView passes an opaque ID, never a
+URL or a signing key. Native code caps each page at 256 KiB and runs up to two
+fragment reads on workers separate from WebSocket setup. Cancelling a read
+cancels its active HTTP call, including the signing challenge if underway.
+
+The UI detects support from the native bridge. A UI bundle update alone cannot
+add this capability to an older APK. Rebuild the Companion UI and restart the
+host manually for host/UI changes, and install a signed APK containing the
+bridge to qualify the Android path.
+
 ### Publish a GitHub release APK
 
 The **Android release APK** workflow (`.github/workflows/android-release.yml`)

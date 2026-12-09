@@ -18,22 +18,27 @@ import android.widget.LinearLayout
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import android.net.Uri
+import okhttp3.Call
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Hosts the bundled client and its private message port. */
 internal class CompanionView(
     private val activity: Activity,
     private val action: (String) -> Unit,
+    private val recordDiagnostic: (String) -> Unit,
 ) {
     private lateinit var web: WebView
     private lateinit var layout: LinearLayout
     private val io = Executors.newSingleThreadExecutor()
     private val updateIo = Executors.newSingleThreadExecutor()
     private val iconIo = Executors.newSingleThreadExecutor()
+    private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
+    private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
     private val updater = CompanionUi(activity)
     private val icons = CompanionIcons(activity)
     private val handler = Handler(Looper.getMainLooper())
@@ -126,6 +131,7 @@ internal class CompanionView(
 
     private fun load(next: CompanionUi.Bundle?) {
         startup?.let(handler::removeCallbacks)
+        fragmentReads.values.forEach { it.cancel() }
         port?.close()
         port = null
         pageReady = false
@@ -171,6 +177,7 @@ internal class CompanionView(
         }
         emit("connection", 0, snapshot)
         emit("icon_revision", 0, iconRevision)
+        emit("fragment_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
         emitUpdate()
     }
@@ -183,6 +190,7 @@ internal class CompanionView(
     fun copied() = emit("connection_copied", 0, "")
 
     fun useDevice(next: CompanionDevice?) {
+        fragmentReads.values.forEach { it.cancel() }
         device = next
         if (next != null && iconPeer != next.uiPeer) {
             iconPeer = next.uiPeer
@@ -247,7 +255,13 @@ internal class CompanionView(
         updateIo.execute {
             val result = runCatching { updater.download(current, info) }
             activity.runOnUiThread {
-                if (activity.isDestroyed || activity.isFinishing || device !== current) return@runOnUiThread
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                result.exceptionOrNull()?.let { failure ->
+                    val diagnostic = (failure as? CompanionUi.DownloadFailure)?.diagnostic
+                        ?: "UI ${info.version} download failed (${failure.javaClass.simpleName})"
+                    recordDiagnostic(diagnostic)
+                }
+                if (device !== current) return@runOnUiThread
                 result.onSuccess { downloaded ->
                     previous = bundle
                     trial = true
@@ -287,6 +301,7 @@ internal class CompanionView(
                 when (body.optString("type")) {
                     "connection_state" -> {
                         emit("connection", 0, snapshot)
+                        emit("fragment_bridge", 0, "1")
                         emit("ready", 0, (current != null).toString())
                     }
                     "connection_connect", "connection_scan", "connection_copy", "connection_clear" -> action(body.getString("type"))
@@ -307,6 +322,8 @@ internal class CompanionView(
                         socket = null
                     }
                     "send" -> if (id == generation) socket?.send(body.optString("data"))
+                    "fragment_get" -> readFragment(port to id, body.optString("fragmentId"), current)
+                    "fragment_cancel" -> fragmentReads[port to id]?.cancel()
                     "get" -> io.execute {
                         val result = runCatching {
                             val request = checkNotNull(current).authorize(body.optString("path"))
@@ -320,6 +337,51 @@ internal class CompanionView(
             }
         })
         web.postWebMessage(WebMessage("appweaver-companion-v1", arrayOf(channel[1])), Uri.parse("https://${host(bundle)}"))
+    }
+
+    private class FragmentRead {
+        private var cancelled = false
+        private var call: Call? = null
+
+        @Synchronized fun track(next: Call): Call {
+            check(!cancelled)
+            call = next
+            next.timeout().timeout(12, TimeUnit.SECONDS)
+            return next
+        }
+
+        @Synchronized fun cancel() {
+            cancelled = true
+            call?.cancel()
+        }
+    }
+
+    private fun readFragment(key: Pair<WebMessagePort, Long>, fragmentId: String, current: CompanionDevice?) {
+        val (channel, id) = key
+        if (fragmentReads.containsKey(key)) return
+        if (current == null || fragmentReads.size >= MAX_FRAGMENT_REQUESTS) {
+            emit("response", id, JSONObject().put("error", "Widget fragment request unavailable").toString())
+            return
+        }
+        val read = FragmentRead()
+        fragmentReads[key] = read
+        fragmentIo.execute {
+            val result = runCatching {
+                val request = current.authorizeFragment(fragmentId) { read.track(current.client.newCall(it)) }
+                read.track(current.client.newCall(request)).execute().use {
+                    val bytes = it.peekBody(MAX_FRAGMENT_BYTES + 1L).bytes()
+                    check(bytes.size <= MAX_FRAGMENT_BYTES)
+                    JSONObject().put("status", it.code).put("body", bytes.toString(Charsets.UTF_8))
+                }
+            }.getOrElse { JSONObject().put("error", "Widget fragment request failed") }
+            activity.runOnUiThread {
+                fragmentReads.remove(key)
+                if (channel === port) {
+                    val body = if (device === current) result else JSONObject().put("error", "Paired connection changed")
+                    emit("response", id, body.toString())
+                }
+            }
+        }
     }
 
     private fun openSocket(device: CompanionDevice, id: Long, revision: Long) {
@@ -358,10 +420,12 @@ internal class CompanionView(
         startup?.let(handler::removeCallbacks)
         generation = 0
         socket?.cancel()
+        fragmentReads.values.forEach { it.cancel() }
         port?.close()
         io.shutdownNow()
         updateIo.shutdownNow()
         iconIo.shutdownNow()
+        fragmentIo.shutdownNow()
         if (::web.isInitialized) {
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
@@ -369,6 +433,8 @@ internal class CompanionView(
     }
 
     companion object {
+        private const val MAX_FRAGMENT_REQUESTS = 2
+        private const val MAX_FRAGMENT_BYTES = 256 * 1024 // WEB_FRAGMENT_MAX_BYTES
         private const val HOST = "appweaver.invalid"
         private fun host(bundle: CompanionUi.Bundle?) = bundle?.let { "${it.peer.take(32)}.$HOST" } ?: HOST
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"

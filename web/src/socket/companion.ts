@@ -7,6 +7,11 @@ export type CommandSocket = Pick<
 
 const [companionReady, setCompanionReady] = createSignal(false);
 export { companionReady };
+
+const [companionFragmentBridge, setCompanionFragmentBridge] =
+  createSignal(false);
+
+export { companionFragmentBridge };
 const [companionIconRevision, setCompanionIconRevision] = createSignal('');
 export { companionIconRevision };
 export const isAndroidCompanion = Boolean(
@@ -65,6 +70,10 @@ if (isAndroidCompanion) {
 
       if (type === 'ready') {
         setCompanionReady(data === 'true');
+      }
+
+      if (type === 'fragment_bridge') {
+        setCompanionFragmentBridge(data === '1');
       }
 
       if (type === 'icon_revision') {
@@ -169,7 +178,33 @@ export function openCompanionSocket(): CommandSocket | null {
 export async function readCompanionApi(
   path: '/api/health' | '/api/commands',
 ): Promise<Response> {
+  return readNativeApi({ type: 'get', path }, null);
+}
+
+export async function readCompanionFragment(
+  fragmentId: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  if (!companionFragmentBridge()) {
+    throw new Error(
+      'A newer Android Companion APK is required for widget fragments',
+    );
+  }
+
+  return readNativeApi({ type: 'fragment_get', fragmentId }, signal);
+}
+
+type BridgeRead =
+  | { type: 'get'; path: '/api/health' | '/api/commands' }
+  | { type: 'fragment_get'; fragmentId: string };
+
+async function readNativeApi(
+  request: BridgeRead,
+  signal: AbortSignal | null,
+): Promise<Response> {
   const channel = port;
+
+  signal?.throwIfAborted();
 
   if (!channel) {
     throw new Error('Android companion is not linked');
@@ -181,6 +216,19 @@ export async function readCompanionApi(
     function cleanup() {
       window.clearTimeout(timeout);
       channel?.removeEventListener('message', receive);
+      signal?.removeEventListener('abort', abort);
+    }
+
+    function cancelNative() {
+      if (request.type === 'fragment_get') {
+        channel?.postMessage(JSON.stringify({ type: 'fragment_cancel', id }));
+      }
+    }
+
+    function abort() {
+      cleanup();
+      cancelNative();
+      reject(signal?.reason);
     }
 
     function receive(event: MessageEvent<string>) {
@@ -206,20 +254,25 @@ export async function readCompanionApi(
         reject(new Error(result.error ?? 'Invalid companion response'));
       } else {
         resolve(
-          new Response(result.body, {
-            status: result.status,
-            headers: { 'Content-Type': 'application/json' },
-          }),
+          new Response(
+            [204, 205, 304].includes(result.status) ? null : result.body,
+            {
+              status: result.status,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
         );
       }
     }
 
     const timeout = window.setTimeout(() => {
       cleanup();
+      cancelNative();
       reject(new Error('Companion request timed out'));
     }, 30_000);
 
     channel.addEventListener('message', receive);
-    channel.postMessage(JSON.stringify({ type: 'get', id, path }));
+    signal?.addEventListener('abort', abort, { once: true });
+    channel.postMessage(JSON.stringify({ ...request, id }));
   });
 }

@@ -6,12 +6,18 @@ import type { TreeTimeRange } from './contexts';
 // Tree item utilities
 // ---------------------------------------------------------------------------
 
-export function childTreeItems(node: WebNode): WebElementNode[] {
+export function childTreeItems(
+  node: WebNode,
+  fragmentChildren?: (id: string) => WebNode[] | undefined,
+): WebElementNode[] {
   if (node.type !== 'element') {
     return [];
   }
 
-  return (node.children ?? []).flatMap((child) => {
+  const id = node.tag === 'fragment' ? node.props?.fragmentId : undefined;
+  const children = id ? fragmentChildren?.(id) : node.children;
+
+  return (children ?? []).flatMap((child) => {
     if (child.type !== 'element') {
       return [];
     }
@@ -20,7 +26,7 @@ export function childTreeItems(node: WebNode): WebElementNode[] {
       return [child];
     }
 
-    return childTreeItems(child);
+    return childTreeItems(child, fragmentChildren);
   });
 }
 
@@ -103,7 +109,10 @@ export const EMPTY_TREE_FILTER_INDEX: TreeFilterIndex = {
   searchTimeRanges: () => new Set(),
 };
 
-export function buildTreeFilterIndex(tree: WebElementNode): TreeFilterIndex {
+export function buildTreeFilterIndex(
+  tree: WebElementNode,
+  fragmentChildren?: (id: string) => WebNode[] | undefined,
+): TreeFilterIndex {
   const entries: TreeFilterIndexEntry[] = [];
 
   function visit(item: WebElementNode, ancestorIds: string[]): string[] {
@@ -118,7 +127,7 @@ export function buildTreeFilterIndex(tree: WebElementNode): TreeFilterIndex {
     const path = item.props?.filterPath ?? '';
     const descendantIds: string[] = [];
 
-    for (const child of childTreeItems(item)) {
+    for (const child of childTreeItems(item, fragmentChildren)) {
       descendantIds.push(...visit(child, [...ancestorIds, id]));
     }
 
@@ -135,7 +144,7 @@ export function buildTreeFilterIndex(tree: WebElementNode): TreeFilterIndex {
     return [id, ...descendantIds];
   }
 
-  for (const item of childTreeItems(tree)) {
+  for (const item of childTreeItems(tree, fragmentChildren)) {
     visit(item, []);
   }
 

@@ -56,6 +56,7 @@ import {
   WebTextAreaNode,
   WebTextFieldNode,
 } from './web-node/WebFormElement';
+import { WebFragmentElement } from './web-node/WebFragmentElement';
 import { WebNostrPostElement } from './web-node/WebNostrPostElement';
 import { WebTabsElement } from './web-node/WebTabsElement';
 import { WebTagFilterElement } from './web-node/WebTagFilterElement';
@@ -517,6 +518,10 @@ function renderElement({
           onRunAction={props.onRunAction}
           renderChild={renderChild}
         />
+      </Match>
+
+      <Match when={element.tag === 'fragment'}>
+        <WebFragmentElement element={element} renderChild={renderChild} />
       </Match>
 
       <Match when={element.tag === 'menuItem'}>

@@ -44,6 +44,8 @@ import {
 } from './command-catalog';
 import { setCompanionEnabled } from './companion-defaults';
 import { executeBuiltinCommand } from './execute';
+import { webFragmentId } from './fragment-protocol';
+import { serveWebFragment } from './fragments';
 import { handleInferenceRoute, isInferenceRoute } from './inference-routes';
 import { fetchLinkPreview } from './link-preview';
 import { synthesizeNativePiper } from './native-tts';
@@ -1234,6 +1236,12 @@ export function createWebFetchHandler(
       if (authFail) {
         return authFail;
       }
+    }
+
+    const fragmentId = webFragmentId(path + url.search);
+
+    if (req.method === 'GET' && fragmentId) {
+      return serveWebFragment(fragmentId, req.signal);
     }
 
     if (req.method === 'POST' && path === '/api/nostr/profile-posts') {

@@ -613,6 +613,13 @@ export const WebBasePropsSchema = z.object({
   lazyLoaded: z.boolean().optional(),
   /** `treeItem`: loading label shown while `lazyLoadAction` is running. */
   lazyLoadingLabel: z.string().optional(),
+  /** `fragment`: opaque ID for a read-only WebNode page. */
+  fragmentId: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
+  /** `fragment`: fetch on mount, or on explicit expansion inside a tree item. */
+  fragmentAutoLoad: z.literal(true).optional(),
   /** Extra actions hoisted into timeline card header toolbar for root tree UIs. */
   toolbarActions: z.array(WebToolbarActionSchema).optional(),
   /** Hide this node until `{ type: "reveal", targetId }`; `{ type: "hideReveal", targetId }` collapses again. */
@@ -757,6 +764,7 @@ export const WebElementTagSchema = z.enum([
   'treeTimeFilterStatus',
   /** Hierarchical item. Prefer `summary` for the row and `children` for child items. */
   'treeItem',
+  'fragment',
   /** Generic tab list; direct children should be `tabPanel` elements. */
   'tabs',
   /** Panel inside `tabs`; `label` is shown in the tab button. */
@@ -810,6 +818,7 @@ export const WebGenericElementTagSchema = z.enum([
   'treeEmpty',
   'treeTimeFilterStatus',
   'treeItem',
+  'fragment',
   'tabs',
   'tabPanel',
   'tagFilter',
