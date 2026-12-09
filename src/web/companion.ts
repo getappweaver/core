@@ -6,10 +6,13 @@ import {
   verify,
   X509Certificate,
 } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { isIPv6 } from 'node:net';
+import { join } from 'node:path';
 
 import { nip19 } from 'nostr-tools';
 
+import { writeRestartRequestedFile } from '@src/commands/bot/request-watch-restart';
 import { getState, setState, type CoreDb } from '@src/db';
 import { debug, log } from '@src/logger';
 
@@ -31,7 +34,8 @@ import {
 import {
   COMPANION_UI_BUNDLE,
   COMPANION_UI_MANIFEST,
-  type loadCompanionUi,
+  loadCompanionUi,
+  readCompanionSourceVersion,
 } from './companion-ui';
 import { webFragmentId } from './fragment-protocol';
 import { serveWebFragment } from './fragments';
@@ -210,6 +214,7 @@ type CompanionProps = {
   websocket: Bun.WebSocketHandler<WebSocketData>;
   socketData: () => WebSocketData;
   ui: ReturnType<typeof loadCompanionUi>;
+  version: string;
   root: string;
 };
 
@@ -221,8 +226,81 @@ export function startCompanion({
   websocket,
   socketData,
   ui,
+  version,
   root,
 }: CompanionProps) {
+  let building = false;
+  const canBuild = existsSync(join(root, 'scripts/build-companion-ui.ts'));
+  const canRestart = process.env.APPWEAVER_WATCH_CHILD === '1';
+
+  const uiStatus = () => {
+    const sourceVersion = readCompanionSourceVersion(root);
+    const built = sourceVersion ? loadCompanionUi(root, sourceVersion) : null;
+
+    const newerSource =
+      sourceVersion !== null &&
+      sourceVersion.localeCompare(version, undefined, { numeric: true }) > 0;
+
+    return {
+      hostVersion: version,
+      sourceVersion,
+      builtVersion: built?.manifest.version ?? null,
+      servedVersion: ui?.manifest.version ?? null,
+      needsBuild: sourceVersion !== null && !built,
+      needsRestart:
+        newerSource ||
+        Boolean(built && built.manifest.sha256 !== ui?.manifest.sha256),
+      canBuild,
+      canRestart,
+      building,
+    };
+  };
+
+  async function buildUi(): Promise<Response> {
+    if (!canBuild || !readCompanionSourceVersion(root)) {
+      return response(503, { error: 'UI build is unavailable on this host.' });
+    }
+
+    if (building) {
+      return response(409, {
+        error: 'A Companion UI build is already running.',
+      });
+    }
+
+    building = true;
+    try {
+      const child = Bun.spawn({
+        cmd: [process.execPath, 'run', 'web:companion:build'],
+        cwd: root,
+        env: {
+          ...process.env,
+          APPWEAVER_DEMO: '0',
+          APPWEAVER_DEMO_EMBEDDED: '0',
+        },
+        stdin: 'ignore',
+        stdout: 'inherit',
+        stderr: 'inherit',
+        timeout: 120_000,
+      });
+
+      if ((await child.exited) !== 0 || !uiStatus().builtVersion) {
+        return response(500, {
+          error: 'Companion UI build failed. See the host log.',
+        });
+      }
+
+      building = false;
+
+      return response(200, uiStatus());
+    } catch {
+      return response(500, {
+        error: 'Could not start the Companion UI build.',
+      });
+    } finally {
+      building = false;
+    }
+  }
+
   const trace = process.env.DEBUG === '1';
   let nextDebugConnectionId = 0;
   const iconArchive = createCompanionIconArchive(root);
@@ -531,7 +609,10 @@ export function startCompanion({
     () => meshPeer,
   );
 
-  return (req: Request, remote: string | undefined): Response | null => {
+  return (
+    req: Request,
+    remote: string | undefined,
+  ): Response | Promise<Response> | null => {
     const requested = new URL(req.url);
     const path = requested.pathname;
 
@@ -566,11 +647,23 @@ export function startCompanion({
       path === `${ROOT}devices` && ['GET', 'DELETE'].includes(req.method);
 
     const configuring = path === `${ROOT}transit` && req.method === 'POST';
+    const readingUi = path === `${ROOT}host-ui` && req.method === 'GET';
+    const buildingUi = path === `${ROOT}host-ui/build` && req.method === 'POST';
+
+    const restarting =
+      path === `${ROOT}host-ui/restart` && req.method === 'POST';
 
     const pairing =
       path === `${ROOT}pair` && ['POST', 'DELETE'].includes(req.method);
 
-    if (managing || pairing || configuring) {
+    if (
+      managing ||
+      pairing ||
+      configuring ||
+      readingUi ||
+      buildingUi ||
+      restarting
+    ) {
       const now = Date.now();
       for (const [id, expires] of ownerProofs) {
         if (expires <= now) {
@@ -594,7 +687,7 @@ export function startCompanion({
       const securePage =
         signed.protocol === 'https:' &&
         (origin === signed.origin ||
-          (managing && req.method === 'GET' && origin === null));
+          ((managing || readingUi) && req.method === 'GET' && origin === null));
 
       if (
         (!localPage && !securePage) ||
@@ -609,9 +702,42 @@ export function startCompanion({
       ownerProofs.set(event.id, now + 121_000);
     }
 
+    if (readingUi) {
+      return response(200, uiStatus());
+    }
+
+    if (buildingUi) {
+      return buildUi();
+    }
+
+    if (restarting) {
+      if (!canRestart) {
+        return response(503, { error: 'Restart AppWeaver from the host.' });
+      }
+
+      if (building) {
+        return response(409, {
+          error: 'Wait for the Companion UI build to finish.',
+        });
+      }
+
+      setTimeout(() => {
+        try {
+          writeRestartRequestedFile();
+        } catch (error) {
+          log.error(
+            `Failed to request Companion host restart: ${String(error)}`,
+          );
+        }
+      }, 1_000);
+
+      return response(202, { ok: true });
+    }
+
     if (managing && req.method === 'GET') {
       return response(200, {
         transit,
+        hostUi: uiStatus(),
         devices: [...devices].map(
           ([id, { model, linkedAt, lastConnectedAt }]) => ({
             id,

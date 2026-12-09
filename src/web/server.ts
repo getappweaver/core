@@ -294,6 +294,13 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
         const url = new URL(req.url);
 
         if (url.pathname.startsWith('/api/companion/')) {
+          if (
+            url.pathname === '/api/companion/host-ui/build' &&
+            req.method === 'POST'
+          ) {
+            server.timeout(req, 130);
+          }
+
           return (
             companion?.(req, server.requestIP(req)?.address) ??
             new Response(null, { status: 404 })
@@ -353,6 +360,7 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
             websocket,
             socketData,
             ui: loadCompanionUi(options.dmBotRoot, options.version),
+            version: options.version,
             root: options.dmBotRoot,
           });
         }

@@ -177,7 +177,15 @@ export function AndroidReleaseDownload() {
                   >
                     {tag()}
                   </a>
-                  .
+                  .{' '}
+                  <a
+                    class="web-button"
+                    href={`${RELEASES}/download/${tag()}/${APK}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Download newer APK · {tag()}
+                  </a>
                 </p>
               )}
             </Show>

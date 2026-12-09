@@ -53,10 +53,12 @@ timeline directly from an isolated WebView HTTPS origin, even while disconnected
 ### Update the companion UI over FIPS
 
 The desktop's `bun run web:build` also prepares an Android-targeted UI bundle.
-To rebuild just that bundle during development, run `bun run web:companion:build`
-and restart the desktop server so it loads the new artifact. The desktop only
-offers a bundle built for its running version, and only to authenticated phones
-on the companion listener.
+**Android App → Companion UI** shows the running host version, the checkout,
+and the bundle being served. **Build UI** runs the standalone bundle build in
+the background. **Restart AppWeaver** is available under `bun run watch` and
+requires confirmation; otherwise restart from the host. The command-line build
+is `bun run web:companion:build`. The desktop only offers a bundle built for its
+running version, and only to authenticated phones on the companion listener.
 
 After **Connect**, the Android wrapper checks the paired desktop for a compatible
 bundle. When the **FIPS connection** card offers **Update UI**, tap it to fetch
@@ -65,6 +67,10 @@ verifies the bundle. It reloads the UI only after verification and keeps the
 previous UI if the new one fails to start. After a failed check or download, use
 **Check for UI update** to retry. The APK still includes a UI for first launch
 and recovery; native wrapper updates are installed as signed APK updates.
+Companion Vite builds stamp the core version into the APK assets. APK 0.1.17
+prefers those assets over an older or unversioned cached UI, and declines
+downgrades from the host. With a matching built-in version, **Use host UI** is
+an optional override for a same-version rebuild.
 
 For a download failure, copy **FIPS connection → Connection history**. The
 failed attempt records the UI version, failure stage and safe reason, bytes

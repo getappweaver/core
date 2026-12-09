@@ -160,7 +160,7 @@ function runBot(): ReturnType<typeof spawn> {
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
-    env: botEnv(),
+    env: { ...botEnv(), APPWEAVER_WATCH_CHILD: '1' },
   });
 }
 

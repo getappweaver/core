@@ -18,6 +18,18 @@ type TransitSettings = {
   npub: string;
 };
 
+type HostUiStatus = {
+  hostVersion: string;
+  sourceVersion: string | null;
+  builtVersion: string | null;
+  servedVersion: string | null;
+  needsBuild: boolean;
+  needsRestart: boolean;
+  canBuild: boolean;
+  canRestart: boolean;
+  building: boolean;
+};
+
 const TEST_HOST = 'test-us01.fips.network';
 
 const formatTime = (time: number | null, missing: string) =>
@@ -37,6 +49,14 @@ export function AndroidAppModal(props: {
   const [transit, setTransit] = createSignal<TransitSettings | null>(null);
   const [transitDirty, setTransitDirty] = createSignal(false);
   const [transitStatus, setTransitStatus] = createSignal('');
+  const [hostUi, setHostUi] = createSignal<HostUiStatus | null>(null);
+  const [hostUiMessage, setHostUiMessage] = createSignal('');
+
+  const [hostUiAction, setHostUiAction] = createSignal<
+    'status' | 'build' | 'restart' | null
+  >(null);
+
+  const [restartRequested, setRestartRequested] = createSignal(false);
 
   const canPair =
     window.location.protocol === 'https:' ||
@@ -56,7 +76,13 @@ export function AndroidAppModal(props: {
     ids,
     settings,
   }: {
-    path: 'pair' | 'devices' | 'transit';
+    path:
+      | 'pair'
+      | 'devices'
+      | 'transit'
+      | 'host-ui'
+      | 'host-ui/build'
+      | 'host-ui/restart';
     method: 'GET' | 'POST' | 'DELETE';
     ids: string[];
     settings: TransitSettings | null;
@@ -89,7 +115,10 @@ export function AndroidAppModal(props: {
     });
 
     if (!res.ok) {
-      if (res.status === 400 && path === 'transit') {
+      if (
+        (res.status === 400 && path === 'transit') ||
+        (path.startsWith('host-ui') && [409, 500, 503].includes(res.status))
+      ) {
         const body = (await res.json()) as { error: string };
         throw new Error(body.error);
       }
@@ -136,12 +165,21 @@ export function AndroidAppModal(props: {
           ids.length === 1 ? 'Linked phone removed.' : 'Linked phones removed.',
         );
       } else {
-        const { devices, transit: saved } = (await res.json()) as {
+        const {
+          devices,
+          transit: saved,
+          hostUi: loadedUi,
+        } = (await res.json()) as {
           devices: LinkedPhone[];
           transit?: TransitSettings;
+          hostUi?: HostUiStatus;
         };
 
         setPhones(devices);
+
+        if (loadedUi && !hostUiAction()) {
+          setHostUi(loadedUi);
+        }
 
         if (!transitDirty()) {
           setTransit(saved ?? null);
@@ -157,6 +195,58 @@ export function AndroidAppModal(props: {
       );
     } finally {
       setManaging(false);
+    }
+  }
+
+  async function manageHostUi(action: 'status' | 'build' | 'restart') {
+    if (!canPair || hostUiAction()) {
+      return;
+    }
+
+    if (
+      action === 'restart' &&
+      !window.confirm(
+        'Restart AppWeaver now? Connected chats and widgets will briefly disconnect.',
+      )
+    ) {
+      return;
+    }
+
+    setHostUiAction(action);
+    setHostUiMessage('');
+    try {
+      const res = await companionRequest({
+        path:
+          action === 'status'
+            ? 'host-ui'
+            : action === 'build'
+              ? 'host-ui/build'
+              : 'host-ui/restart',
+        method: action === 'status' ? 'GET' : 'POST',
+        ids: [],
+        settings: null,
+      });
+
+      if (action === 'restart') {
+        setRestartRequested(true);
+
+        setHostUiMessage(
+          'Restart requested. Check status after AppWeaver reconnects.',
+        );
+      } else {
+        setHostUi((await res.json()) as HostUiStatus);
+        setRestartRequested(false);
+
+        if (action === 'build') {
+          setHostUiMessage('Companion UI build complete.');
+        }
+      }
+    } catch (error) {
+      setHostUiMessage(
+        error instanceof Error ? error.message : 'Companion UI request failed.',
+      );
+    } finally {
+      setHostUiAction(null);
     }
   }
 
@@ -287,6 +377,108 @@ export function AndroidAppModal(props: {
               in Setup.
             </p>
             <AndroidReleaseDownload />
+            <Show when={canPair}>
+              <section class="android-transit" aria-label="Companion UI">
+                <strong>Companion UI</strong>
+                <Show
+                  when={hostUi()}
+                  fallback={
+                    <p>Check which UI this host can offer your phone.</p>
+                  }
+                >
+                  {(info) => (
+                    <>
+                      <p>
+                        Running host {info().hostVersion} · Serving UI{' '}
+                        {info().servedVersion ?? 'none'}
+                      </p>
+                      <p>
+                        {info().sourceVersion
+                          ? `On disk: ${info().sourceVersion} · ${info().builtVersion ? 'UI built' : 'UI needs a build'}`
+                          : 'Could not read the host source version.'}
+                      </p>
+                      <Show when={info().building}>
+                        <p role="status">A UI build is running on the host.</p>
+                      </Show>
+                      <Show when={info().needsBuild && !info().canBuild}>
+                        <p>
+                          This installation cannot build the UI. Update or
+                          rebuild it on the host.
+                        </p>
+                      </Show>
+                      <Show
+                        when={
+                          info().needsRestart &&
+                          !info().needsBuild &&
+                          !info().canRestart
+                        }
+                      >
+                        <p>
+                          Restart AppWeaver from the host to serve the built UI.
+                        </p>
+                      </Show>
+                      <Show
+                        when={
+                          info().servedVersion &&
+                          !info().needsBuild &&
+                          !info().needsRestart
+                        }
+                      >
+                        <p>
+                          On your phone, tap <strong>Connect</strong>, then{' '}
+                          <strong>Update UI</strong> if offered.
+                        </p>
+                      </Show>
+                      <Show when={info().needsBuild && info().canBuild}>
+                        <button
+                          type="button"
+                          class="web-button"
+                          disabled={Boolean(hostUiAction()) || info().building}
+                          onClick={() => void manageHostUi('build')}
+                        >
+                          {hostUiAction() === 'build'
+                            ? 'Building UI…'
+                            : 'Build UI'}
+                        </button>{' '}
+                      </Show>
+                      <Show
+                        when={
+                          info().needsRestart &&
+                          !info().needsBuild &&
+                          info().canRestart
+                        }
+                      >
+                        <button
+                          type="button"
+                          class="web-button"
+                          disabled={
+                            Boolean(hostUiAction()) ||
+                            restartRequested() ||
+                            info().building
+                          }
+                          onClick={() => void manageHostUi('restart')}
+                        >
+                          Restart AppWeaver
+                        </button>{' '}
+                      </Show>
+                    </>
+                  )}
+                </Show>
+                <button
+                  type="button"
+                  class="web-button"
+                  disabled={Boolean(hostUiAction())}
+                  onClick={() => void manageHostUi('status')}
+                >
+                  {hostUiAction() === 'status'
+                    ? 'Checking…'
+                    : 'Check UI status'}
+                </button>
+                <Show when={hostUiMessage()}>
+                  <p role="status">{hostUiMessage()}</p>
+                </Show>
+              </section>
+            </Show>
             <p>
               <strong>3.</strong> Generate a pairing QR and tap Scan (New) in
               the installed app. The code expires in two minutes and can only be

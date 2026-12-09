@@ -74,7 +74,7 @@ internal class CompanionView(
         createWebView()
         val savedPeer = CompanionDevice.saved(activity)?.let { runCatching { CompanionDevice.uiPeer(it) }.getOrNull() }
         iconPeer = savedPeer
-        load(savedPeer?.let(updater::active))
+        load(savedPeer?.let(updater::preferred))
     }
 
     private fun createWebView() {
@@ -231,10 +231,15 @@ internal class CompanionView(
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing || device !== current) return@runOnUiThread
                 result.onSuccess { info ->
-                    offer = info?.takeIf { it.bridge == CompanionUi.BRIDGE && it.sha256 != bundle?.sha256 }
+                    val currentVersion = bundle?.version ?: updater.bundledVersion
+                    val older = info != null && currentVersion != null && updater.compareVersions(info.version, currentVersion) < 0
+                    offer = info?.takeIf { it.bridge == CompanionUi.BRIDGE && it.sha256 != bundle?.sha256 && !older }
                     when {
                         info == null -> update("unavailable", "This server does not offer UI updates.")
                         info.bridge != CompanionUi.BRIDGE -> update("unavailable", "This server UI requires a different Android app version.")
+                        older -> update("current", "Using UI $currentVersion. Server UI ${info.version} is older.")
+                        offer != null && bundle == null && info.version == currentVersion ->
+                            update("matching", "Using the APK’s built-in UI $currentVersion. No update is needed for this host version.")
                         offer != null -> update("available", "Server UI ${info.version} is available.")
                         else -> update("current", "Using server UI ${info.version}.")
                     }
@@ -249,7 +254,7 @@ internal class CompanionView(
             checkUpdate(current)
             return
         }
-        if (updateState != "available") return
+        if (updateState != "available" && updateState != "matching") return
         val info = offer ?: return
         update("downloading", "Downloading and verifying server UI ${info.version}…")
         updateIo.execute {

@@ -1,8 +1,10 @@
 import { resolve } from 'path';
 
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import solid from 'vite-plugin-solid';
+
+import { version } from '../package.json';
 
 const devHost = process.env.BOT_WEB_HOST?.trim() || '127.0.0.1';
 const devPort = Number.parseInt(process.env.BOT_WEB_UI_PORT ?? '5552', 10);
@@ -22,10 +24,22 @@ const demoMode = process.env.APPWEAVER_DEMO === '1';
 const embeddedDemoBuild = process.env.APPWEAVER_DEMO_EMBEDDED === '1';
 const androidCompanion = process.env.APPWEAVER_ANDROID_COMPANION === '1';
 
+const companionUiVersion: Plugin = {
+  name: 'companion-ui-version',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'companion-version.json',
+      source: JSON.stringify({ version }),
+    });
+  },
+};
+
 export default defineConfig({
   base: embeddedDemoBuild ? '/demo/app/' : '/',
   plugins: [
     solid(),
+    ...(androidCompanion ? [companionUiVersion] : []),
     VitePWA({
       disable: androidCompanion,
       injectRegister: androidCompanion ? false : 'auto',

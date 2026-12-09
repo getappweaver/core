@@ -7,6 +7,20 @@ export const COMPANION_UI_LIMIT = 32 * 1024 * 1024;
 export const COMPANION_UI_MANIFEST = '/api/companion/ui/v1/manifest';
 export const COMPANION_UI_BUNDLE = '/api/companion/ui/v1/bundle';
 
+export function readCompanionSourceVersion(root: string): string | null {
+  try {
+    const { version } = JSON.parse(
+      readFileSync(join(root, 'package.json'), 'utf8'),
+    );
+
+    return typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)
+      ? version
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function companionUiFilename(version: string) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('Invalid AppWeaver version for companion UI');

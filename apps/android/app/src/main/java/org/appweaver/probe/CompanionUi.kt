@@ -16,22 +16,45 @@ import javax.net.ssl.SSLException
 
 internal class CompanionUi(context: Context) {
     data class Manifest(val version: String, val bridge: Int, val size: Long, val sha256: String)
-    data class Bundle(val peer: String, val sha256: String, val directory: File)
+    data class Bundle(val peer: String, val sha256: String, val directory: File, val version: String?)
     class DownloadFailure(val diagnostic: String, cause: Exception) : Exception(cause)
     private class DownloadRejected(val reason: String) : Exception(reason)
 
     private val root = File(context.noBackupFilesDir, "companion-ui-v1")
     private val state = context.getSharedPreferences("companion_ui_v1", Context.MODE_PRIVATE)
+    val bundledVersion: String? = runCatching {
+        context.assets.open("companion/companion-version.json").use {
+            JSONObject(it.readNBytesCompat(256).toString(Charsets.UTF_8)).getString("version")
+                .takeIf(VERSION::matches)
+        }
+    }.getOrNull()
 
     fun active(peer: String): Bundle? {
         if (state.getString("peer", null) != peer) return null
         val hash = state.getString("hash", null)?.takeIf(HEX::matches) ?: return null
         val directory = directory(peer, hash)
-        return if (File(directory, "index.html").isFile) Bundle(peer, hash, directory) else null
+        val version = state.getString("version", null)?.takeIf(VERSION::matches)
+        return if (File(directory, "index.html").isFile) Bundle(peer, hash, directory, version) else null
     }
 
     fun activate(bundle: Bundle): Boolean = state.edit().putString("peer", bundle.peer)
-        .putString("hash", bundle.sha256).commit()
+        .putString("hash", bundle.sha256).putString("version", bundle.version).commit()
+
+    fun preferred(peer: String): Bundle? {
+        val cached = active(peer) ?: return null
+        val bundled = bundledVersion ?: return cached
+        val version = cached.version ?: return null
+        return cached.takeIf { compareVersions(bundled, version) <= 0 }
+    }
+
+    fun compareVersions(left: String, right: String): Int {
+        for ((a, b) in left.split('.').zip(right.split('.'))) {
+            val order = a.trimStart('0').length.compareTo(b.trimStart('0').length)
+                .takeIf { it != 0 } ?: a.trimStart('0').compareTo(b.trimStart('0'))
+            if (order != 0) return order
+        }
+        return 0
+    }
 
     fun forget(bundle: Bundle) {
         if (active(bundle.peer) == bundle) state.edit().clear().commit()
@@ -96,7 +119,7 @@ internal class CompanionUi(context: Context) {
             val destination = directory(device.uiPeer, manifest.sha256)
             if (destination.exists()) check(destination.deleteRecursively())
             java.nio.file.Files.move(assets.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-            return Bundle(device.uiPeer, manifest.sha256, destination)
+            return Bundle(device.uiPeer, manifest.sha256, destination, manifest.version)
         } catch (error: Exception) {
             val reason = when (error) {
                 is DownloadRejected -> error.reason

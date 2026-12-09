@@ -337,6 +337,13 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   include a representative upload.
 - [x] Build a versioned Android-targeted UI artifact with the desktop build and
   expose its manifest and bytes only through authenticated companion requests.
+- [x] Show host, checkout, and served UI versions in the Android App panel with
+  owner-only build and explicit watcher restart controls, and link newer APKs.
+- [x] Stamp the bundled UI version and prefer it over an older or unversioned
+  cached host UI without dropping pairing.
+- [ ] Qualify build, restart, and update controls end to end. On a signed APK
+  upgrade, check bundled UI precedence, pairing retention, and the same-version
+  optional host UI override.
 - [x] Add the native FIPS update flow: check on connect, offer **Update UI**,
   stage and verify the bundle while the current UI runs, commit only after a
   startup handshake, and retain a retry path plus the bundled recovery UI.

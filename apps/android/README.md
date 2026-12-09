@@ -40,9 +40,13 @@ Wi-Fi network and generate a fresh pairing QR.
 ## Update or unlink the app
 
 - **Update the app:** Get the recommended APK from **Account menu → Android
-  App** and install it over your current copy to keep your pairing.
+  App** and install it over your current copy to keep your pairing. The panel
+  links to a newer APK when GitHub has one. The phone prefers the APK's built-in
+  UI when it is newer than its cached host UI.
 - **Update the interface:** If the phone offers **Update UI**, tap it to refresh
   the interface from your host. This is separate from installing a new APK.
+  If the host has a newer checkout, the desktop **Android App → Companion UI**
+  section shows whether to **Build UI** or restart before reconnecting the phone.
   If the download fails, copy the history from **FIPS connection** to share the
   failure details. The current interface stays in place.
 - **Unlink a phone:** In **Account menu → Android App**, select it under **Linked

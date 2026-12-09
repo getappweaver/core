@@ -70,7 +70,9 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
             Scan (New)
           </button>
           <Show
-            when={['available', 'retry'].includes(companionUiUpdate().state)}
+            when={['available', 'retry', 'matching'].includes(
+              companionUiUpdate().state,
+            )}
           >
             <button
               type="button"
@@ -80,7 +82,9 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
             >
               {companionUiUpdate().state === 'available'
                 ? 'Update UI'
-                : 'Check for UI update'}
+                : companionUiUpdate().state === 'matching'
+                  ? 'Use host UI'
+                  : 'Check for UI update'}
             </button>
           </Show>
         </div>
