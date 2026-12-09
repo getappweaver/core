@@ -8,6 +8,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.InterruptedIOException
+import java.net.ProtocolException
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -79,6 +80,7 @@ internal class CompanionUi(context: Context) {
         val started = SystemClock.elapsedRealtime()
         var received = 0L
         var stage = "prepare"
+        var transferId: String? = null
         var working: File? = null
         try {
             check(manifest.bridge == BRIDGE)
@@ -90,6 +92,7 @@ internal class CompanionUi(context: Context) {
             val client = device.client.newBuilder().callTimeout(120, TimeUnit.SECONDS).build()
             stage = "request"
             client.newCall(device.authorizeUi(manifest = false)).execute().use { response ->
+                transferId = response.header("X-AppWeaver-UI-Transfer")?.takeIf(TRANSFER_ID::matches)
                 if (!response.isSuccessful) throw DownloadRejected("HTTP ${response.code}")
                 stage = "transfer"
                 val body = checkNotNull(response.body)
@@ -123,6 +126,11 @@ internal class CompanionUi(context: Context) {
         } catch (error: Exception) {
             val reason = when (error) {
                 is DownloadRejected -> error.reason
+                is ProtocolException -> when {
+                    error.message == "unexpected end of stream" -> "HTTP response ended early"
+                    error.message?.startsWith("expected chunk size and optional extensions") == true -> "invalid HTTP chunk framing"
+                    else -> "HTTP protocol error"
+                }
                 is SocketTimeoutException -> "socket timeout"
                 is InterruptedIOException -> if (error.message == "timeout") "call timeout" else "I/O interrupted"
                 is SSLException -> "TLS error"
@@ -130,7 +138,8 @@ internal class CompanionUi(context: Context) {
                 else -> error.javaClass.simpleName
             }
             val elapsed = SystemClock.elapsedRealtime() - started
-            throw DownloadFailure("UI ${manifest.version} download failed at $stage ($reason; $received/${manifest.size} bytes; $elapsed ms)", error)
+            val transfer = transferId?.let { "; transfer $it" }.orEmpty()
+            throw DownloadFailure("UI ${manifest.version} download failed at $stage ($reason; $received/${manifest.size} bytes; $elapsed ms$transfer)", error)
         } finally {
             working?.deleteRecursively()
         }
@@ -195,5 +204,6 @@ internal class CompanionUi(context: Context) {
         private val HEX = Regex("[a-f0-9]{64}")
         private val DIRECTORY = Regex("[a-f0-9]{64}-[a-f0-9]{64}")
         private val VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
+        private val TRANSFER_ID = Regex("[a-f0-9]{16}")
     }
 }

@@ -351,8 +351,14 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   transfer and rollback behavior have not yet been verified on a phone.
 - [x] Record failed UI download stage, safe reason, byte count, and elapsed
   time in copyable Android connection history without changing chat status.
+- [x] Add allowlisted HTTP protocol failure reasons and a host-generated
+  transfer ID to correlate Android history with host response preparation.
+  A phone download ended at 294,912 of 1,001,673 bytes; the host prepared the
+  response and later logged a 10-second request timeout, but the warning did not
+  identify the request. The cause remains unconfirmed.
 - [ ] In the next GitHub-built APK, verify on a linked phone that an interrupted
   download records those details and leaves the current UI and retry available.
+  Match its transfer ID with the host log when response headers arrived.
 - [x] Add host-side `DEBUG=1` logs for Companion command timing, response byte
   count and send status, socket lifecycle, and UI response preparation.
 - [x] Correlate a File Tree stall with a 36,090,725-byte result, Bun reporting
@@ -368,8 +374,11 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   A local host-side check verified `src` scope and two non-overlapping `src/web`
   pages: 156,242 bytes for the initial root and 127,906 / 68,089 bytes for the
   pages. It did not exercise the phone or the FIPS link.
-- [ ] Qualify with a GitHub-built APK on a paired phone. Compare initial and
-  per-page bytes, confirm chat stays responsive during a slow page fetch, and
+- [x] Open File Tree and load branches on a paired phone over Direct LAN UDP.
+  The 159,126-byte initial result reported backpressure but arrived, and four
+  HTTPS fragments were 6,837–39,449 bytes. The user reported fast loading on
+  both phone and desktop.
+- [ ] Confirm chat stays responsive during a deliberately slow page fetch, and
   verify cancellation, retry, and compatibility with older APKs and hosts.
 - [ ] Verify on a physical phone: update from a different desktop build, confirm
   the new UI survives relaunch, interrupt a download, verify startup rollback,

@@ -513,6 +513,9 @@ export function startCompanion({
         if (uiRequest) {
           const manifest = target === COMPANION_UI_MANIFEST;
 
+          const transferId =
+            !manifest && ui ? randomBytes(8).toString('hex') : null;
+
           if (uiStarted !== null) {
             debug('[companion] UI response prepared', {
               at: new Date().toISOString(),
@@ -520,6 +523,7 @@ export function startCompanion({
               status: ui ? 200 : 404,
               version: ui?.manifest.version ?? null,
               bundleBytes: ui?.manifest.size ?? null,
+              ...(transferId && { transferId }),
               elapsedMs: Math.round(performance.now() - uiStarted),
             });
           }
@@ -534,6 +538,7 @@ export function startCompanion({
                 headers: {
                   'Content-Type': 'application/octet-stream',
                   'Cache-Control': 'no-store',
+                  ...(transferId && { 'X-AppWeaver-UI-Transfer': transferId }),
                 },
               });
         }

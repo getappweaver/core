@@ -74,9 +74,12 @@ an optional override for a same-version rebuild.
 
 For a download failure, copy **FIPS connection → Connection history**. The
 failed attempt records the UI version, failure stage and safe reason, bytes
-received versus expected, and elapsed time. The timestamp can be matched with
-the server log. It does not include request URLs, pairing data, or raw exception
-messages, and does not change the displayed connection state.
+received versus expected, and elapsed time. APK 0.1.18 reports known HTTP
+protocol failures as safe reasons (for example, an early end of the response).
+When the host provides a transfer ID, match it with the `[companion] UI response
+prepared` entry under `DEBUG=1`; otherwise use the timestamp. The history does
+not include request URLs, pairing data, or raw exception messages, and does not
+change the displayed connection state.
 
 For a widget that stalls or disconnects, start AppWeaver with `DEBUG=1` and
 compare `[companion]` lines in the host log with the phone's connection history.
