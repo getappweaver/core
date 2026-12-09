@@ -44,8 +44,43 @@ const [companionUiUpdate, setCompanionUiUpdate] = createSignal({
 });
 
 export { companionUiUpdate };
+
+type CompanionHostUi = {
+  connected: boolean;
+  busy: boolean;
+  message: string;
+  status: {
+    hostVersion: string;
+    sourceVersion: string | null;
+    servedVersion: string | null;
+    needsBuild: boolean;
+    needsRestart: boolean;
+    canBuild: boolean;
+    canRestart: boolean;
+    building: boolean;
+  } | null;
+};
+
+const [companionHostUi, setCompanionHostUi] =
+  createSignal<CompanionHostUi | null>(null);
+
+export { companionHostUi };
+
+export function companionHostUiAction(
+  action: 'status' | 'build' | 'restart',
+): void {
+  port?.postMessage(JSON.stringify({ type: `host_ui_${action}` }));
+}
+
 const [companionApkOffer, setCompanionApkOffer] = createSignal('');
 export { companionApkOffer };
+
+const [companionApkInstall, setCompanionApkInstall] = createSignal({
+  busy: false,
+  message: '',
+});
+
+export { companionApkInstall };
 
 export function companionApkAction(action: 'check' | 'download'): void {
   port?.postMessage(JSON.stringify({ type: `apk_${action}` }));
@@ -100,9 +135,19 @@ if (isAndroidCompanion) {
         );
       }
 
+      if (type === 'host_ui') {
+        setCompanionHostUi(JSON.parse(data) as CompanionHostUi);
+      }
+
       if (type === 'apk_offer') {
         setCompanionApkOffer(
           /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(data) ? data : '',
+        );
+      }
+
+      if (type === 'apk_install_state') {
+        setCompanionApkInstall(
+          JSON.parse(data) as ReturnType<typeof companionApkInstall>,
         );
       }
     });

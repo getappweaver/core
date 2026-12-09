@@ -41,15 +41,18 @@ Wi-Fi network and generate a fresh pairing QR.
 
 - **Update the app:** Get the recommended APK from **Account menu → Android
   App** and install it over your current copy to keep your pairing. The panel
-  links to a newer APK when GitHub has one. Starting with APK 0.1.19, the
-  phone's **FIPS connection** panel also shows **Download APK** when a newer
-  signed release is available. The link opens in your browser; install the
-  download through Android. The phone prefers the APK's built-in UI when it is
-  newer than its cached host UI.
+  links to a newer APK when GitHub has one. With APK 0.1.20 or later, the
+  phone's **FIPS connection** panel offers **Download & install** when a newer
+  signed release is available. If Android asks, allow installs from AppWeaver,
+  return to the panel, and tap again. AppWeaver downloads and verifies the APK;
+  Android asks you to confirm the update. The phone prefers the APK's built-in
+  UI when it is newer than its cached host UI.
 - **Update the interface:** If the phone offers **Update UI**, tap it to refresh
   the interface from your host. This is separate from installing a new APK.
-  If the host has a newer checkout, the desktop **Android App → Companion UI**
-  section shows whether to **Build UI** or restart before reconnecting the phone.
+  On a connected phone, use **FIPS connection → Check host UI** to see whether
+  the host needs to **Build UI** or **Restart host**. After a restart, tap
+  **Connect** to check for the UI update. These controls are also available on
+  the desktop under **Android App → Companion UI**.
   If the download fails, copy the history from **FIPS connection** to share the
   failure details. The current interface stays in place.
 - **Unlink a phone:** In **Account menu → Android App**, select it under **Linked

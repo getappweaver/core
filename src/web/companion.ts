@@ -302,6 +302,28 @@ export function startCompanion({
   }
 
   const trace = process.env.DEBUG === '1';
+  function restartHost(): Response {
+    if (!canRestart) {
+      return response(503, { error: 'Restart AppWeaver from the host.' });
+    }
+
+    if (building) {
+      return response(409, {
+        error: 'Wait for the Companion UI build to finish.',
+      });
+    }
+
+    setTimeout(() => {
+      try {
+        writeRestartRequestedFile();
+      } catch (error) {
+        log.error(`Failed to request Companion host restart: ${String(error)}`);
+      }
+    }, 1_000);
+
+    return response(202, { ok: true });
+  }
+
   let nextDebugConnectionId = 0;
   const iconArchive = createCompanionIconArchive(root);
   const sockets = new Map<Bun.ServerWebSocket<WebSocketData>, LinkedPhone>();
@@ -466,14 +488,24 @@ export function startCompanion({
 
         const icon = isCompanionIconPath(target);
         const archive = isCompanionIconArchiveTarget(target);
+        const phoneStatus = req.method === 'GET' && target === `${ROOT}host-ui`;
+
+        const phoneBuild =
+          req.method === 'POST' && target === `${ROOT}host-ui/build`;
+
+        const phoneRestart =
+          req.method === 'POST' && target === `${ROOT}host-ui/restart`;
 
         if (
-          req.method !== 'GET' ||
-          (target !== '/ws' &&
-            !HTTP.has(target) &&
-            !icon &&
-            !archive &&
-            !fragmentId)
+          !phoneStatus &&
+          !phoneBuild &&
+          !phoneRestart &&
+          (req.method !== 'GET' ||
+            (target !== '/ws' &&
+              !HTTP.has(target) &&
+              !icon &&
+              !archive &&
+              !fragmentId))
         ) {
           return response(404, { error: 'not_found' });
         }
@@ -490,13 +522,39 @@ export function startCompanion({
           !proof(
             challenge.device.publicKey,
             signature,
-            `aw-request-v1\n${config.pin}\n${nonce}\nGET\n${target}`,
+            `aw-request-v1\n${config.pin}\n${nonce}\n${req.method}\n${target}`,
           )
         ) {
           return reject();
         }
 
         challenges.delete(nonce);
+
+        if (phoneStatus) {
+          return response(200, uiStatus());
+        }
+
+        if (phoneBuild) {
+          if (!uiStatus().needsBuild) {
+            return response(200, uiStatus());
+          }
+
+          server.timeout(req, 130);
+
+          return buildUi();
+        }
+
+        if (phoneRestart) {
+          const state = uiStatus();
+
+          if (state.needsBuild || !state.needsRestart) {
+            return response(409, {
+              error: 'No built Companion UI is waiting for a restart.',
+            });
+          }
+
+          return restartHost();
+        }
 
         if (fragmentId) {
           return serveWebFragment(fragmentId, req.signal);
@@ -716,27 +774,7 @@ export function startCompanion({
     }
 
     if (restarting) {
-      if (!canRestart) {
-        return response(503, { error: 'Restart AppWeaver from the host.' });
-      }
-
-      if (building) {
-        return response(409, {
-          error: 'Wait for the Companion UI build to finish.',
-        });
-      }
-
-      setTimeout(() => {
-        try {
-          writeRestartRequestedFile();
-        } catch (error) {
-          log.error(
-            `Failed to request Companion host restart: ${String(error)}`,
-          );
-        }
-      }, 1_000);
-
-      return response(202, { ok: true });
+      return restartHost();
     }
 
     if (managing && req.method === 'GET') {

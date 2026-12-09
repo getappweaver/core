@@ -339,6 +339,10 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   expose its manifest and bytes only through authenticated companion requests.
 - [x] Show host, checkout, and served UI versions in the Android App panel with
   owner-only build and explicit watcher restart controls, and link newer APKs.
+- [x] Expose status, build, and confirmed watcher restart in the phone's FIPS
+  panel using method- and route-bound linked-device proofs.
+- [ ] Verify the full phone flow on a signed build: check a missing bundle,
+  build, confirm restart, reconnect, and update the UI.
 - [x] Stamp the bundled UI version and prefer it over an older or unversioned
   cached host UI without dropping pairing.
 - [ ] Qualify build, restart, and update controls end to end. On a signed APK
@@ -412,12 +416,14 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 - [ ] Verify cache hits on a subsequent manually dispatched release and
   compare the toolchain, Cargo, and Gradle timings with the uncached run.
 - [x] Add phone-side APK discovery independent of the host: publish version
-  metadata from the signed APK and offer the official browser download only for
-  a newer installed-package version code. Android enforces signing identity
-  during installation. Keep the action separate from **Update UI**.
+  metadata from the signed APK and offer an update only for a newer
+  installed-package version code. Keep the action separate from **Update UI**.
+- [x] Add in-app download with progress, SHA-256, package, version, and signing
+  certificate checks, followed by Android's confirmation screen.
 - [ ] Verify on a signed phone build that the button appears for a subsequent
-  release with all three assets, works with the paired host offline, and that
-  an in-place install preserves pairing and clears the offer.
+  release with all three assets, works with the paired host offline, and handles
+  install permission, cancellation, and retry. Confirm that an in-place
+  install preserves pairing and clears the offer.
 - [ ] Distribute the **AppWeaver Android Companion App** through
   [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
   publish the same signed ARM64 APK used for GitHub Releases, and verify

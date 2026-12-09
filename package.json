@@ -1,6 +1,6 @@
 {
   "name": "appweaver",
-  "version": "15.9.0",
+  "version": "15.10.0",
   "description": "Open-source app hub for running AI-powered tools from a project or workspace folder you control.",
   "type": "module",
   "workspaces": [

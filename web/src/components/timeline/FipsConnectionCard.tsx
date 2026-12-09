@@ -2,8 +2,11 @@ import { createEffect, Show } from 'solid-js';
 
 import {
   companionApkAction,
+  companionApkInstall,
   companionApkOffer,
   companionConnectionAction,
+  companionHostUi,
+  companionHostUiAction,
   companionUiUpdate,
   connection,
   connectionControlsReady,
@@ -100,15 +103,92 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
               <button
                 type="button"
                 class="web-button"
+                disabled={companionApkInstall().busy}
                 onClick={() => companionApkAction('download')}
               >
-                Download APK {version()}
+                {companionApkInstall().busy
+                  ? 'Downloading…'
+                  : `Download & install ${version()}`}
               </button>
             )}
           </Show>
         </div>
+        <Show when={companionApkInstall().message}>
+          <div role="status">{companionApkInstall().message}</div>
+        </Show>
         <Show when={companionUiUpdate().message}>
           <div role="status">{companionUiUpdate().message}</div>
+        </Show>
+        <Show when={companionHostUi()?.connected && companionHostUi()}>
+          {(host) => (
+            <section aria-label="Companion host UI">
+              <Show when={host().status}>
+                {(status) => (
+                  <>
+                    <div>
+                      Host {status().hostVersion} · Serving UI{' '}
+                      {status().servedVersion ?? 'none'}
+                    </div>
+                    <Show when={status().needsBuild}>
+                      <div>
+                        {status().canBuild
+                          ? `UI ${status().sourceVersion} needs a build.`
+                          : 'Build the Companion UI on the host.'}
+                      </div>
+                    </Show>
+                    <Show when={status().needsRestart && !status().needsBuild}>
+                      <div>
+                        {status().canRestart
+                          ? 'Restart needed to serve the built UI.'
+                          : 'Restart AppWeaver manually on the host.'}
+                      </div>
+                    </Show>
+                  </>
+                )}
+              </Show>
+              <div class="fips-connection-card__toolbar">
+                <button
+                  type="button"
+                  class="web-button"
+                  disabled={host().busy}
+                  onClick={() => companionHostUiAction('status')}
+                >
+                  Check host UI
+                </button>
+                <Show
+                  when={host().status?.needsBuild && host().status?.canBuild}
+                >
+                  <button
+                    type="button"
+                    class="web-button"
+                    disabled={host().busy || host().status?.building}
+                    onClick={() => companionHostUiAction('build')}
+                  >
+                    Build UI
+                  </button>
+                </Show>
+                <Show
+                  when={
+                    host().status?.needsRestart &&
+                    !host().status?.needsBuild &&
+                    host().status?.canRestart
+                  }
+                >
+                  <button
+                    type="button"
+                    class="web-button"
+                    disabled={host().busy || host().status?.building}
+                    onClick={() => companionHostUiAction('restart')}
+                  >
+                    Restart host
+                  </button>
+                </Show>
+              </div>
+              <Show when={host().message}>
+                <div role="status">{host().message}</div>
+              </Show>
+            </section>
+          )}
         </Show>
         <Show when={connection().history.length}>
           <details>

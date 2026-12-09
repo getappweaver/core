@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.10.0] - 2026-12-09
+
+- feat: install Companion updates and manage host UI from Android (d8d5d23c)
+
 ## [v15.9.0] - 2026-12-09
 
-- feat: discover Android APK updates in Companion (5df46b2c)
+- feat: discover Android APK updates in Companion (4954edb6)
 
 ## [v15.8.1] - 2026-12-09
 

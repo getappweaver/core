@@ -115,7 +115,18 @@ internal class CompanionDevice(private val settings: JSONObject) {
             else "/api/companion/icons/v1/archive?sha256=$hash")
     }
 
-    private fun signGet(target: String, newCall: (Request) -> Call = client::newCall): Request {
+    enum class HostUiAction(val method: String, val path: String) {
+        STATUS("GET", "/api/companion/host-ui"),
+        BUILD("POST", "/api/companion/host-ui/build"),
+        RESTART("POST", "/api/companion/host-ui/restart"),
+    }
+
+    fun authorizeHostUi(action: HostUiAction): Request = signRequest(action.path, action.method, client::newCall)
+
+    private fun signGet(target: String, newCall: (Request) -> Call = client::newCall): Request =
+        signRequest(target, "GET", newCall)
+
+    private fun signRequest(target: String, method: String, newCall: (Request) -> Call): Request {
         val req = Request.Builder().url("$base/api/companion/challenge")
             .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()
         val nonce = newCall(req).execute().use {
@@ -124,7 +135,8 @@ internal class CompanionDevice(private val settings: JSONObject) {
         }
         require(nonce.matches(Regex("[a-f0-9]{64}")))
         return Request.Builder().url(base + target).header("X-AppWeaver-Nonce", nonce)
-            .header("X-AppWeaver-Proof", sign("aw-request-v1\n$pin\n$nonce\nGET\n$target")).build()
+            .header("X-AppWeaver-Proof", sign("aw-request-v1\n$pin\n$nonce\n$method\n$target"))
+            .method(method, if (method == "POST") ByteArray(0).toRequestBody() else null).build()
     }
 
     /** Wait for the selected path without submitting the one-use enrollment ticket. */

@@ -60,6 +60,12 @@ requires confirmation; otherwise restart from the host. The command-line build
 is `bun run web:companion:build`. The desktop only offers a bundle built for its
 running version, and only to authenticated phones on the companion listener.
 
+The phone's **FIPS connection → Check host UI** exposes the build and restart
+workflow over the paired connection. It uses device proofs bound to the HTTP
+method and fixed maintenance route. **Restart host** requires confirmation and
+a host running under `bun run watch`. Reconnect afterward to check for the new
+bundle. Older hosts show that the phone controls are unavailable.
+
 After **Connect**, the Android wrapper checks the paired desktop for a compatible
 bundle. When the **FIPS connection** card offers **Update UI**, tap it to fetch
 the desktop's UI. The current UI remains usable while the wrapper downloads and
@@ -148,9 +154,13 @@ When it cannot recommend a version, it links to the general release list.
 The phone's **FIPS connection** panel checks the public GitHub releases via the
 native app, independently of the paired host. It considers stable releases with
 all three APK assets and compares the published APK's `versionCode` with the
-installed package. The download opens in the browser and Android validates the
-package and signing identity when it installs the upgrade. **Update UI** still
-uses the paired host's bundle.
+installed package. From APK 0.1.20, **Download & install** fetches the bounded
+APK into private cache, checks its published SHA-256, package name, version, and
+exact signing certificate set, and shares only the verified archive with
+Android's installer using a read-only content URI. Android still requires the
+user to confirm the update. If installation permission is missing, the panel
+opens Android settings and lets the user retry. **Update UI** still uses the
+paired host's bundle.
 
 ### Pair and connect the companion
 

@@ -41,6 +41,12 @@ internal class CompanionView(
     private var apkOffer: CompanionApkUpdates.Offer? = null
     private var apkCheckRunning = false
     private var lastApkCheck: Long? = null
+    private var apkDownloading = false
+    private var apkStatus = ""
+    private var verifiedApk: Pair<CompanionApkUpdates.Offer, java.io.File>? = null
+    private var hostUiStatus: JSONObject? = null
+    private var hostUiBusy = false
+    private var hostUiMessage = ""
     private val iconIo = Executors.newSingleThreadExecutor()
     private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
     private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
@@ -185,6 +191,7 @@ internal class CompanionView(
         emit("fragment_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
         emitUpdate()
+        emitHostUi()
         emitApkOffer()
         checkApkUpdate()
     }
@@ -199,6 +206,10 @@ internal class CompanionView(
     fun useDevice(next: CompanionDevice?) {
         fragmentReads.values.forEach { it.cancel() }
         device = next
+        hostUiStatus = null
+        hostUiBusy = false
+        hostUiMessage = ""
+        emitHostUi()
         if (next != null && iconPeer != next.uiPeer) {
             iconPeer = next.uiPeer
             iconRevision = ""
@@ -294,13 +305,78 @@ internal class CompanionView(
         emit("ui_update", 0, JSONObject().put("state", updateState).put("message", updateText).toString())
     }
 
+    private fun emitHostUi() {
+        if (!pageReady) return
+        emit("host_ui", 0, JSONObject().put("connected", device != null)
+            .put("busy", hostUiBusy).put("message", hostUiMessage)
+            .put("status", hostUiStatus ?: JSONObject.NULL).toString())
+    }
+
+    private fun manageHostUi(action: CompanionDevice.HostUiAction) {
+        val current = device ?: return
+        if (hostUiBusy) return
+        hostUiBusy = true
+        hostUiMessage = when (action) {
+            CompanionDevice.HostUiAction.STATUS -> "Checking host UI…"
+            CompanionDevice.HostUiAction.BUILD -> "Building UI on the host…"
+            CompanionDevice.HostUiAction.RESTART -> "Requesting host restart…"
+        }
+        emitHostUi()
+        updateIo.execute {
+            val result = runCatching {
+                val client = current.client.newBuilder().readTimeout(135, TimeUnit.SECONDS)
+                    .callTimeout(140, TimeUnit.SECONDS).build()
+                client.newCall(current.authorizeHostUi(action)).execute().use { response ->
+                    if (response.code == 404) error("Host UI controls are unavailable. Update AppWeaver on the host.")
+                    val body = response.peekBody(4097).bytes()
+                    check(body.size <= 4096)
+                    val data = JSONObject(body.toString(Charsets.UTF_8))
+                    if (!response.isSuccessful) {
+                        val reason = data.optString("error").takeIf { it.length in 1..160 }
+                        error(reason ?: "Host UI request failed (HTTP ${response.code}).")
+                    }
+                    data
+                }
+            }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing || device !== current) return@runOnUiThread
+                hostUiBusy = false
+                result.onSuccess { data ->
+                    if (action == CompanionDevice.HostUiAction.RESTART) {
+                        hostUiStatus = null
+                        hostUiMessage = "Restart requested. Tap Connect after the host is back to check for the UI update."
+                    } else {
+                        hostUiStatus = data
+                        hostUiMessage = if (action == CompanionDevice.HostUiAction.BUILD) "Host UI build complete." else ""
+                    }
+                }.onFailure {
+                    hostUiMessage = if (it is IllegalStateException) it.message?.take(160) ?: "Host UI request failed."
+                        else "Could not reach the host UI controls. Try again when connected."
+                }
+                emitHostUi()
+            }
+        }
+    }
+
+    private fun confirmHostRestart() {
+        val current = device ?: return
+        if (hostUiBusy || hostUiStatus?.optBoolean("needsRestart") != true) return
+        android.app.AlertDialog.Builder(activity).setTitle("Restart AppWeaver host?")
+            .setMessage("Chat and widgets will briefly disconnect.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restart host") { _, _ ->
+                if (device === current) manageHostUi(CompanionDevice.HostUiAction.RESTART)
+            }.show()
+    }
+
     private fun emitApkOffer() {
         emit("apk_offer", 0, apkOffer?.version.orEmpty())
+        emit("apk_install_state", 0, JSONObject().put("busy", apkDownloading).put("message", apkStatus).toString())
     }
 
     private fun checkApkUpdate() {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (apkCheckRunning || lastApkCheck?.let { now - it < 60_000 } == true) return
+        if (apkDownloading || apkCheckRunning || lastApkCheck?.let { now - it < 60_000 } == true) return
         lastApkCheck = now
         apkCheckRunning = true
         apkIo.execute {
@@ -314,13 +390,66 @@ internal class CompanionView(
         }
     }
 
-    private fun openApkDownload() {
+    private fun downloadAndInstallApk() {
         val offer = apkOffer ?: return
-        try {
-            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(offer.downloadUrl)))
-        } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(activity, "No browser is available to download the APK.", android.widget.Toast.LENGTH_LONG).show()
+        if (apkDownloading) return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            apkStatus = "Allow installs from AppWeaver in Android settings, then tap Download & install again."
+            emitApkOffer()
+            try {
+                activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.fromParts("package", activity.packageName, null)))
+            } catch (_: android.content.ActivityNotFoundException) {
+                apkStatus = "Allow installs from AppWeaver in Android settings."
+                emitApkOffer()
+            }
+            return
         }
+        val ready = verifiedApk?.takeIf { it.first == offer && it.second.isFile }?.second
+        if (ready != null) {
+            openApkInstaller(ready)
+            return
+        }
+        apkDownloading = true
+        apkStatus = "Downloading APK ${offer.version}…"
+        emitApkOffer()
+        apkIo.execute {
+            val result = runCatching {
+                apkUpdates.download(offer) { percent ->
+                    activity.runOnUiThread {
+                        apkStatus = if (percent == 100) "Verifying APK…" else "Downloading APK ${offer.version} · $percent%"
+                        emitApkOffer()
+                    }
+                }
+            }
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                apkDownloading = false
+                result.onSuccess { file ->
+                    verifiedApk = offer to file
+                    openApkInstaller(file)
+                }.onFailure {
+                    apkStatus = "Could not download or verify the APK. Tap Download & install to retry."
+                    emitApkOffer()
+                }
+            }
+        }
+    }
+
+    private fun openApkInstaller(file: java.io.File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.companion-apk", file)
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(intent)
+            apkStatus = "Confirm the update in Android’s installer."
+        } catch (_: android.content.ActivityNotFoundException) {
+            apkStatus = "Android’s APK installer is unavailable."
+        } catch (_: SecurityException) {
+            apkStatus = "Android blocked the installer. Check that AppWeaver can install apps from this source."
+        }
+        emitApkOffer()
     }
 
     private fun attach() {
@@ -347,11 +476,14 @@ internal class CompanionView(
                     }
                     "connection_connect", "connection_scan", "connection_copy", "connection_clear" -> action(body.getString("type"))
                     "connection_update" -> updateAction()
+                    "host_ui_status" -> manageHostUi(CompanionDevice.HostUiAction.STATUS)
+                    "host_ui_build" -> manageHostUi(CompanionDevice.HostUiAction.BUILD)
+                    "host_ui_restart" -> confirmHostRestart()
                     "apk_check" -> {
                         emitApkOffer()
                         checkApkUpdate()
                     }
-                    "apk_download" -> openApkDownload()
+                    "apk_download" -> downloadAndInstallApk()
                     "open" -> {
                         if (current == null) {
                             emit("close", id, "")
