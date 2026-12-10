@@ -164,6 +164,14 @@ export const WebActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('reveal'),
     targetId: z.string().min(1),
+    form: z
+      .object({
+        arguments: z.record(z.string(), z.unknown()),
+        options: z.record(z.string(), z.unknown()),
+        values: z.record(z.string(), z.string()),
+        label: z.string(),
+      })
+      .optional(),
     /** Expand tree items before revealing a target nested inside collapsed content. */
     expandTreeItemIds: z.array(z.string().min(1)).optional(),
   }),
@@ -625,6 +633,7 @@ export const WebBasePropsSchema = z.object({
   /** Hide this node until `{ type: "reveal", targetId }`; `{ type: "hideReveal", targetId }` collapses again. */
   revealId: z.string().min(1).optional(),
   hiddenUntilRevealed: z.literal(true).optional(),
+  requiresRevealFormInput: z.literal(true).optional(),
   /** Hide this node while a local toolbar/client toggle key is active. */
   hiddenWhenToggleKey: z.string().min(1).optional(),
   /** Hide this node unless a local toolbar/client toggle key is active. */

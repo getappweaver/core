@@ -51,21 +51,48 @@ type PublishSignedEventWithProgressProps = {
   relays: string[];
   signed: VerifiedEvent;
   onResult: ((result: RelayResult) => void) | null;
+  /** Optional deadline for both connecting and receiving a publish acknowledgement. */
+  timeoutMs?: number;
 };
 
 export async function publishSignedEventWithProgress({
   relays,
   signed,
   onResult,
+  timeoutMs,
 }: PublishSignedEventWithProgressProps): Promise<RelayResult[]> {
   return Promise.all(
     relays.map(async (relay) => {
       const r = new Relay(relay);
+      const controller = timeoutMs === undefined ? null : new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
 
       try {
-        await r.connect();
+        const publish = async () => {
+          await r.connect(
+            controller ? { abort: controller.signal } : undefined,
+          );
 
-        const result = await r.publish(signed);
+          controller?.signal.throwIfAborted();
+
+          return r.publish(signed);
+        };
+
+        const result = controller
+          ? await Promise.race([
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  const error = new Error(
+                    `relay attempt timed out after ${timeoutMs} ms`,
+                  );
+
+                  reject(error);
+                  controller.abort(error);
+                }, timeoutMs);
+              }),
+              publish(),
+            ])
+          : await publish();
 
         const outcome: RelaySuccess = {
           relay,
@@ -91,6 +118,7 @@ export async function publishSignedEventWithProgress({
 
         return outcome;
       } finally {
+        clearTimeout(timer);
         r.close();
       }
     }),

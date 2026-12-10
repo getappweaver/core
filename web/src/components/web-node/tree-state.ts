@@ -248,7 +248,7 @@ export function runLocalWebAction({
   expandTreeItemsForAction(action, expandedById, expandTreeItems);
 
   if (action.type === 'reveal') {
-    revealContext?.reveal(action.targetId);
+    revealContext?.reveal(action.targetId, action.form);
 
     return true;
   }

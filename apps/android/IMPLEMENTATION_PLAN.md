@@ -368,6 +368,18 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 - [x] Correlate a File Tree stall with a 36,090,725-byte result, Bun reporting
   backpressure, and a subsequent abnormal WebSocket close. The exact close
   trigger and the UI bundle failure are still unconfirmed.
+  Chat and command results shared the same upgraded `/ws` connection. A
+  backpressure return means queued, not closed or delivered; the later
+  159,126-byte result was also queued and did arrive. Close code `1006` alone
+  cannot identify whether Bun, the phone, or the transport ended the socket.
+- [x] Include buffered bytes before/after command sends and log drain events
+  with the same Companion connection ID in debug mode.
+- [ ] On a controlled recurrence, correlate per-connection send status,
+  buffered bytes/drain, the host close timestamp, and the phone's native socket
+  error. Check whether chat is delayed behind queued results. Keep this separate
+  from the HTTPS UI-bundle transfer failure.
+- [ ] Recover loading widgets after a socket loss with an explicit retry for
+  read-only operations; never automatically replay a mutation.
 - [x] Implement the authenticated [widget fragment bridge](../../docs/WEB_RENDERER.md#widget-fragment-transport)
   on the existing Companion HTTPS port, with bounded cancellable pages, a
   browser client, and native capability detection.
@@ -382,6 +394,16 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   The 159,126-byte initial result reported backpressure but arrived, and four
   HTTPS fragments were 6,837–39,449 bytes. The user reported fast loading on
   both phone and desktop.
+- [x] Replace repeated File Tree forms with one parameterized form per action.
+- [x] Page large live Todo lists through the same read-only fragments API. Leave
+  drag-to-prioritize inline so reorder still receives the complete root order.
+- [x] Check generated payloads with local fixtures: File Tree has four shared
+  forms and a fetched row binds its own path and name. Todo tree and flat views
+  preserve row order across pages; the branch fragment returns only the scoped
+  subtask and its Move form uses that subtask's ID.
+- [ ] Verify File Tree form targeting (including fragment rows), and confirm
+  Todo flat and tree pages preserve ordering, status filters and parent context
+  on desktop and on a paired phone.
 - [ ] Confirm chat stays responsive during a deliberately slow page fetch, and
   verify cancellation, retry, and compatibility with older APKs and hosts.
 - [ ] Verify on a physical phone: update from a different desktop build, confirm

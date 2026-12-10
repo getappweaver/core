@@ -648,6 +648,17 @@ export function startCompanion({
             websocket.message(ws, message);
           }
         },
+        drain(ws) {
+          if (trace) {
+            debug('[companion] WebSocket drain', {
+              at: new Date().toISOString(),
+              connection: ws.data.companionDebugId,
+              bufferedBytes: ws.getBufferedAmount(),
+            });
+          }
+
+          return websocket.drain?.(ws);
+        },
         close(ws, code, reason) {
           sockets.delete(ws);
 

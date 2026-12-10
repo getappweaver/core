@@ -15,7 +15,8 @@ import { openCoreDb } from '@src/db';
 import { bunkerSignEvent } from '@src/nostr/bunker';
 import { listConnections, type ConnectionRow } from '@src/nostr/connections';
 import {
-  publishSignedEventToRelays,
+  isRelaySuccess,
+  publishSignedEventWithProgress,
   summarizeRelayOutcomes,
 } from '@src/nostr/relay-publish';
 
@@ -26,6 +27,7 @@ const LIGHTBOX_CSS_PATH = join(LANDING_ROOT, 'src', 'lightbox.css');
 const PUBLIC_BLOG_ROOT = join(LANDING_ROOT, 'public', 'blog');
 const PUBLIC_ROOT = join(LANDING_ROOT, 'public');
 const NIP23_LONG_FORM_KIND = 30023;
+const BLOG_RELAY_TIMEOUT_MS = 10_000;
 const SITE_ORIGIN = 'https://getappweaver.com';
 const DEFAULT_BLOG_IMAGE = `${SITE_ORIGIN}/favicon/android-chrome-512x512.png`;
 const STATIC_SITEMAP_PATHS = [
@@ -73,7 +75,8 @@ type BlogPost = {
   markdown: string;
 };
 
-type Command = 'build' | 'publish' | 'sync';
+type PublishSelection = { slug: string } | 'all';
+type Command = { kind: 'build' } | { kind: 'publish' | 'sync'; selection: PublishSelection };
 
 type RenderPageProps = {
   title: string;
@@ -107,7 +110,10 @@ type SitemapEntry = {
 };
 
 function usage(): string {
-  return `Usage: bun apps/landing/scripts/blog.ts <build|publish|sync>
+  return `Usage:
+  bun apps/landing/scripts/blog.ts build
+  bun apps/landing/scripts/blog.ts publish <slug|--all>
+  bun apps/landing/scripts/blog.ts sync <slug|--all>
 
 Blog source files live in apps/landing/blog/*.json with this shape:
 {
@@ -124,12 +130,24 @@ Blog source files live in apps/landing/blog/*.json with this shape:
 }`;
 }
 
-function assertCommand(raw: string | undefined): Command {
-  if (raw === 'build' || raw === 'publish' || raw === 'sync') {
-    return raw;
+function parseCommand(args: string[]): Command | null {
+  const [kind, target] = args;
+
+  if (kind === 'build' && args.length === 1) {
+    return { kind };
   }
 
-  throw new Error(usage());
+  if ((kind === 'publish' || kind === 'sync') && args.length === 2) {
+    if (target === '--all') {
+      return { kind, selection: 'all' };
+    }
+
+    if (target && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(target)) {
+      return { kind, selection: { slug: target } };
+    }
+  }
+
+  return null;
 }
 
 function getTag(event: BlogWrapper['event'], name: string): string | null {
@@ -587,7 +605,23 @@ function renderPage({
 </html>`;
 }
 
-async function loadPosts(): Promise<LoadedPost[]> {
+async function loadPosts(selection: PublishSelection = 'all'): Promise<LoadedPost[]> {
+  if (selection !== 'all') {
+    const wrapperPath = join(BLOG_ROOT, `${selection.slug}.json`);
+
+    if (!existsSync(wrapperPath)) {
+      throw new Error(`No blog post found for slug "${selection.slug}" (expected ${wrapperPath})`);
+    }
+
+    const post = await loadPost(wrapperPath);
+
+    if (requireIdentifier(post.wrapper.event, wrapperPath) !== selection.slug) {
+      throw new Error(`${wrapperPath}: the NIP-23 d tag must match the requested slug`);
+    }
+
+    return [post];
+  }
+
   if (!existsSync(BLOG_ROOT)) {
     return [];
   }
@@ -595,17 +629,16 @@ async function loadPosts(): Promise<LoadedPost[]> {
   const entries = await readdir(BLOG_ROOT);
   const wrappers = entries.filter((entry) => entry.endsWith('.json')).sort();
 
-  return Promise.all(
-    wrappers.map(async (entry) => {
-      const wrapperPath = join(BLOG_ROOT, entry);
-      const raw = await readFile(wrapperPath, 'utf8');
-      const wrapper = BlogWrapperSchema.parse(JSON.parse(raw));
-      const markdownPath = resolve(dirname(wrapperPath), wrapper.markdown);
-      const markdown = await readFile(markdownPath, 'utf8');
+  return Promise.all(wrappers.map((entry) => loadPost(join(BLOG_ROOT, entry))));
+}
 
-      return { wrapperPath, wrapper, markdown };
-    }),
-  );
+async function loadPost(wrapperPath: string): Promise<LoadedPost> {
+  const raw = await readFile(wrapperPath, 'utf8');
+  const wrapper = BlogWrapperSchema.parse(JSON.parse(raw));
+  const markdownPath = resolve(dirname(wrapperPath), wrapper.markdown);
+  const markdown = await readFile(markdownPath, 'utf8');
+
+  return { wrapperPath, wrapper, markdown };
 }
 
 async function writeTextFile(path: string, content: string): Promise<void> {
@@ -785,6 +818,7 @@ async function publishPost({
   connections,
 }: PublishPostProps): Promise<void> {
   const { wrapper, wrapperPath } = loaded;
+  const name = basename(wrapperPath);
   requireIdentifier(wrapper.event, wrapperPath);
 
   wrapper.event.kind = NIP23_LONG_FORM_KIND;
@@ -801,6 +835,7 @@ async function publishPost({
       );
     }
 
+    console.log(`${name}: waiting for bunker signature (${connection.name})`);
     signed = await signPost({
       loaded,
       publishContent,
@@ -809,36 +844,38 @@ async function publishPost({
       createdAt: Math.floor(Date.now() / 1000),
     });
 
-    console.log(`${basename(wrapperPath)}: signed ${signed.id}`);
+    console.log(`${name}: signed ${signed.id}`);
   } else {
     signed = verifiedEventFromWrapper(wrapper, wrapperPath);
-    console.log(`${basename(wrapperPath)}: unchanged ${signed.id}`);
+    console.log(`${name}: unchanged ${signed.id}`);
   }
 
-  const outcomes = await publishSignedEventToRelays(wrapper.relays, signed);
+  console.log(`${name}: publishing to ${wrapper.relays.length} relay(s)`);
+  const outcomes = await publishSignedEventWithProgress({
+    relays: wrapper.relays,
+    signed,
+    timeoutMs: BLOG_RELAY_TIMEOUT_MS,
+    onResult: (outcome) => {
+      if (isRelaySuccess(outcome)) {
+        console.log(`${name}: accepted ${outcome.relay}`);
+      } else if (outcome.result.type === 'error') {
+        console.warn(`${name}: rejected ${outcome.relay}: ${outcome.result.message}`);
+      }
+    },
+  });
   const summary = summarizeRelayOutcomes(outcomes);
-
-  console.log(
-    `${basename(wrapperPath)}: accepted ${summary.accepted.map((relay) => relay.relay).join(', ') || 'none'}`,
-  );
-
-  if (summary.rejected.length > 0) {
-    console.warn(
-      `${basename(wrapperPath)}: rejected ${summary.rejected.map((relay) => `${relay.relay}: ${relay.error}`).join('; ')}`,
-    );
-  }
 
   if (summary.accepted.length === 0) {
     throw new Error(`${wrapperPath}: publish failed on all relays`);
   }
 
   console.log(
-    `${basename(wrapperPath)}: published ${signed.id} to ${summary.accepted.length}/${wrapper.relays.length} relay(s)`,
+    `${name}: published ${signed.id} to ${summary.accepted.length}/${wrapper.relays.length} relay(s)`,
   );
 }
 
-async function publishBlog(): Promise<void> {
-  const posts = await loadPosts();
+async function publishBlog(selection: PublishSelection): Promise<void> {
+  const posts = await loadPosts(selection);
   const db = openCoreDb();
   const connections = listConnections(db);
   const pool = new SimplePool({ enablePing: true, enableReconnect: true });
@@ -866,27 +903,38 @@ async function publishBlog(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const command = assertCommand(process.argv[2]);
+  const args = process.argv.slice(2);
 
-  if (command === 'build') {
+  if (args.length === 1 && args[0] === '--help') {
+    console.log(usage());
+
+    return;
+  }
+
+  const command = parseCommand(args);
+
+  if (!command) {
+    console.error(usage());
+    process.exitCode = 1;
+
+    return;
+  }
+
+  if (command.kind === 'build') {
     await buildBlog();
 
     return;
   }
 
-  if (command === 'publish') {
-    await publishBlog();
-
-    return;
+  await publishBlog(command.selection);
+  if (command.kind === 'sync') {
+    await buildBlog();
   }
-
-  await publishBlog();
-  await buildBlog();
 }
 
 if (import.meta.main) {
   main()
-    .then(() => process.exit(0))
+    .then(() => process.exit(process.exitCode ?? 0))
     .catch((err) => {
       if (err instanceof Error) {
         console.error(err.stack ?? err.message);

@@ -220,6 +220,17 @@ file or plugin-specific browser branch is needed. File content is generated only
 when clicked, not embedded in every rendered view. Implementations live in
 `web/src/utils/download.ts` and the generic client-action dispatcher.
 
+## Parameterized reveal forms
+
+A widget can render one hidden command `form` per operation. Give each form a
+`revealId`, `hiddenUntilRevealed: true`, and `requiresRevealFormInput: true`.
+Rows target that ID with a `reveal` action whose `form` payload carries a label,
+command arguments/options, and initial `values` keyed by the names of direct
+text fields. The renderer merges the arguments/options into the form's command
+and mounts a fresh form for the selected target. Only submission runs the
+command; selecting a different row or replacing the widget discards the active
+form. This works for actions in loaded fragments as well as initial rows.
+
 ## Widget fragment transport
 
 Widget fragments are read-only pages of `WebNode` children, sent as

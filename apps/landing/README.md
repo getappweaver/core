@@ -78,4 +78,7 @@ Asset generation, static app/docs/blog generation, demo copying, story recording
 and IndexNow tools live in `scripts/` here. The reusable demo build/runtime remains
 owned by the main workspace and web app.
 
+See the [blog guide](blog/README.md#publish-and-build) for publishing one post
+and building the blog locally.
+
 Implementation progress: [Phase 1 plan](./LOCALITY_PLAN.md).

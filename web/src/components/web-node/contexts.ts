@@ -24,9 +24,14 @@ export const WebFileSuggestionInputContext = createContext<
 // Reveal context
 // ---------------------------------------------------------------------------
 
+export type WebRevealFormInput = NonNullable<
+  Extract<WebAction, { type: 'reveal' }>['form']
+>;
+
 export type WebRevealContextValue = {
   isRevealed: (id: string) => boolean;
-  reveal: (id: string) => void;
+  reveal: (id: string, form?: WebRevealFormInput) => void;
+  formInput: (id: string) => WebRevealFormInput | undefined;
   hideReveal: (id: string) => void;
   toggleReveal: (id: string) => void;
 };

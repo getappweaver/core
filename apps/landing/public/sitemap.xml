@@ -81,6 +81,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/blog/why-i-used-fips-for-android-companion/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/blog/selling-open-source-apps-with-nostr-zaps/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
@@ -101,7 +106,17 @@
     <priority>0.4</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/blog/tag/android/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/blog/tag/appweaver/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/blog/tag/fips/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
@@ -132,6 +147,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/blog/tag/productivity/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/blog/tag/self-hosting/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
@@ -842,6 +862,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/src/commands/plugin-manager/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/apps/landing/blog/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1791,6 +1816,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/apps/android/development/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/plugins/todo/features/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -1811,7 +1841,7 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://getappweaver.com/docs/core/apps/android/development/</loc>
+    <loc>https://getappweaver.com/docs/core/apps/landing/blog/readme/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

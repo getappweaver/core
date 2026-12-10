@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.11.0] - 2026-12-11
+
+- feat: enhance blog functionality with new post publishing, improved loading, and reveal forms (138b1c82)
+
 ## [v15.10.0] - 2026-12-09
 
-- feat: install Companion updates and manage host UI from Android (d8d5d23c)
+- feat: install Companion updates and manage host UI from Android (88a5e4d9)
 
 ## [v15.9.0] - 2026-12-09
 

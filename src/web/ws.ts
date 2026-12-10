@@ -206,6 +206,7 @@ function sendMessage(
 
   if (ws.readyState === 1) {
     const payload = JSON.stringify(message);
+    const bufferedBefore = trace ? ws.getBufferedAmount() : 0;
     const status = ws.send(payload);
 
     if (trace) {
@@ -214,6 +215,8 @@ function sendMessage(
         connection,
         requestId: diagnosticRequestId(message.requestId),
         bytes: Buffer.byteLength(payload),
+        bufferedBefore,
+        bufferedAfter: ws.getBufferedAmount(),
         status:
           status === 0 ? 'dropped' : status < 0 ? 'backpressure' : 'accepted',
       });

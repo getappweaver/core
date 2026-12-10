@@ -848,6 +848,81 @@ export function WebNodeRenderer(props: WebNodeRendererProps) {
             );
           };
 
+          const revealId = element.props?.revealId;
+
+          if (
+            element.tag === 'form' &&
+            revealId &&
+            element.props?.requiresRevealFormInput &&
+            element.props.action?.type === 'command'
+          ) {
+            const formAction = element.props.action;
+            const input = () => revealContext?.formInput(revealId);
+
+            return (
+              <WebEntityKeyContext.Provider value={effectiveEntityKey}>
+                <Show when={visible()}>
+                  <Show keyed when={input()}>
+                    {(form) =>
+                      renderElement({
+                        element: {
+                          ...element,
+                          props: {
+                            ...element.props,
+                            action: {
+                              ...formAction,
+                              arguments: {
+                                ...formAction.arguments,
+                                ...form.arguments,
+                              },
+                              options: {
+                                ...formAction.options,
+                                ...form.options,
+                              },
+                            },
+                          },
+                          children: [
+                            {
+                              type: 'element',
+                              tag: 'text',
+                              props: { tone: 'muted', size: 'sm' },
+                              children: [{ type: 'text', value: form.label }],
+                            },
+                            ...(element.children ?? []).map(
+                              (child): WebNode => {
+                                if (
+                                  child.type !== 'element' ||
+                                  child.tag !== 'textField'
+                                ) {
+                                  return child;
+                                }
+
+                                const name = child.props?.formFieldName;
+
+                                return name && Object.hasOwn(form.values, name)
+                                  ? {
+                                      ...child,
+                                      props: {
+                                        ...child.props,
+                                        value: form.values[name],
+                                      },
+                                    }
+                                  : child;
+                              },
+                            ),
+                          ],
+                        },
+                        props,
+                        runAction,
+                        renderChild,
+                      })
+                    }
+                  </Show>
+                </Show>
+              </WebEntityKeyContext.Provider>
+            );
+          }
+
           return (
             <WebEntityKeyContext.Provider value={effectiveEntityKey}>
               <Show when={visible()}>

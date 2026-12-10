@@ -28,6 +28,7 @@ import {
   TreeWidgetBulkExpandContext,
   type TreeBulkExpandState,
   WebFileSuggestionInputContext,
+  type WebRevealFormInput,
   WebRootUpdateEpochContext,
 } from './web-node/contexts';
 import { applyOptimisticMutationsToRoot } from './web-node/optimistic';
@@ -202,6 +203,12 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
 
   const [revealedIds, setRevealedIds] = createSignal<Set<string>>(new Set());
 
+  const [revealedForm, setRevealedForm] = createSignal<{
+    id: string;
+    root: WebNodeRoot;
+    input: WebRevealFormInput;
+  }>();
+
   const [activeToggleKeys, setActiveToggleKeys] = createSignal<Set<string>>(
     new Set(),
   );
@@ -310,8 +317,21 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
   };
 
   const revealContext: WebRevealContextValue = {
-    isRevealed: (id) => revealedIds().has(id),
-    reveal: (id) => {
+    isRevealed: (id) => revealedIds().has(id) || !!revealContext.formInput(id),
+    formInput: (id) => {
+      const active = revealedForm();
+
+      return active?.id === id && active.root === props.root
+        ? active.input
+        : undefined;
+    },
+    reveal: (id, form) => {
+      if (form) {
+        setRevealedForm({ id, root: props.root, input: { ...form } });
+
+        return;
+      }
+
       setRevealedIds((prev) => {
         if (prev.has(id)) {
           return prev;
@@ -324,6 +344,10 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
       });
     },
     hideReveal: (id) => {
+      if (revealedForm()?.id === id) {
+        setRevealedForm(undefined);
+      }
+
       setRevealedIds((prev) => {
         if (!prev.has(id)) {
           return prev;
