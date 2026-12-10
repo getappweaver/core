@@ -149,6 +149,7 @@ function HomePage(props: HomePageProps) {
           Nostr chat app.
         </p>
         <AppWeaverInstallBlock title={null} />
+        <a class="hero-install-guide-link" href="/install/">Installation and Android pairing guide →</a>
       </div>
     </section>
   );

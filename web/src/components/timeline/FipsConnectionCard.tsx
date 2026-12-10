@@ -5,6 +5,8 @@ import {
   companionApkInstall,
   companionApkOffer,
   companionConnectionAction,
+  companionHostInstallAction,
+  companionHostInstallHint,
   companionHostUi,
   companionHostUiAction,
   companionUiUpdate,
@@ -63,6 +65,30 @@ export function FipsConnectionCard(props: { onDismiss: () => void }) {
     >
       <div class="fips-connection-card__body">
         <div role="status">{connection().status}</div>
+        <Show when={companionHostInstallHint()}>
+          <section
+            class="fips-connection-card__install-hint"
+            aria-label="Set up your AppWeaver host"
+          >
+            <div>Set up AppWeaver on the computer you want to connect to.</div>
+            <div class="fips-connection-card__toolbar">
+              <button
+                type="button"
+                class="web-button"
+                onClick={() => companionHostInstallAction('open')}
+              >
+                Install AppWeaver
+              </button>
+              <button
+                type="button"
+                class="web-button"
+                onClick={() => companionHostInstallAction('dismiss')}
+              >
+                Already installed
+              </button>
+            </div>
+          </section>
+        </Show>
         <div class="fips-connection-card__toolbar">
           <button
             type="button"

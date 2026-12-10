@@ -164,6 +164,11 @@ paired host's bundle.
 
 ### Pair and connect the companion
 
+From APK 0.1.21, the unpaired FIPS panel can open the fixed host install guide
+URL in Android’s browser. The APK reports whether the hint should be shown, so
+older APKs do not get a button they cannot handle. The dismissal is stored in
+native preferences and survives web UI updates; a saved pairing also hides it.
+
 From **Account menu → Android App**, follow the three steps: set up FIPS on the
 host, install the Android companion, and scan a pairing QR. **Set up FIPS**
 opens the optional section just before Piper in AppWeaver Setup. It shows the

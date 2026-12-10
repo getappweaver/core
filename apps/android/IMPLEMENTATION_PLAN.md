@@ -236,6 +236,12 @@ does not depend on this work.
 
 - [x] Verify the homepage announcement and dedicated `/android/` page in the
   static landing build, including discovery in the sitemap and the setup-guide link.
+- [x] Add a GitHub APK download button, an `/install/` host guide reusing the
+  landing install commands, and a dismissible install hint for unpaired phones.
+- [x] Confirm both landing routes build and the fallback GitHub release has
+  the signed APK assets. Web client TypeScript and targeted ESLint pass.
+- [ ] Verify install-guide handoff, persistent dismissal, and auto-hide after
+  pairing on a phone with the signed 0.1.21 APK.
 - [ ] Replace the launch illustration with a real Companion screenshot from a
   clean demo workspace when available.
 

@@ -7,6 +7,12 @@ You don’t need to make AppWeaver public or set up router port forwarding.
 
 ## Pair and connect the companion
 
+Starting with the APK? Download it from the [Android Companion page](https://getappweaver.com/android/).
+On an unpaired phone, **FIPS connection → Install AppWeaver** opens the
+[host install guide](https://getappweaver.com/install/) in your browser. Run the
+installer on your host computer, then follow the steps below. Tap **Already
+installed** to hide the hint on this phone.
+
 1. **Set up FIPS on the AppWeaver host.** In AppWeaver’s web interface, open
    **Account menu → Android App → Set up FIPS**. Follow the instructions for
    the machine running AppWeaver. Once FIPS is running, restart AppWeaver

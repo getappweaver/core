@@ -55,10 +55,6 @@
   ],
   "rewrites": [
     {
-      "source": "/install",
-      "destination": "/install.sh"
-    },
-    {
       "source": "/install-win",
       "destination": "/install.ps1"
     },

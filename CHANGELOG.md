@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.12.0] - 2026-12-11
+
+- feat: introduce host install hint and guide for unpaired Android devices, update APK version to 0.1.21 (e040ff04)
+
 ## [v15.11.0] - 2026-12-11
 
-- feat: enhance blog functionality with new post publishing, improved loading, and reveal forms (138b1c82)
+- feat: enhance blog functionality with new post publishing, improved loading, and reveal forms (14d2a495)
 
 ## [v15.10.0] - 2026-12-09
 

@@ -45,6 +45,15 @@ const [companionUiUpdate, setCompanionUiUpdate] = createSignal({
 
 export { companionUiUpdate };
 
+const [companionHostInstallHint, setCompanionHostInstallHint] =
+  createSignal(false);
+
+export { companionHostInstallHint };
+
+export function companionHostInstallAction(action: 'open' | 'dismiss'): void {
+  port?.postMessage(JSON.stringify({ type: `host_install_${action}` }));
+}
+
 type CompanionHostUi = {
   connected: boolean;
   busy: boolean;
@@ -137,6 +146,10 @@ if (isAndroidCompanion) {
 
       if (type === 'host_ui') {
         setCompanionHostUi(JSON.parse(data) as CompanionHostUi);
+      }
+
+      if (type === 'host_install_hint') {
+        setCompanionHostInstallHint(data === 'true');
       }
 
       if (type === 'apk_offer') {

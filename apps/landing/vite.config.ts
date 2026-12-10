@@ -17,7 +17,7 @@ type LandingRouteRequestProps = {
 };
 
 function landingRoutesPlugin(): Plugin {
-  const redirects = new Map([['/demo/app', '/demo/app/'], ['/android', '/android/']]);
+  const redirects = new Map([['/demo/app', '/demo/app/'], ['/android', '/android/'], ['/install', '/install/']]);
   const appRoutes = new Set([...officialApps.map((app) => app.href)]);
 
   function handleRequest({
@@ -103,6 +103,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         android: resolve(import.meta.dirname, 'android/index.html'),
+        install: resolve(import.meta.dirname, 'install/index.html'),
       },
     },
   },

@@ -43,8 +43,10 @@ h1, h2 { margin: 0; line-height: 1.07; letter-spacing: -0.045em; }
 h1 { font-size: clamp(2.1rem, 5.8vw, 4rem); }
 h2 { font-size: clamp(1.4rem, 3.4vw, 2rem); }
 .lede { margin: 1.2rem 0 1.5rem; max-width: 54ch; color: var(--muted); }
-.setup-link { display: inline-block; padding: 0.55rem 0.8rem; background: var(--accent); color: #091315; font-weight: 700; text-decoration: none; }
-.setup-link:hover { background: #a6dfd8; color: #091315; }
+.github-download { display: inline-flex; align-items: center; gap: 0.65rem; padding: 0.5rem 0.8rem; border: 1px solid var(--muted); background: #101a1c; color: var(--foreground); text-decoration: none; line-height: 1.15; }
+.github-download:hover { border-color: var(--accent); color: var(--accent); }
+.github-download small, .github-download strong { display: block; }
+.github-download strong { font-size: 1.35rem; }
 .requirements, figcaption { color: var(--muted); font-size: 0.76rem; }
 .requirements { max-width: 54ch; margin-bottom: 0; }
 .connection-art { margin: 0; text-align: center; }

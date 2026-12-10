@@ -13,8 +13,11 @@ then creates static app pages in `dist/apps/`. Deploy the resulting build with
 the existing Vercel CLI workflow. Generators do not publish or deploy anything.
 
 The homepage links to `/android/`, a dedicated static Vite entry at
-`android/index.html`. It introduces the Android Companion and sends users to the
-[pairing guide](../android/README.md) for setup and the recommended APK.
+`android/index.html`. It introduces the Android Companion and links directly to
+the signed GitHub APK, with a confirmed release fallback if discovery fails.
+The `/install/` page reuses the homepage's platform-specific install commands
+and links to the [pairing guide](../android/README.md). Terminal install commands
+use `/install.sh` or `/install.ps1`.
 
 ## Plugin-owned content
 

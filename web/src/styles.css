@@ -4308,6 +4308,15 @@ button.composer-chip.composer-chip--model-override {
   gap: 0.5rem;
 }
 
+.fips-connection-card__install-hint {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.fips-connection-card__install-hint .fips-connection-card__toolbar {
+  flex-wrap: wrap;
+}
+
 .fips-connection-card pre {
   max-block-size: 12rem;
   overflow: auto;

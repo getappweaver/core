@@ -2811,3 +2811,21 @@ a {
     transform: translate(-34%, -30%) scale(1.6);
   }
 }
+.install-page {
+  width: min(46rem, calc(100% - 2rem));
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 5vw, 4rem);
+}
+
+.install-page h1,
+.install-page h2 {
+  margin-block: 1.25rem 0.5rem;
+}
+
+.install-page ol {
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+
+.install-page li { margin-block: 0.35rem; }
+.install-page a { text-decoration: underline; }

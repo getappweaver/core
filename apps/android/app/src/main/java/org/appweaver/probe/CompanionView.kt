@@ -51,6 +51,7 @@ internal class CompanionView(
     private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
     private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
     private val updater = CompanionUi(activity)
+    private val onboarding = activity.getSharedPreferences("companion-onboarding", Context.MODE_PRIVATE)
     private val icons = CompanionIcons(activity)
     private val handler = Handler(Looper.getMainLooper())
     private var startup: Runnable? = null
@@ -190,6 +191,7 @@ internal class CompanionView(
         emit("icon_revision", 0, iconRevision)
         emit("fragment_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
+        emitHostInstallHint()
         emitUpdate()
         emitHostUi()
         emitApkOffer()
@@ -227,6 +229,7 @@ internal class CompanionView(
             load(null)
         } else if (pageReady) {
             emit("ready", 0, (next != null).toString())
+            emitHostInstallHint()
         }
         if (old != 0L) emit("close", old, "")
         if (next != null) {
@@ -452,6 +455,21 @@ internal class CompanionView(
         emitApkOffer()
     }
 
+    private fun showHostInstallHint(): Boolean = device == null &&
+        !onboarding.getBoolean("host-installed", false) && CompanionDevice.saved(activity) == null
+
+    private fun emitHostInstallHint() = emit("host_install_hint", 0, showHostInstallHint().toString())
+
+    private fun openHostInstallGuide() {
+        if (!showHostInstallHint()) return
+        try {
+            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                Uri.parse("https://getappweaver.com/install/")))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(activity, "Open getappweaver.com/install/ on your computer.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun attach() {
         val channel = web.createWebMessageChannel()
         port = channel[0]
@@ -473,6 +491,12 @@ internal class CompanionView(
                         emit("connection", 0, snapshot)
                         emit("fragment_bridge", 0, "1")
                         emit("ready", 0, (current != null).toString())
+                        emitHostInstallHint()
+                    }
+                    "host_install_open" -> openHostInstallGuide()
+                    "host_install_dismiss" -> {
+                        if (showHostInstallHint()) onboarding.edit().putBoolean("host-installed", true).apply()
+                        emitHostInstallHint()
                     }
                     "connection_connect", "connection_scan", "connection_copy", "connection_clear" -> action(body.getString("type"))
                     "connection_update" -> updateAction()
