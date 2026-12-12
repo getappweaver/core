@@ -19,6 +19,7 @@ import {
 import { DiffPatch } from './DiffPatch';
 import type { WebNodeRendererProps } from './web-node/contexts';
 import {
+  isNodeVisibleOnSurface,
   TreeExpandRequestSetterContext,
   TreeDirectChildCountContext,
   TreeRootItemCountContext,
@@ -28,8 +29,10 @@ import {
   TreeItemExpandedStateContext,
   useWebEntityKey,
   useWebCurrentUserPubkey,
+  WebDockAvailableContext,
   WebEntityKeyContext,
   WebPendingEntityContext,
+  WebRenderSurfaceContext,
   WebRevealContext,
   WebToggleContext,
 } from './web-node/contexts';
@@ -757,6 +760,8 @@ export function WebNodeRenderer(props: WebNodeRendererProps) {
   const requestTreeItemExpansion = useContext(TreeExpandRequestSetterContext);
   const parentEntityKey = useWebEntityKey();
   const getEntityPending = useContext(WebPendingEntityContext);
+  const renderSurface = useContext(WebRenderSurfaceContext);
+  const dockAvailable = useContext(WebDockAvailableContext);
   const node = () => props.node ?? props.root?.tree;
 
   const effectiveEntityKey = () => {
@@ -844,7 +849,13 @@ export function WebNodeRenderer(props: WebNodeRendererProps) {
               (hiddenWhenToggleKey !== undefined &&
                 toggleContext?.isActive(hiddenWhenToggleKey) === true) ||
               (visibleWhenToggleKey !== undefined &&
-                toggleContext?.isActive(visibleWhenToggleKey) !== true)
+                toggleContext?.isActive(visibleWhenToggleKey) !== true) ||
+              !isNodeVisibleOnSurface({
+                visibleOnSurfaces: element.props?.visibleOnSurfaces,
+                action: element.props?.action,
+                renderSurface: renderSurface?.() ?? null,
+                dockAvailable: dockAvailable?.() ?? false,
+              })
             );
           };
 

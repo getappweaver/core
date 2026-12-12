@@ -93,6 +93,8 @@ export type RunWebActionParams = {
   webCommandSourceId?: string;
   webCommandSourceEntityKey?: string;
   webTargetRoot?: ParentNode;
+  renderSurface?: 'dock' | 'modal' | 'timeline' | null;
+  isSingleton?: boolean;
 };
 
 export type WebEntityPendingState = {

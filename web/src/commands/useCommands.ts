@@ -1684,6 +1684,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       let receivedOutput = false;
       let settled = false;
 
+      if (action.surface === 'timeline' || action.surface === 'dock') {
+        closeChromeModal();
+      }
+
       if (action.surface === 'modal' && !params?.onCapabilityResult) {
         adapters.setChromeModal({
           command: action.consumerAlias,
@@ -1711,6 +1715,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
 
         if (sourceId) {
           adapters.endWebUiBusy(sourceId);
+        }
+
+        if (action.surface === 'timeline' || action.surface === 'dock') {
+          closeChromeModal();
         }
 
         if (action.surface === 'modal' && !params?.onCapabilityResult) {
@@ -1757,22 +1765,47 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
             return;
           }
 
-          if (action.surface !== 'timeline' && params?.onReplaceRoot) {
+          if (
+            action.surface !== 'timeline' &&
+            action.surface !== 'dock' &&
+            params?.onReplaceRoot
+          ) {
             params.onReplaceRoot(web);
 
             return;
           }
 
           if (
+            action.surface === 'dock' ||
             adapters.isTaskbarSubcommand(web.meta.command, web.meta.subcommand)
           ) {
+            const dockTarget =
+              action.surface === 'dock'
+                ? (action.dockWidget ?? {
+                    command: web.meta.command,
+                    subcommand: web.meta.subcommand,
+                  })
+                : {
+                    command: web.meta.command,
+                    subcommand: web.meta.subcommand,
+                  };
+
+            const existingValues =
+              dockTarget.command !== web.meta.command ||
+              dockTarget.subcommand !== web.meta.subcommand
+                ? (adapters.getTaskbarDockValues(
+                    dockTarget.command,
+                    dockTarget.subcommand,
+                  ) ?? { arguments: {}, options: {} })
+                : {
+                    arguments: web.meta.arguments ?? {},
+                    options: web.meta.options ?? {},
+                  };
+
             adapters.setTaskbarDockResult({
-              command: web.meta.command,
-              subcommand: web.meta.subcommand,
-              values: {
-                arguments: web.meta.arguments ?? {},
-                options: web.meta.options ?? {},
-              },
+              command: dockTarget.command,
+              subcommand: dockTarget.subcommand,
+              values: existingValues,
               output: {
                 text: output.text,
                 web,
@@ -1808,6 +1841,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
         onDone: settle,
         onError: (message) => {
           params?.onCapabilityError?.(message.message);
+
+          if (action.surface === 'timeline' || action.surface === 'dock') {
+            closeChromeModal();
+          }
 
           if (action.surface === 'modal' && !params?.onCapabilityResult) {
             adapters.setChromeError(message.message);
@@ -1915,7 +1952,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       return;
     }
 
-    if (commandAction.surface === 'timeline') {
+    if (
+      commandAction.surface === 'timeline' ||
+      commandAction.surface === 'dock'
+    ) {
       closeChromeModal();
     }
 
@@ -2013,12 +2053,46 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
 
     trackCommandClientStatus(commandAction);
 
+    const dockTarget =
+      commandAction.surface === 'dock'
+        ? (commandAction.dockWidget ?? {
+            command: commandAction.command,
+            subcommand: commandAction.subcommand,
+          })
+        : null;
+
+    const isInPlaceRootAction =
+      commandAction.surface == null &&
+      commandAction.recordInTimeline === false &&
+      params?.onReplaceRoot != null &&
+      (params.renderSurface === 'modal' ||
+        (params.renderSurface === 'timeline' && !params.isSingleton));
+
     const actionTargetsTaskbar =
-      commandAction.surface !== 'timeline' &&
-      adapters.isTaskbarSubcommand(
-        commandAction.command,
-        commandAction.subcommand,
-      );
+      commandAction.surface === 'dock' ||
+      (commandAction.surface !== 'timeline' &&
+        !isInPlaceRootAction &&
+        adapters.isTaskbarSubcommand(
+          commandAction.command,
+          commandAction.subcommand,
+        ));
+
+    const taskbarTargetCommand = dockTarget?.command ?? commandAction.command;
+
+    const taskbarTargetSubcommand =
+      dockTarget?.subcommand ?? commandAction.subcommand;
+
+    const taskbarValues =
+      taskbarTargetCommand !== commandAction.command ||
+      taskbarTargetSubcommand !== commandAction.subcommand
+        ? (adapters.getTaskbarDockValues(
+            taskbarTargetCommand,
+            taskbarTargetSubcommand,
+          ) ?? { arguments: {}, options: {} })
+        : {
+            arguments: commandAction.arguments ?? {},
+            options: commandAction.options ?? {},
+          };
 
     const recordTl = actionTargetsTaskbar
       ? false
@@ -2070,12 +2144,9 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
 
     if (actionTargetsTaskbar) {
       adapters.setTaskbarDockResult({
-        command: commandAction.command,
-        subcommand: commandAction.subcommand,
-        values: {
-          arguments: commandAction.arguments ?? {},
-          options: commandAction.options ?? {},
-        },
+        command: taskbarTargetCommand,
+        subcommand: taskbarTargetSubcommand,
+        values: taskbarValues,
         output: {
           text: null,
           web: taskbarLoadingWeb(
@@ -2146,11 +2217,20 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
         finalRefreshDispatchAttempted = true;
       }
 
+      const refreshParams = originRefreshParams ?? params;
+
+      const isInPlaceRefresh =
+        refresh.target == null &&
+        refreshParams?.onReplaceRoot != null &&
+        (refreshParams.renderSurface === 'modal' ||
+          (refreshParams.renderSurface === 'timeline' &&
+            !refreshParams.isSingleton));
+
       const refreshesTaskbar =
         refresh.target === 'taskbar' ||
-        adapters.isTaskbarSubcommand(refresh.command, refresh.subcommand);
+        (!isInPlaceRefresh &&
+          adapters.isTaskbarSubcommand(refresh.command, refresh.subcommand));
 
-      const refreshParams = originRefreshParams ?? params;
       const currentMeta = refreshParams?.getWebRoot?.().meta;
 
       const taskbarOptions = refreshesTaskbar
@@ -2397,12 +2477,9 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
 
         if (actionTargetsTaskbar) {
           adapters.setTaskbarDockResult({
-            command: commandAction.command,
-            subcommand: commandAction.subcommand,
-            values: {
-              arguments: commandAction.arguments ?? {},
-              options: commandAction.options ?? {},
-            },
+            command: taskbarTargetCommand,
+            subcommand: taskbarTargetSubcommand,
+            values: taskbarValues,
             output,
             visible: true,
           });

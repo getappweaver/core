@@ -146,7 +146,7 @@ export const RunCapabilityClientMessageSchema = z.object({
   resultFormat: z.enum(['web', 'json']).optional().default('web'),
   providerId: z.string().min(1).optional(),
   selection: z.enum(['auto', 'always-choose']).optional().default('auto'),
-  surface: z.enum(['timeline', 'modal']).optional(),
+  surface: z.enum(['timeline', 'modal', 'dock']).optional(),
   modalTitle: z.string().min(1).optional(),
 });
 

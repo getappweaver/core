@@ -212,6 +212,7 @@ function TimelineItemSlot(props: TimelineItemSlotProps) {
                 onRunJsonCommand={viewProps.onRunJsonCommand}
                 onAppendSystem={viewProps.onAppendSystem}
                 currentUserPubkey={viewProps.currentUserPubkey}
+                dockAvailable={viewProps.dockAvailable}
               />
             </div>
           </Match>

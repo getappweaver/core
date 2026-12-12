@@ -211,7 +211,14 @@ export const WebActionSchema = z.discriminatedUnion('type', [
     /** Whether this web-triggered command should create timeline entries. */
     recordInTimeline: z.boolean().optional(),
     /** How to present command execution in web clients. */
-    surface: z.enum(['timeline', 'modal']).optional(),
+    surface: z.enum(['timeline', 'modal', 'dock']).optional(),
+    /** Optional target widget (`{ command, subcommand }`) to host the result when `surface` is `dock`. */
+    dockWidget: z
+      .object({
+        command: z.string().min(1),
+        subcommand: z.string().min(1),
+      })
+      .optional(),
     /** Optional title when `surface` is `modal`. */
     modalTitle: z.string().min(1).optional(),
     /** Reveal these local UI targets after replacing the current web root with this command result. */
@@ -234,7 +241,13 @@ export const WebActionSchema = z.discriminatedUnion('type', [
     consumerAlias: z.string().min(1),
     providerId: z.string().min(1).optional(),
     selection: z.enum(['auto', 'always-choose']).optional().default('auto'),
-    surface: z.enum(['timeline', 'modal']).optional(),
+    surface: z.enum(['timeline', 'modal', 'dock']).optional(),
+    dockWidget: z
+      .object({
+        command: z.string().min(1),
+        subcommand: z.string().min(1),
+      })
+      .optional(),
     modalTitle: z.string().min(1).optional(),
   }),
   z.object({
@@ -640,6 +653,8 @@ export const WebBasePropsSchema = z.object({
   visibleWhenToggleKey: z.string().min(1).optional(),
   /** Hide this node unless the connected browser signer pubkey is in this allow-list. */
   visibleForPubkeys: z.array(z.string().min(1)).optional(),
+  /** Restrict rendering to specific web surfaces (`dock`, `modal`, `timeline`). */
+  visibleOnSurfaces: z.array(z.enum(['dock', 'modal', 'timeline'])).optional(),
   /** Native contenteditable mode for simple browser-side editing experiments. */
   contentEditable: z
     .union([z.boolean(), z.literal('plaintext-only')])

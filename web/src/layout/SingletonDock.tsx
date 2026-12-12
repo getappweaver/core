@@ -189,6 +189,7 @@ function DockCardSlot(props: DockCardSlotProps): JSX.Element {
               onAppendSystem={dockProps.onAppendSystem}
               currentUserPubkey={dockProps.currentUserPubkey()}
               renderSurface="dock"
+              dockAvailable={true}
               collapsed={!props.isExpanded(dockCard().key)}
               onHeadClick={() =>
                 dockProps.onToggleExpandedDockWidget(dockCard().key)

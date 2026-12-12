@@ -1107,13 +1107,23 @@ function AppInner(): JSX.Element {
     );
 
     return widgetOpenOrder().reduce<DockedWidgetCard[]>((out, key) => {
-      const widget = availableWidgets.get(key);
       const entry = taskbarSingletonByKey()[key];
       const item = dockItems[key];
 
-      if (widget && entry && item && item.id === entry.itemId) {
-        out.push({ key, widget, entry, item });
+      if (!entry || !item || item.id !== entry.itemId) {
+        return out;
       }
+
+      const widget: TaskbarWidget = availableWidgets.get(key) ?? {
+        command: item.command,
+        subcommand: item.subcommand,
+        source: 'builtin',
+        surface: 'timeline_singleton',
+        label: item.subcommand,
+        modalTitle: `/${item.command} ${item.subcommand}`,
+      };
+
+      out.push({ key, widget, entry, item });
 
       return out;
     }, []);
@@ -3669,6 +3679,7 @@ function AppInner(): JSX.Element {
               onUpdateFormValue={updateFormValue}
               onSubmitForm={(itemId) => void submitForm(itemId)}
               layoutPrefs={layoutPrefs()}
+              dockAvailable={dockVisible()}
               onUpdateLayoutPrefs={updateLayoutPrefs}
               toolInterventions={toolInterventions()}
               onResolveToolIntervention={resolveToolIntervention}
@@ -3895,6 +3906,7 @@ function AppInner(): JSX.Element {
 
           return state.status === 'connected' ? state.pubkey : null;
         })()}
+        dockAvailable={dockVisible()}
         isWebUiBusy={isWebUiBusyFor}
         getWebEntityPending={getWebEntityPendingFor}
         onClose={closeChromeModal}

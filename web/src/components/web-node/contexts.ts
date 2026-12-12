@@ -204,6 +204,39 @@ export const WebRenderSurfaceContext = createContext<
   Accessor<'dock' | 'modal' | 'timeline' | null> | undefined
 >(undefined);
 
+export const WebDockAvailableContext = createContext<
+  Accessor<boolean> | undefined
+>(undefined);
+
+export type NodeVisibleOnSurfaceProps = {
+  visibleOnSurfaces: Array<'dock' | 'modal' | 'timeline'> | undefined;
+  action: WebAction | undefined;
+  renderSurface: 'dock' | 'modal' | 'timeline' | null;
+  dockAvailable: boolean;
+};
+
+export function isNodeVisibleOnSurface({
+  visibleOnSurfaces,
+  action,
+  renderSurface,
+  dockAvailable,
+}: NodeVisibleOnSurfaceProps): boolean {
+  if (
+    action != null &&
+    (action.type === 'command' || action.type === 'capability') &&
+    action.surface === 'dock' &&
+    !dockAvailable
+  ) {
+    return false;
+  }
+
+  if (visibleOnSurfaces == null) {
+    return true;
+  }
+
+  return renderSurface !== null && visibleOnSurfaces.includes(renderSurface);
+}
+
 export const WebCurrentUserPubkeyContext = createContext<
   Accessor<string | null> | undefined
 >(undefined);

@@ -13,7 +13,7 @@ export const ResourceAddressSchema = CapabilityResourceRefSchema.extend({
   providerId: z.string().min(1).max(500),
   resourceType: z.string().min(1).max(100),
   resourceId: z.string().min(1).max(8000),
-  surface: z.enum(['modal', 'timeline']).optional(),
+  surface: z.enum(['modal', 'timeline', 'dock']).optional(),
 });
 export type ResourceAddress = z.infer<typeof ResourceAddressSchema>;
 

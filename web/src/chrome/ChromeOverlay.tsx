@@ -19,6 +19,7 @@ import {
 type ChromeOverlayProps = {
   chrome: ChromeHook;
   currentUserPubkey: string | null;
+  dockAvailable: boolean;
   isWebUiBusy: (sourceId: string) => boolean;
   getWebEntityPending: (
     sourceId: string,
@@ -46,6 +47,7 @@ export function ChromeOverlay(props: ChromeOverlayProps): JSX.Element {
         text={props.chrome.chromeText()}
         web={props.chrome.chromeWeb()}
         currentUserPubkey={props.currentUserPubkey}
+        dockAvailable={props.dockAvailable}
         onReplaceWeb={(root) => props.chrome.setChromeWeb(root)}
         isWebUiBusy={props.isWebUiBusy}
         getWebEntityPending={props.getWebEntityPending}

@@ -102,6 +102,7 @@ type TimelineCommandResultCardProps = {
   onHeadClick?: () => void;
   iconUrl?: string | null;
   renderSurface?: 'dock' | 'timeline';
+  dockAvailable?: boolean;
 };
 
 type SpeechSentenceState = {
@@ -700,6 +701,7 @@ export function TimelineCommandResultCard(
             <WebNodeShadowRoot
               root={props.item.web!}
               renderSurface={props.renderSurface ?? 'timeline'}
+              dockAvailable={props.dockAvailable}
               stateScopeId={props.item.id}
               busy={props.isWebUiBusy(props.item.id)}
               getEntityPending={(entityKey) =>
@@ -733,6 +735,7 @@ export function TimelineCommandResultCard(
                         },
                       }
                     : {}),
+                  isSingleton: Boolean(props.item.timelineSingletonKey),
                   webCommandSourceId: props.item.id,
                 })
               }

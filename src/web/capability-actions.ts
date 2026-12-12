@@ -13,7 +13,7 @@ export type ExecuteWebCapabilityProps = {
   consumerAlias: string;
   providerId: string | null;
   selection: 'auto' | 'always-choose';
-  surface: 'timeline' | 'modal' | null;
+  surface: 'timeline' | 'modal' | 'dock' | null;
   modalTitle: string | null;
 };
 
@@ -28,7 +28,7 @@ type ChooserRootProps = {
   operation: CapabilityOperationId;
   providers: CapabilityProviderSummary[];
   input: unknown;
-  surface: 'timeline' | 'modal' | null;
+  surface: 'timeline' | 'modal' | 'dock' | null;
   modalTitle: string | null;
 };
 
@@ -102,7 +102,7 @@ function providerAction({
   operation: CapabilityOperationId;
   input: unknown;
   providerId: string;
-  surface: 'timeline' | 'modal' | null;
+  surface: 'timeline' | 'modal' | 'dock' | null;
   modalTitle: string | null;
 }): WebAction {
   return {

@@ -25,6 +25,7 @@ import webOverflowPanelCss from '../webview/web-overflow-panel.css?raw';
 
 import diffPatchCss from './diff-patch.css?raw';
 import {
+  isNodeVisibleOnSurface,
   TreeWidgetBulkExpandContext,
   type TreeBulkExpandState,
   WebFileSuggestionInputContext,
@@ -42,6 +43,7 @@ import {
   WebNodeRenderer,
   WebRevealContext,
   WebCurrentUserPubkeyContext,
+  WebDockAvailableContext,
   WebToggleContext,
   runLocalWebAction,
   type WebRevealContextValue,
@@ -59,6 +61,7 @@ type WebNodeShadowRootProps = {
   root: WebNodeRoot;
   stateScopeId?: string;
   renderSurface?: 'dock' | 'modal' | 'timeline';
+  dockAvailable?: boolean;
   busy?: boolean;
   getEntityPending?: (entityKey: string) => WebEntityPendingState;
   /** When set, root-level `tree` UI registers handlers so the host can render toolbar in light DOM. */
@@ -534,16 +537,17 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
 
     const renderSurface = props.renderSurface ?? null;
 
-    const actions = tree.props?.toolbarActions?.filter((action) => {
-      if (action.visibleOnSurfaces == null) {
-        return true;
-      }
+    const dockAvailable =
+      props.dockAvailable === true || props.renderSurface === 'dock';
 
-      return (
-        renderSurface !== null &&
-        action.visibleOnSurfaces.includes(renderSurface)
-      );
-    });
+    const actions = tree.props?.toolbarActions?.filter((action) =>
+      isNodeVisibleOnSurface({
+        visibleOnSurfaces: action.visibleOnSurfaces,
+        action: action.action,
+        renderSurface,
+        dockAvailable,
+      }),
+    );
 
     const showRefresh =
       tree.props?.refreshable === true && currentRoot.meta != null;
@@ -581,6 +585,7 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
             getWebRoot: () => currentRoot,
             applyOptimisticMutations: applyLocalOptimisticMutations,
             promptRequestId: props.promptRequestId,
+            renderSurface: props.renderSurface ?? null,
           });
         },
         collapseAll: () => {},
@@ -683,71 +688,80 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
               <WebRenderSurfaceContext.Provider
                 value={() => props.renderSurface ?? null}
               >
-                <WebTreeToolbarRegisterContext.Provider
-                  value={
-                    props.onWebTreeToolbarChange ? registerTreeToolbar : null
+                <WebDockAvailableContext.Provider
+                  value={() =>
+                    props.dockAvailable === true ||
+                    props.renderSurface === 'dock'
                   }
                 >
-                  <WebTreeHeaderElCallbackContext.Provider
-                    value={props.onWebTreeHeaderEl ?? null}
+                  <WebTreeToolbarRegisterContext.Provider
+                    value={
+                      props.onWebTreeToolbarChange ? registerTreeToolbar : null
+                    }
                   >
-                    <WebCurrentUserPubkeyContext.Provider
-                      value={() => props.currentUserPubkey ?? null}
+                    <WebTreeHeaderElCallbackContext.Provider
+                      value={props.onWebTreeHeaderEl ?? null}
                     >
-                      <WebRevealContext.Provider value={revealContext}>
-                        <WebToggleContext.Provider value={toggleContext}>
-                          <TreeTimeFilterStateContext.Provider
-                            value={timeFilterState}
-                          >
-                            <WebPendingEntityContext.Provider
-                              value={(entityKey) =>
-                                props.getEntityPending?.(entityKey) ?? {
-                                  pending: false,
-                                  label: null,
-                                }
-                              }
+                      <WebCurrentUserPubkeyContext.Provider
+                        value={() => props.currentUserPubkey ?? null}
+                      >
+                        <WebRevealContext.Provider value={revealContext}>
+                          <WebToggleContext.Provider value={toggleContext}>
+                            <TreeTimeFilterStateContext.Provider
+                              value={timeFilterState}
                             >
-                              <WebFileSuggestionInputContext.Provider
-                                value={props.onFileSuggestionInput ?? null}
+                              <WebPendingEntityContext.Provider
+                                value={(entityKey) =>
+                                  props.getEntityPending?.(entityKey) ?? {
+                                    pending: false,
+                                    label: null,
+                                  }
+                                }
                               >
-                                <TreeWidgetBulkExpandContext.Provider
-                                  value={widgetBulkExpand}
+                                <WebFileSuggestionInputContext.Provider
+                                  value={props.onFileSuggestionInput ?? null}
                                 >
-                                  <WebRootUpdateEpochContext.Provider
-                                    value={rootUpdateEpoch}
+                                  <TreeWidgetBulkExpandContext.Provider
+                                    value={widgetBulkExpand}
                                   >
-                                    <WebNodeRenderer
-                                      root={currentRoot}
-                                      onReplaceRoot={props.onReplaceRoot}
-                                      onError={props.onError}
-                                      promptRequestId={props.promptRequestId}
-                                      speechSentences={speechSentences}
-                                      activeSpeechSentenceIndex={
-                                        activeSpeechSentenceIndex
-                                      }
-                                      onSpeechSentenceClick={
-                                        onSpeechSentenceClick
-                                      }
-                                      onRunAction={(action, params) =>
-                                        props.onRunAction?.(action, {
-                                          ...params,
-                                          getWebRoot: () => currentRoot,
-                                          applyOptimisticMutations:
-                                            applyLocalOptimisticMutations,
-                                          webTargetRoot: c.shadow,
-                                        })
-                                      }
-                                    />
-                                  </WebRootUpdateEpochContext.Provider>
-                                </TreeWidgetBulkExpandContext.Provider>
-                              </WebFileSuggestionInputContext.Provider>
-                            </WebPendingEntityContext.Provider>
-                          </TreeTimeFilterStateContext.Provider>
-                        </WebToggleContext.Provider>
-                      </WebRevealContext.Provider>
-                    </WebCurrentUserPubkeyContext.Provider>
-                  </WebTreeHeaderElCallbackContext.Provider>
-                </WebTreeToolbarRegisterContext.Provider>
+                                    <WebRootUpdateEpochContext.Provider
+                                      value={rootUpdateEpoch}
+                                    >
+                                      <WebNodeRenderer
+                                        root={currentRoot}
+                                        onReplaceRoot={props.onReplaceRoot}
+                                        onError={props.onError}
+                                        promptRequestId={props.promptRequestId}
+                                        speechSentences={speechSentences}
+                                        activeSpeechSentenceIndex={
+                                          activeSpeechSentenceIndex
+                                        }
+                                        onSpeechSentenceClick={
+                                          onSpeechSentenceClick
+                                        }
+                                        onRunAction={(action, params) =>
+                                          props.onRunAction?.(action, {
+                                            ...params,
+                                            getWebRoot: () => currentRoot,
+                                            applyOptimisticMutations:
+                                              applyLocalOptimisticMutations,
+                                            webTargetRoot: c.shadow,
+                                            renderSurface:
+                                              props.renderSurface ?? null,
+                                          })
+                                        }
+                                      />
+                                    </WebRootUpdateEpochContext.Provider>
+                                  </TreeWidgetBulkExpandContext.Provider>
+                                </WebFileSuggestionInputContext.Provider>
+                              </WebPendingEntityContext.Provider>
+                            </TreeTimeFilterStateContext.Provider>
+                          </WebToggleContext.Provider>
+                        </WebRevealContext.Provider>
+                      </WebCurrentUserPubkeyContext.Provider>
+                    </WebTreeHeaderElCallbackContext.Provider>
+                  </WebTreeToolbarRegisterContext.Provider>
+                </WebDockAvailableContext.Provider>
               </WebRenderSurfaceContext.Provider>
             </WebRenderMetaContext.Provider>
           </TreeItemExpandedStateContext.Provider>

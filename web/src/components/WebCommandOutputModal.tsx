@@ -32,6 +32,7 @@ type WebCommandOutputModalProps = {
   text: string | null;
   web: WebNodeRoot | null;
   currentUserPubkey: string | null;
+  dockAvailable: boolean;
   onReplaceWeb: (root: WebNodeRoot) => void;
   isWebUiBusy: (sourceId: string) => boolean;
   getWebEntityPending: (
@@ -173,6 +174,7 @@ export function WebCommandOutputModal(
                 <WebNodeShadowRoot
                   root={getWeb()}
                   renderSurface="modal"
+                  dockAvailable={props.dockAvailable}
                   currentUserPubkey={props.currentUserPubkey}
                   busy={props.isWebUiBusy(props.chromeWebCommandSourceId)}
                   getEntityPending={(entityKey) =>

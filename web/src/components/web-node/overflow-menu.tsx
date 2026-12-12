@@ -17,9 +17,12 @@ import { WebShadowUiBusyContext } from '../web-shadow-ui-busy-context';
 import { WebButton } from '../WebButton';
 
 import {
+  isNodeVisibleOnSurface,
   isTreeTimeRangeActionActive,
   TreeTimeFilterStateContext,
   useWebEntityPending,
+  WebDockAvailableContext,
+  WebRenderSurfaceContext,
 } from './contexts';
 import {
   elementClass,
@@ -123,6 +126,8 @@ export function WebOverflowMenuElement(props: WebOverflowMenuProps) {
   const getBusy = useContext(WebShadowUiBusyContext);
   const entityPending = useWebEntityPending();
   const timeFilterState = useContext(TreeTimeFilterStateContext);
+  const renderSurface = useContext(WebRenderSurfaceContext);
+  const dockAvailable = useContext(WebDockAvailableContext);
   let rootEl: HTMLDivElement | undefined;
   let panelEl: HTMLDivElement | undefined;
   const triggerProps = () => props.element.props;
@@ -251,7 +256,15 @@ export function WebOverflowMenuElement(props: WebOverflowMenuProps) {
 
   const menuItems = () =>
     (props.element.children ?? []).filter(
-      (n): n is WebElementNode => n.type === 'element' && n.tag === 'menuItem',
+      (n): n is WebElementNode =>
+        n.type === 'element' &&
+        n.tag === 'menuItem' &&
+        isNodeVisibleOnSurface({
+          visibleOnSurfaces: n.props?.visibleOnSurfaces,
+          action: n.props?.action,
+          renderSurface: renderSurface?.() ?? null,
+          dockAvailable: dockAvailable?.() ?? false,
+        }),
     );
 
   return (

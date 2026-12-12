@@ -56,6 +56,7 @@ export type TimelineViewProps = {
     rulePattern: string | null;
   }) => void;
   onOpenToolInvocations?: () => void;
+  dockAvailable?: boolean;
   layoutPrefs?: LayoutPrefs;
   onUpdateLayoutPrefs?: (updater: (prefs: LayoutPrefs) => LayoutPrefs) => void;
 };
