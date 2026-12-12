@@ -452,10 +452,15 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   release with all three assets, works with the paired host offline, and handles
   install permission, cancellation, and retry. Confirm that an in-place
   install preserves pairing and clears the offer.
-- [ ] Distribute the **AppWeaver Android Companion App** through
-  [Zapstore](https://zapstore.dev/developers). Review the publisher setup,
-  publish the same signed ARM64 APK used for GitHub Releases, and verify
-  discovery, installation, and updates through Zapstore.
+- [x] Publish the signed ARM64 Companion APK to
+  [Zapstore](https://zapstore.dev/apps/org.appweaver.android) and confirm the
+  claimed listing is discoverable (0.1.21, version code 22).
+- [x] Add Companion-specific listing text and pairing instructions to
+  [`zapstore.yaml`](../../zapstore.yaml).
+- [x] Verify the Companion summary and FIPS pairing instructions appear in the
+  live Zapstore page after publishing with the existing 0.1.21 APK. The page
+  also still contains Zapstore's older generated summary.
+- [ ] Confirm installation and updates through Zapstore on a phone.
 - [ ] Verify independent phone and desktop transit settings, including **Off**.
   Confirm the public default's availability and intended-use policy; if it is
   not suitable, document a compatible custom transit setup before release.

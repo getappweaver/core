@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.13.1] - 2026-12-13
+
+- chore: add Android Companion Zapstore metadata (9bc11d12)
+
 ## [v15.13.0] - 2026-12-13
 
-- feat: route web action results to dock widgets (03427de8)
+- feat: route web action results to dock widgets (ff241e93)
 
 ## [v15.12.0] - 2026-12-11
 

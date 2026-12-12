@@ -1,0 +1,15 @@
+repository: https://github.com/getappweaver/core
+website: https://getappweaver.com
+summary: Access your self-hosted AppWeaver workspace from Android.
+description: |
+    AppWeaver Android Companion connects your phone to AppWeaver, an AI-powered
+    app hub running on a computer you control. Access your workspace, chat with
+    agents, and use apps from the marketplace to manage todos, files, bookmarks,
+    and more.
+
+    The Companion connects over FIPS. In your AppWeaver instance, open
+    **Profile → Android App** and follow the FIPS setup instructions for your
+    host. Then choose **Generate pairing QR** and scan it from
+    **FIPS connection → Scan (New)** in the Companion.
+metadata_sources:
+    - github
