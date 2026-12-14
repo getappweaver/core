@@ -17,6 +17,7 @@ import type {
   WebNodeRoot,
 } from '@src/web/ui-schema';
 
+import type { RunWebActionParams } from '../../commands/types';
 import { isEmbeddedWebDemoMode } from '../../demo/runtime';
 import { registerStoryDomTarget } from '../../story/dom-targets';
 import { onStoryFillForm } from '../../story/events';
@@ -26,6 +27,7 @@ import { WebButton } from '../WebButton';
 
 import {
   TreeExpandRequestSetterContext,
+  TreeFilterStateContext,
   TreeItemExpandedStateContext,
   WebFileSuggestionInputContext,
   WebRevealContext,
@@ -34,17 +36,7 @@ import { elementClass, elementStyle, elementUi } from './element-helpers';
 import { expandTreeItemsForAction } from './tree-state';
 import { WebNostrAccountSelectNode } from './WebNostrAccountSelectNode';
 
-type WebRunAction = (
-  action: WebAction,
-  params?: {
-    onReplaceRoot?: (root: WebNodeRoot) => void;
-    promptRequestId?: string;
-    uiExecutionPolicy?: {
-      recordInTimeline?: boolean;
-      suppressSystemMessage?: boolean;
-    };
-  },
-) => void;
+type WebRunAction = (action: WebAction, params?: RunWebActionParams) => void;
 
 type WebFormElementProps = {
   element: WebElementNode;
@@ -75,6 +67,7 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
   const expandedById = useContext(TreeItemExpandedStateContext);
   const requestTreeItemExpansion = useContext(TreeExpandRequestSetterContext);
   const revealContext = useContext(WebRevealContext);
+  const filterState = useContext(TreeFilterStateContext);
   let formEl: HTMLFormElement | undefined;
 
   function hideRevealedFormIfNeeded(form: HTMLFormElement): void {
@@ -423,6 +416,13 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
     props.onRunAction?.(merged, {
       onReplaceRoot: props.onReplaceRoot,
       promptRequestId: props.promptRequestId,
+      revealTarget: (id) => {
+        if (merged.revealAfterFragmentRefresh?.clearTreeFilter) {
+          filterState?.setValue('');
+        }
+
+        revealContext?.reveal(id);
+      },
     });
 
     hideRevealedFormIfNeeded(formEl);

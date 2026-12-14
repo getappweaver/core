@@ -174,6 +174,8 @@ export const WebActionSchema = z.discriminatedUnion('type', [
       .optional(),
     /** Expand tree items before revealing a target nested inside collapsed content. */
     expandTreeItemIds: z.array(z.string().min(1)).optional(),
+    /** Clear the tree's local text filter before revealing the target. */
+    clearTreeFilter: z.literal(true).optional(),
   }),
   z.object({
     /** Collapse a previously revealed node (removes matching `targetId` from local reveal state). */
@@ -194,6 +196,16 @@ export const WebActionSchema = z.discriminatedUnion('type', [
     arguments: z.record(z.string(), z.unknown()).optional().default({}),
     options: z.record(z.string(), z.unknown()).optional().default({}),
     refresh: WebRefreshSchema.optional(),
+    /** Refresh a mounted fragment in this client after the command settles. */
+    refreshFragmentKey: z.string().trim().min(1).max(256).optional(),
+    fallbackRefreshFragmentKey: z.string().trim().min(1).max(256).optional(),
+    revealAfterFragmentRefresh: z
+      .object({
+        targetId: z.string().min(1),
+        outputPattern: z.string().min(1).max(256),
+        clearTreeFilter: z.literal(true).optional(),
+      })
+      .optional(),
     /** When `form`, open the timeline command form with prefilled args/options instead of running immediately. */
     presentation: z.enum(['run', 'form']).optional(),
     /**
@@ -641,6 +653,15 @@ export const WebBasePropsSchema = z.object({
     .optional(),
   /** `fragment`: fetch on mount, or on explicit expansion inside a tree item. */
   fragmentAutoLoad: z.literal(true).optional(),
+  /** `fragment`: stable, app-namespaced key for client-side invalidation. */
+  fragmentRefreshKey: z.string().trim().min(1).max(256).optional(),
+  fragmentRefreshLocal: z.literal(true).optional(),
+  fragmentAutoLoadOnly: z.literal(true).optional(),
+  fragmentContinuation: z.literal(true).optional(),
+  autoLoadExpandedFragments: z.literal(true).optional(),
+  fragmentVariant: z
+    .object({ revealId: z.string().min(1), fragmentId: z.string().min(1) })
+    .optional(),
   /** Extra actions hoisted into timeline card header toolbar for root tree UIs. */
   toolbarActions: z.array(WebToolbarActionSchema).optional(),
   /** Hide this node until `{ type: "reveal", targetId }`; `{ type: "hideReveal", targetId }` collapses again. */
@@ -974,6 +995,8 @@ export const WebRenderResultSchema = z.object({
   shadowMountOverflow: WebShadowMountOverflowSchema.optional(),
   /** Opt-in polling of this render's read-only meta command while visible. */
   autoRefreshMs: z.number().int().min(2000).max(60000).optional(),
+  /** Rerun this render's read-only meta command when this key is invalidated. */
+  refreshOnKey: z.string().trim().min(1).max(256).optional(),
 });
 
 export const ClientViewResultSchema = z.object({

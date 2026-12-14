@@ -78,6 +78,7 @@ export type ComposerAiState = {
 };
 
 export type RunWebActionParams = {
+  revealTarget?: (id: string) => void;
   onCommandSettled?: (error: string | null) => void;
   onReplaceRoot?: (root: WebNodeRoot) => void;
   getWebRoot?: () => WebNodeRoot;

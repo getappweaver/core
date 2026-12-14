@@ -7,8 +7,11 @@ import type {
 } from '@src/core/model-source';
 import { createModelSourceCoordinator } from '@src/core/model-source';
 import {
+  getAgentBackend,
   getInterventionMode,
+  getModelOverride,
   getWorkspaceTarget,
+  type AgentBackendName,
   type WorkspaceTarget,
 } from '@src/db';
 import {
@@ -26,7 +29,7 @@ import {
 import { getSelectedWebSessionId } from './session-selection';
 
 export type ComposerAiState = {
-  backend: 'opencode';
+  backend: AgentBackendName;
   interventionAvailable: boolean;
   interventionEnabled: boolean;
   currentSessionId: string | null;
@@ -56,30 +59,94 @@ export function getComposerAiState(
   }
 
   const promise = (async (): Promise<ComposerAiState> => {
-    const coordinator = createModelSourceCoordinator(ctx.seenDb);
-
-    const modelSource = await coordinator.getSnapshot(workspace, 'opencode');
-    const modelSources = await coordinator.listSources(workspace, modelSource);
-
-    const runtime = opencodeRuntimeController.status();
-
-    if (runtime.state !== 'running') {
-      modelSource.state.transitionState =
-        runtime.state === 'failed' ? 'failed' : 'pending';
-
-      modelSource.state.health =
-        runtime.state === 'failed'
-          ? {
-              status: 'unavailable',
-              message: runtime.lastError ?? 'OpenCode restart failed.',
-            }
-          : {
-              status: 'degraded',
-              message: 'Waiting for OpenCode configuration restart.',
-            };
-    }
-
+    const backendName = getAgentBackend(ctx.seenDb);
     const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
+
+    let modelSource: ModelSourceSnapshot;
+    let modelSources: ModelSourceOption[];
+    let runtimeRunning = true;
+
+    if (backendName === 'pi') {
+      const piBackend = createBackend({
+        backendName: 'pi',
+        dmBotRoot: ctx.dmBotRoot,
+      });
+
+      const available = await piBackend.availableModels().catch(() => []);
+      const selectedModelId = getModelOverride(ctx.seenDb, 'pi');
+
+      const effectiveModelId = selectedModelId ?? available[0] ?? 'pi/default';
+
+      modelSource = {
+        providerId: 'pi',
+        state: {
+          sourceId: 'pi',
+          title: 'Pi SDK',
+          active: true,
+          transitionState: 'stable',
+          health: { status: 'healthy' },
+          selectedModelId,
+          effectiveModelId,
+          fallbackReason: selectedModelId ? 'selected' : 'backend-default',
+          catalogRevision: 'pi-sdk',
+        },
+        models: available.map((id) => {
+          const slashIdx = id.indexOf('/');
+          const group = slashIdx > 0 ? id.slice(0, slashIdx) : 'pi';
+
+          return {
+            id,
+            label: id,
+            description: null,
+            group,
+            contextWindowTokens: null,
+            inputModalities: ['text'],
+            outputModalities: ['text'],
+            features: [],
+            privacy: null,
+            price: null,
+            favorite: false,
+            lastUsedAt: null,
+            availability: { status: 'available' as const },
+          };
+        }),
+      };
+
+      modelSources = [
+        {
+          providerId: 'pi',
+          alias: 'pi',
+          title: 'Pi SDK',
+          active: true,
+          health: { status: 'healthy' },
+        },
+      ];
+    } else {
+      const coordinator = createModelSourceCoordinator(ctx.seenDb);
+
+      modelSource = await coordinator.getSnapshot(workspace, 'opencode');
+      modelSources = await coordinator.listSources(workspace, modelSource);
+
+      const runtime = opencodeRuntimeController.status();
+
+      runtimeRunning = runtime.state === 'running';
+
+      if (!runtimeRunning) {
+        modelSource.state.transitionState =
+          runtime.state === 'failed' ? 'failed' : 'pending';
+
+        modelSource.state.health =
+          runtime.state === 'failed'
+            ? {
+                status: 'unavailable',
+                message: runtime.lastError ?? 'OpenCode restart failed.',
+              }
+            : {
+                status: 'degraded',
+                message: 'Waiting for OpenCode configuration restart.',
+              };
+      }
+    }
 
     const selected = getSelectedWebSessionId(
       ctx.seenDb,
@@ -92,7 +159,7 @@ export function getComposerAiState(
       : await getOrCreateCurrentSession({
           db: ctx.seenDb,
           backend: createBackend({
-            backendName: 'opencode',
+            backendName,
             dmBotRoot: ctx.dmBotRoot,
           }),
           cwd,
@@ -101,8 +168,8 @@ export function getComposerAiState(
         });
 
     const contextStats =
-      currentSessionId && runtime.state === 'running'
-        ? await coordinator
+      backendName === 'opencode' && currentSessionId && runtimeRunning
+        ? await createModelSourceCoordinator(ctx.seenDb)
             .getContextUsage({
               workspaceTarget: workspace,
               backend: 'opencode',
@@ -128,8 +195,9 @@ export function getComposerAiState(
       null;
 
     return {
-      backend: 'opencode',
-      interventionAvailable: ctx.attachUrl === null,
+      backend: backendName,
+      interventionAvailable:
+        backendName === 'opencode' && ctx.attachUrl === null,
       interventionEnabled: getInterventionMode(ctx.seenDb),
       currentSessionId,
       workspace,

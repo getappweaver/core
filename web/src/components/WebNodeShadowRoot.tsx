@@ -8,6 +8,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
 } from 'solid-js';
@@ -32,6 +33,7 @@ import {
   type WebRevealFormInput,
   WebRootUpdateEpochContext,
 } from './web-node/contexts';
+import { watchWebFragmentRefresh } from './web-node/fragment-refresh';
 import { applyOptimisticMutationsToRoot } from './web-node/optimistic';
 import { reconcileWebNodeRoot } from './web-node/reconcile';
 import { setTreeItemsExpanded } from './web-node/tree-state';
@@ -404,67 +406,130 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
     );
   };
 
-  createEffect(() => {
-    const root = props.root;
-    const intervalMs = root.autoRefreshMs;
-    const viewKey = JSON.stringify(root.meta);
+  const refreshInterval = createMemo(() => props.root.autoRefreshMs);
+  const refreshOnKey = createMemo(() => props.root.refreshOnKey);
+  const refreshViewKey = createMemo(() => JSON.stringify(props.root.meta));
 
-    if (!intervalMs || !props.onRunAction || !props.onReplaceRoot) {
-      return;
-    }
+  const canRefreshRoot = createMemo(
+    () => props.onRunAction !== undefined && props.onReplaceRoot !== undefined,
+  );
 
-    let pending = false;
-    let disposed = false;
+  createEffect(
+    on(
+      [refreshInterval, refreshOnKey, refreshViewKey, canRefreshRoot],
+      ([intervalMs, refreshKey, viewKey, canRefresh]) => {
+        if ((!intervalMs && !refreshKey) || !canRefresh) {
+          return;
+        }
 
-    const timer = setInterval(() => {
-      const host = hostEl;
-      const focused = host?.shadowRoot?.activeElement;
+        let pending = false;
+        let disposed = false;
+        let stale = false;
 
-      if (
-        pending ||
-        props.busy ||
-        document.hidden ||
-        !host?.getClientRects().length ||
-        focused?.matches('input, textarea, select, [contenteditable]')
-      ) {
-        return;
-      }
+        function flushInvalidation() {
+          if (stale) {
+            refresh();
+          }
+        }
 
-      pending = true;
+        function refresh() {
+          const host = hostEl;
+          const focused = host?.shadowRoot?.activeElement;
 
-      props.onRunAction?.(
-        {
-          type: 'command',
-          command: root.meta.command,
-          subcommand: root.meta.subcommand,
-          arguments: root.meta.arguments ?? {},
-          options: root.meta.options ?? {},
-          recordInTimeline: false,
-          pendingUi: { presentation: 'none' },
-        },
-        {
-          getWebRoot: () => currentRoot,
-          onReplaceRoot: (next) => {
-            if (!disposed && JSON.stringify(props.root.meta) === viewKey) {
-              props.onReplaceRoot?.(next);
-            }
-          },
-          onCommandSettled: () => {
-            pending = false;
-          },
-          uiExecutionPolicy: {
-            recordInTimeline: false,
-            suppressSystemMessage: true,
-          },
-        },
-      );
-    }, intervalMs);
+          if (
+            disposed ||
+            pending ||
+            props.busy ||
+            document.hidden ||
+            !host?.getClientRects().length ||
+            focused?.matches('input, textarea, select, [contenteditable]')
+          ) {
+            return;
+          }
 
-    onCleanup(() => {
-      disposed = true;
-      clearInterval(timer);
-    });
-  });
+          pending = true;
+          stale = false;
+          const { meta } = props.root;
+
+          props.onRunAction?.(
+            {
+              type: 'command',
+              command: meta.command,
+              subcommand: meta.subcommand,
+              arguments: meta.arguments ?? {},
+              options: meta.options ?? {},
+              recordInTimeline: false,
+              pendingUi: { presentation: 'none' },
+            },
+            {
+              getWebRoot: () => currentRoot,
+              renderSurface: props.renderSurface ?? null,
+              onReplaceRoot: (next) => {
+                if (!disposed && JSON.stringify(props.root.meta) === viewKey) {
+                  props.onReplaceRoot?.(next);
+                }
+              },
+              onCommandSettled: () => {
+                pending = false;
+                flushInvalidation();
+              },
+              uiExecutionPolicy: {
+                recordInTimeline: false,
+                suppressSystemMessage: true,
+              },
+            },
+          );
+        }
+
+        const timer = intervalMs ? setInterval(refresh, intervalMs) : undefined;
+
+        const unsubscribe = refreshKey
+          ? watchWebFragmentRefresh(refreshKey, () => {
+              stale = true;
+              flushInvalidation();
+            })
+          : undefined;
+
+        if (refreshKey) {
+          document.addEventListener('visibilitychange', flushInvalidation);
+
+          onCleanup(() =>
+            document.removeEventListener('visibilitychange', flushInvalidation),
+          );
+
+          createEffect(on(() => props.busy, flushInvalidation));
+
+          createEffect(
+            on(ctx, (mount) => {
+              const host = hostEl;
+
+              if (!mount || !host) {
+                return;
+              }
+
+              const observer = new ResizeObserver(flushInvalidation);
+              observer.observe(host);
+
+              // Check where focus landed after it leaves a control.
+              const onFocusOut = () => queueMicrotask(flushInvalidation);
+              mount.shadow.addEventListener('focusout', onFocusOut);
+
+              onCleanup(() => {
+                observer.disconnect();
+                mount.shadow.removeEventListener('focusout', onFocusOut);
+              });
+            }),
+          );
+        }
+
+        onCleanup(() => {
+          disposed = true;
+          clearInterval(timer);
+          unsubscribe?.();
+        });
+      },
+    ),
+  );
 
   onMount(() => {
     const host = hostEl;
@@ -742,6 +807,9 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
                                         onRunAction={(action, params) =>
                                           props.onRunAction?.(action, {
                                             ...params,
+                                            revealTarget:
+                                              params?.revealTarget ??
+                                              revealContext.reveal,
                                             getWebRoot: () => currentRoot,
                                             applyOptimisticMutations:
                                               applyLocalOptimisticMutations,

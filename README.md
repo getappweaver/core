@@ -258,6 +258,7 @@ For app/plugin development, see [PLUGINS.md](PLUGINS.md).
 - [Plugin capability services](docs/PLUGIN_CAPABILITY_SERVICES.md) — versioned capability contracts, provider registration, and chooser UI
 - [Web renderer & UI contracts](docs/WEB_RENDERER.md) — `WebNodeRoot` Shadow DOM rendering, desktop dock, keyed reconciliation, and structured command parsing
 - [AI draft sessions](docs/AI_DRAFT_SESSIONS.md) — interactive draft-review loop pattern across plugins
+- [Session-linked draft reviews](docs/SESSION_LINKED_DRAFTS.md) — proposed Todo assignments, review checkpoints, and shared inbox ([implementation plan](docs/SESSION_LINKED_DRAFTS_IMPLEMENTATION_PLAN.md))
 - [Demo & story system](docs/DEMO_SYSTEM.md) — `/story` walkthrough runtime, sandboxes, and static landing demos
 - [Universal search](docs/UNIVERSAL_SEARCH.md) — `search:v1` / `resource-view:v1` contracts and header search dialog
 - [Branding & metadata](docs/BRANDING.md) — canonical naming, repository metadata, and product vocabulary

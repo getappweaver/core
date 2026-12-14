@@ -2,6 +2,8 @@
 
 This document captures the draft-review pattern now used across multiple plugins.
 
+For the proposed flow that routes review decisions back to the agent that made a draft, see [session-linked draft reviews](SESSION_LINKED_DRAFTS.md).
+
 Current examples:
 
 - `todo`

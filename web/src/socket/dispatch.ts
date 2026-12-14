@@ -1,6 +1,7 @@
 import type { WebNodeRoot } from '@src/web/ui-schema';
 
 import { logChatDebug } from '../chat/debug';
+import { refreshWebFragment } from '../components/web-node/fragment-refresh';
 import type { CommandOutput } from '../types';
 
 import { showProcessRestartNotice } from './process-restart';
@@ -121,6 +122,10 @@ export function handleServerMessage(params: {
   const pending = pendingRequests.get(message.requestId);
 
   switch (message.type) {
+    case 'fragment_invalidated':
+      refreshWebFragment(message.key);
+
+      return;
     case 'agent_permissions':
       if (message.sessionId !== adapters.timelineId()) {
         return;

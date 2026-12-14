@@ -72,6 +72,7 @@ import {
 import {
   WebFragmentAutoLoadContext,
   WebFragmentPagesContext,
+  createWebFragmentPage,
 } from './WebFragmentElement';
 
 const TREE_FILTER_INITIAL_DEBOUNCE_MS = 1_000;
@@ -154,7 +155,10 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
   );
 
   const allowFragmentLoad = () =>
-    loadFragments() && expanded() && !hasActiveTextFilter();
+    (loadFragments() ||
+      props.element.props?.autoLoadExpandedFragments === true) &&
+    expanded() &&
+    !hasActiveTextFilter();
 
   const [lazyLoading, setLazyLoading] = createSignal(false);
   const autoExpandedById = expandedById ?? new Map<string, boolean>();
@@ -276,6 +280,7 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
 
       if (request.ids.includes(id)) {
         setExpanded(true);
+        setLoadFragments(true);
       } else if (request.collapseOthers === true) {
         setExpanded(false);
       }
@@ -439,7 +444,7 @@ export function WebTreeElement(props: WebTreeElementProps) {
   const rootUpdateEpoch = useContext(WebRootUpdateEpochContext);
 
   const [loadedPages, setLoadedPages] = createSignal(
-    new Map<string, WebNode[]>(),
+    new Map<string, ReturnType<typeof createWebFragmentPage>>(),
   );
 
   createEffect(() => {
@@ -448,9 +453,19 @@ export function WebTreeElement(props: WebTreeElementProps) {
   });
 
   const fragmentPages = {
-    get: (id: string) => loadedPages().get(id),
-    save: (id: string, nodes: WebNode[]) =>
-      setLoadedPages((pages) => new Map(pages).set(id, nodes)),
+    get: (id: string) => loadedPages().get(id)?.get(),
+    save: (id: string, nodes: WebNode[]) => {
+      const cached = loadedPages().get(id);
+
+      if (cached) {
+        cached.save(nodes);
+      } else {
+        const page = createWebFragmentPage();
+
+        page.save(nodes);
+        setLoadedPages((pages) => new Map(pages).set(id, page));
+      }
+    },
   };
 
   const expandedById =

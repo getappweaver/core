@@ -5,8 +5,12 @@ import { opencodeRuntimeController } from '@src/backends/opencode-runtime-contro
 import { getOutputString } from '@src/backends/types';
 import { readAgentsInstructions } from '@src/core/agent-instructions';
 import { createModelSourceCoordinator } from '@src/core/model-source';
-import { getWorkspaceInstructions } from '@src/db';
-import { getWorkspaceTarget } from '@src/db';
+import {
+  getAgentBackend,
+  getModelOverride,
+  getWorkspaceInstructions,
+  getWorkspaceTarget,
+} from '@src/db';
 import { debug } from '@src/logger';
 import { assertWebSession, getAppWeaverSessionTitle } from '@src/session';
 
@@ -19,6 +23,7 @@ export type RunWebChatProps = {
   onSessionReady: ((sessionId: string) => void) | null;
   onStreamChunk: ((chunk: AgentStreamChunk) => void) | null;
   streamAbortSignal: AbortSignal | null;
+  modelSelection?: { modelId: string; providerId: string };
 };
 
 export async function runWebChat(
@@ -34,6 +39,96 @@ export async function runWebChat(
   } = props;
 
   const workspace = getWorkspaceTarget(ctx.seenDb);
+  const backendName = getAgentBackend(ctx.seenDb);
+
+  const executeRun = async (
+    prepared: {
+      modelId: string;
+      providerId: string;
+      runtimeModelId: string | null;
+    } | null,
+  ): Promise<{ output: string; sessionId: string }> => {
+    assertWebSession(ctx.seenDb, sessionId, workspace);
+
+    const backend = createBackend({
+      backendName,
+      dmBotRoot: ctx.dmBotRoot,
+    });
+
+    const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
+
+    onSessionReady?.(sessionId);
+
+    debug('web chat handing prompt to backend', {
+      backend: backendName,
+      sessionId,
+      contentLength: content.length,
+      contentPreview: content.slice(0, 120),
+      aborted: streamAbortSignal?.aborted ?? false,
+    });
+
+    const useStream = onStreamChunk !== null && streamAbortSignal !== null;
+
+    const modelOverride =
+      prepared?.runtimeModelId ??
+      props.modelSelection?.modelId ??
+      getModelOverride(ctx.seenDb, backendName);
+
+    const result = await backend.runMessage({
+      sessionId,
+      content,
+      cwd,
+      context: {
+        runtimeContext: buildActiveRuntimeContext({
+          backendName,
+          dmBotRoot: ctx.dmBotRoot,
+          cwd,
+          sessionId,
+          sessionTitle: getAppWeaverSessionTitle(ctx.seenDb, sessionId),
+        }),
+        workspaceInstructions: getWorkspaceInstructions(ctx.seenDb, workspace)
+          .instructions,
+        agentsInstructions:
+          workspace === 'appweaver'
+            ? readAgentsInstructions({
+                workspaceTarget: workspace,
+                dmBotRoot: ctx.dmBotRoot,
+                parentOfBotRoot: ctx.parentOfBotRoot,
+              })
+            : null,
+        extraInstructions: null,
+      },
+      modelOverride,
+      onAgentStreamChunk: useStream ? onStreamChunk : null,
+      streamAbortSignal: useStream ? streamAbortSignal : null,
+    });
+
+    debug('web chat backend returned', {
+      backend: backendName,
+      sessionId: result.sessionId,
+      resultType: result.type,
+      outputLength: getOutputString(result).length,
+      aborted: streamAbortSignal?.aborted ?? false,
+    });
+
+    if (backendName === 'opencode' && prepared && result.type === 'success') {
+      await createModelSourceCoordinator(ctx.seenDb).recordSuccessfulUse(
+        workspace,
+        'opencode',
+        prepared.modelId,
+        prepared.providerId,
+      );
+    }
+
+    return {
+      output: getOutputString(result),
+      sessionId: result.sessionId,
+    };
+  };
+
+  if (backendName === 'pi') {
+    return executeRun(null);
+  }
 
   return opencodeRuntimeController.withPreparedRun({
     workspace,
@@ -41,80 +136,8 @@ export async function runWebChat(
       createModelSourceCoordinator(ctx.seenDb).prepareRun(
         workspace,
         'opencode',
+        props.modelSelection,
       ),
-    run: async (prepared) => {
-      assertWebSession(ctx.seenDb, sessionId, workspace);
-
-      const backend = createBackend({
-        backendName: 'opencode',
-        dmBotRoot: ctx.dmBotRoot,
-      });
-
-      const cwd =
-        workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
-
-      onSessionReady?.(sessionId);
-
-      debug('web chat handing prompt to backend', {
-        backend: 'opencode',
-        sessionId,
-        contentLength: content.length,
-        contentPreview: content.slice(0, 120),
-        aborted: streamAbortSignal?.aborted ?? false,
-      });
-
-      const useStream = onStreamChunk !== null && streamAbortSignal !== null;
-
-      const result = await backend.runMessage({
-        sessionId,
-        content,
-        cwd,
-        context: {
-          runtimeContext: buildActiveRuntimeContext({
-            backendName: 'opencode',
-            dmBotRoot: ctx.dmBotRoot,
-            cwd,
-            sessionId,
-            sessionTitle: getAppWeaverSessionTitle(ctx.seenDb, sessionId),
-          }),
-          workspaceInstructions: getWorkspaceInstructions(ctx.seenDb, workspace)
-            .instructions,
-          agentsInstructions:
-            workspace === 'appweaver'
-              ? readAgentsInstructions({
-                  workspaceTarget: workspace,
-                  dmBotRoot: ctx.dmBotRoot,
-                  parentOfBotRoot: ctx.parentOfBotRoot,
-                })
-              : null,
-          extraInstructions: null,
-        },
-        modelOverride: prepared.runtimeModelId,
-        onAgentStreamChunk: useStream ? onStreamChunk : null,
-        streamAbortSignal: useStream ? streamAbortSignal : null,
-      });
-
-      debug('web chat backend returned', {
-        backend: 'opencode',
-        sessionId: result.sessionId,
-        resultType: result.type,
-        outputLength: getOutputString(result).length,
-        aborted: streamAbortSignal?.aborted ?? false,
-      });
-
-      if (result.type === 'success') {
-        await createModelSourceCoordinator(ctx.seenDb).recordSuccessfulUse(
-          workspace,
-          'opencode',
-          prepared.modelId,
-          prepared.providerId,
-        );
-      }
-
-      return {
-        output: getOutputString(result),
-        sessionId: result.sessionId,
-      };
-    },
+    run: (prepared) => executeRun(prepared),
   });
 }

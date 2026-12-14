@@ -17,7 +17,7 @@ export type CreateNewSessionProps = {
   backend: AgentBackend;
   cwd: string;
   workspace: WorkspaceTarget;
-  selection: 'web' | 'dm';
+  selection: 'web' | 'dm' | null;
 };
 
 export async function createNewSession({
@@ -35,11 +35,15 @@ export async function createNewSession({
     [id, now, backend.name, workspace, now, 0, ''],
   );
 
-  setState(
-    db,
-    selection === 'web' ? webSessionStateKey(workspace) : STATE_CURRENT_SESSION,
-    id,
-  );
+  if (selection !== null) {
+    setState(
+      db,
+      selection === 'web'
+        ? webSessionStateKey(workspace)
+        : STATE_CURRENT_SESSION,
+      id,
+    );
+  }
 
   return id;
 }

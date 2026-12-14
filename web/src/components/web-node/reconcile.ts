@@ -169,7 +169,10 @@ function reconcileNode(previous: WebNode, next: WebNode): void {
   }
 }
 
-function reconcileWebNodeArray(previous: WebNode[], next: WebNode[]): void {
+export function reconcileWebNodeArray(
+  previous: WebNode[],
+  next: WebNode[],
+): void {
   warnSiblingKeys(previous, next);
 
   const keyedPrevious = new Map<string, WebElementNode>();

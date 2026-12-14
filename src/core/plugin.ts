@@ -201,6 +201,8 @@ export type PluginContext = {
     getActiveTarget: () => WorkspaceTarget;
     rootFor: (target: WorkspaceTarget) => string;
   };
+  /** Read-only session directory for the active workspace. */
+  sessions?: PluginSessionDirectory;
   modelSource: {
     getActiveProviderId: (target: WorkspaceTarget) => string;
     withDrainedRuns: <T>(work: () => Promise<T>) => Promise<T>;
@@ -209,6 +211,23 @@ export type PluginContext = {
   capabilities: CapabilityClient;
   /** Best-effort tracing facade. No registered provider means spans are discarded. */
   monitoring: Monitoring;
+};
+
+export type PluginSessionDirectory = {
+  list: () => Array<{ id: string; title: string | null }>;
+  find: (id: string) => { id: string; title: string | null } | null;
+};
+
+type PluginSessionLaunchProps = {
+  modelId: string;
+  prompt: string;
+  bindSession: (sessionId: string) => void;
+};
+
+/** Available to interactive web commands. Bind succeeds before the first turn is queued. */
+export type PluginSessionLauncher = {
+  listModels: () => Promise<Array<{ id: string; label: string }>>;
+  launch: (props: PluginSessionLaunchProps) => Promise<string>;
 };
 
 /** Core-owned context before a plugin-scoped capability client is attached. */
@@ -319,6 +338,7 @@ export type PluginInvocationContext = {
   prefix: string;
   source: MessageSource;
   agent: PluginAgentService;
+  sessionLauncher?: PluginSessionLauncher;
   sendReply?: SendReplyFn;
   /** Present only when the current transport can carry a correlated answer. */
   promptFn?: PromptFn;

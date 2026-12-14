@@ -5,7 +5,11 @@
 import type { VerifiedEvent } from 'nostr-tools';
 import type { SimplePool } from 'nostr-tools/pool';
 
-import type { PromptFn, SendReplyFn } from '@src/core/plugin';
+import type {
+  PluginSessionLauncher,
+  PromptFn,
+  SendReplyFn,
+} from '@src/core/plugin';
 import { createPluginAgentService } from '@src/core/plugin-agent';
 import type { CoreUpdateChecker } from '@src/core/update-check';
 import type { MessageSource } from '@src/messaging';
@@ -53,6 +57,7 @@ export type RouteCommandProps = {
   sendReply?: SendReplyFn;
   sendDm?: SendReplyFn;
   promptFn?: PromptFn;
+  sessionLauncher?: PluginSessionLauncher;
   signEncryptedSelfEvent?: (props: {
     kind: number;
     plaintext: string;
@@ -148,6 +153,7 @@ export async function routeCommand(
         ? props.interactivePaymentServiceFactory(app)
         : createUnsupportedInteractivePaymentService();
     })(),
+    sessionLauncher: props.sessionLauncher,
     jsonPayload: props.jsonPayload,
   });
 

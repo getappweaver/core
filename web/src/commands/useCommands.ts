@@ -13,6 +13,7 @@ import type {
   WebOptimisticMutation,
 } from '@src/web/ui-schema';
 
+import { refreshWebFragment } from '../components/web-node/fragment-refresh';
 import { getEditableTextSnapshot } from '../editableTextRegistry';
 import { afterNextPaint, createBrowserTrace } from '../monitoring';
 import type { NostrInteractionRecordResult } from '../nostr/interactionState';
@@ -2406,9 +2407,23 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       }
     }
 
+    let revealAfterRefresh: string | undefined;
+
     adapters.pendingRequests.set(requestId, {
       recordInTimeline: recordTl,
       onCommandResult: (message) => {
+        const reveal = commandAction.revealAfterFragmentRefresh;
+
+        if (reveal && typeof message.output === 'string') {
+          try {
+            if (new RegExp(reveal.outputPattern).test(message.output)) {
+              revealAfterRefresh = reveal.targetId;
+            }
+          } catch {
+            // Invalid optional presentation hints must not interrupt the command.
+          }
+        }
+
         if (typeof message.output === 'string') {
           const statusUpdate = parseBackgroundCommandStatus(message.output);
 
@@ -2595,6 +2610,35 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       },
       onDone: () => {
         untrackRootRequest(requestId);
+
+        if (
+          commandAction.refreshFragmentKey &&
+          sessionId === adapters.timelineId()
+        ) {
+          const revealId = revealAfterRefresh;
+
+          const afterRefresh = revealId
+            ? () => {
+                if (sessionId === adapters.timelineId()) {
+                  params?.revealTarget?.(revealId);
+                }
+              }
+            : undefined;
+
+          if (
+            !refreshWebFragment(
+              commandAction.refreshFragmentKey,
+              afterRefresh,
+            ) &&
+            commandAction.fallbackRefreshFragmentKey
+          ) {
+            refreshWebFragment(
+              commandAction.fallbackRefreshFragmentKey,
+              afterRefresh,
+            );
+          }
+        }
+
         params?.onCommandSettled?.(null);
 
         emitStoryCommandCompleted({

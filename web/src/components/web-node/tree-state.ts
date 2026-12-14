@@ -8,6 +8,7 @@ import type {
   WebRevealContextValue,
   WebToggleContextValue,
 } from './contexts';
+import { refreshWebFragment } from './fragment-refresh';
 
 // ---------------------------------------------------------------------------
 // Tree item expanded state (module-level cache, keyed by scope id)
@@ -248,6 +249,10 @@ export function runLocalWebAction({
   expandTreeItemsForAction(action, expandedById, expandTreeItems);
 
   if (action.type === 'reveal') {
+    if (action.clearTreeFilter) {
+      filterState?.setValue('');
+    }
+
     revealContext?.reveal(action.targetId, action.form);
 
     return true;
@@ -267,6 +272,16 @@ export function runLocalWebAction({
 
   if (action.type === 'clientAction') {
     const clientActionName = action.action.trim();
+
+    if (clientActionName === 'web.refreshFragment') {
+      const key = action.payload?.key;
+
+      if (typeof key === 'string' && key.trim()) {
+        refreshWebFragment(key.trim());
+      }
+
+      return true;
+    }
 
     if (clientActionName === 'clipboard.writeText') {
       const text = action.payload?.text;

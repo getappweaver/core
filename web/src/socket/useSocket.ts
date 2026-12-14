@@ -8,6 +8,10 @@ import type {
   BeginWebEntityPendingProps,
   ComposerAiState,
 } from '../commands/types';
+import {
+  refreshWebFragment,
+  webFragmentRefreshKeys,
+} from '../components/web-node/fragment-refresh';
 import { isWebDemoMode } from '../demo/runtime';
 import {
   confirmAuthenticatedProcessInstance,
@@ -295,6 +299,57 @@ function demoWidgetOutput(params: {
 
 export function useSocket(adapters: SocketAppAdapters) {
   const [wsConnected, setWsConnected] = createSignal(false);
+
+  const [fragmentSocket, setFragmentSocket] =
+    createSignal<CommandSocket | null>(null);
+
+  let lastFragmentSocket: CommandSocket | null = null;
+  let hadFragmentSubscriptions = false;
+
+  createEffect(() => {
+    const target = fragmentSocket();
+    const keys = webFragmentRefreshKeys().slice(0, 4096);
+
+    if (!target) {
+      return;
+    }
+
+    let cancelled = false;
+
+    onCleanup(() => {
+      cancelled = true;
+    });
+
+    queueMicrotask(() => {
+      if (cancelled || target.readyState !== WebSocket.OPEN) {
+        return;
+      }
+
+      const reconnect =
+        lastFragmentSocket !== null && lastFragmentSocket !== target;
+
+      if (
+        keys.length ||
+        (lastFragmentSocket === target && hadFragmentSubscriptions)
+      ) {
+        target.send(
+          JSON.stringify({
+            type: 'subscribe_fragments',
+            requestId: createRequestId(),
+            keys,
+          }),
+        );
+      }
+
+      lastFragmentSocket = target;
+      hadFragmentSubscriptions = keys.length > 0;
+
+      if (reconnect) {
+        keys.forEach((key) => refreshWebFragment(key));
+      }
+    });
+  });
+
   const [modelStateUnavailable, setModelStateUnavailable] = createSignal(false);
 
   const [webUiBusyCounts, setWebUiBusyCounts] = createSignal<
@@ -1174,6 +1229,7 @@ export function useSocket(adapters: SocketAppAdapters) {
       handlers: {
         setWsConnected,
         clearWebPendingState: () => {
+          setFragmentSocket(null);
           timelineLoadRequestId = null;
           timelineCatchUpQueued = false;
           sessionByRequestId.clear();
@@ -1243,6 +1299,7 @@ export function useSocket(adapters: SocketAppAdapters) {
               clearReconnectTimer();
               confirmAuthenticatedProcessInstance(message.instanceId ?? null);
               setWsConnected(true);
+              setFragmentSocket(socket);
 
               const pluginInstallSuccess = consumePluginInstallSuccessMessage();
 

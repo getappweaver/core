@@ -120,6 +120,11 @@ import {
 } from './paths';
 import { PROMPT_SESSION_EXIT } from './prompt-session';
 import { asProviderDb } from './providers/db';
+import {
+  assertWebSession,
+  getAppWeaverSessionTitle,
+  listAppWeaverSessions,
+} from './session';
 import { initializeWorkspaceSkills } from './skills/manager';
 import { openWalletDb } from './wallet/db';
 import {
@@ -540,6 +545,19 @@ async function main() {
     pool,
     masterPubkey,
     agent: pluginAgent,
+    sessions: {
+      list: () =>
+        listAppWeaverSessions(seenDb, getWorkspaceTarget(seenDb), 100),
+      find: (id) => {
+        try {
+          assertWebSession(seenDb, id, getWorkspaceTarget(seenDb));
+        } catch {
+          return null;
+        }
+
+        return { id, title: getAppWeaverSessionTitle(seenDb, id) };
+      },
+    },
     workspace: {
       getActiveTarget: () => getWorkspaceTarget(seenDb),
       rootFor: (target) =>

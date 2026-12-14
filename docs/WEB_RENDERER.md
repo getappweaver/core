@@ -262,6 +262,72 @@ bulk expand. The renderer offers a local retry, aborts on unmount, and keeps
 successfully loaded tree pages until the widget is refreshed. Tree filters
 include loaded pages without fetching unloaded ones.
 
+Set `fragmentAutoLoadOnly: true` on an automatic fragment to hide the manual
+load button and offer **Retry** on failure. A tree item with
+`autoLoadExpandedFragments: true` also permits automatic loads on bulk and
+restored expansion.
+
+### Targeted fragment refresh
+
+Set `props.fragmentRefreshKey` on a fragment to opt in to targeted refresh. Use
+a stable app-namespaced key such as `example:items:active`; the key identifies
+what to refresh, while `fragmentId` remains the opaque handle for the read. To
+trigger a refresh from a widget action, use:
+
+```json
+{"type":"clientAction","action":"web.refreshFragment","payload":{"key":"example:items:active"}}
+```
+
+This local action reloads matching mounted pages that have loaded or are
+already loading. Existing content remains visible while fetching. The renderer
+reconciles the returned children by stable `renderKey` and keeps the previous
+page on failure, with a local retry. Repeated invalidations during a fetch
+coalesce into a follow-up read. Opted-in tree pages reused from cache revalidate
+on remount because they may have missed a refresh while collapsed. If the
+fragment handle has expired, use the widget's normal refresh to get a new one.
+
+For an inline initial render without an extra fetch, put the initial nodes in
+the fragment's `children`. Later reads use the same slot and reconcile against
+those nodes. Register a reader that reads current data rather than recapturing
+the initial nodes.
+
+Mounted refresh keys subscribe over the authenticated AppWeaver WebSocket.
+Call `publishFragmentInvalidation(key)` from a host-side writer after it commits
+to trigger matching fragments in all subscribed clients. The socket only sends
+the key; each client reads its own fragment. The subscriptions are in memory,
+and reconnecting clients resubscribe and refresh their mounted pages using
+their existing handles. A host restart invalidates those handles. Writers in
+separate processes need a bridge to the host to publish.
+
+Set `props.fragmentRefreshLocal: true` to keep a fragment key out of WebSocket
+subscriptions. A command action can set `refreshFragmentKey` to refetch that
+mounted fragment in the current client on command completion. Use a key unique
+to the rendered view when the fragment depends on that view's filters.
+
+Set `fallbackRefreshFragmentKey` on a command when its primary fragment may
+be unmounted or unable to load. The client refreshes the fallback slot only
+if the primary slot did not accept the request.
+
+A command with `refreshFragmentKey` can also specify
+`revealAfterFragmentRefresh: { targetId, outputPattern }`. If command text
+matches the pattern, the widget reveals the target after applying the fragment
+response. Use it when a successful change creates or updates the reveal target.
+
+An automatic fragment can declare `fragmentVariant: { revealId, fragmentId }`.
+A `reveal` action selects the alternate reader, and `hideReveal` or a refresh
+of the slot restores the default reader. Both responses reconcile into the same
+slot. To update a wide section in one pass, mark the final fragment node on
+each nonfinal page with `fragmentContinuation: true`. A variant slot follows
+those handles in order before replacing its displayed rows. Register read-only
+readers and run any writes through command actions.
+
+A `WebNodeRoot` can also declare `refreshOnKey` to rerun its read-only `meta`
+command on an invalidation. Use that for changes to the view's structure or
+subscription membership. It reconciles the widget in place and defers while
+the widget is hidden, busy, or being edited. A deferred invalidation is retried
+on visibility, focus, or command state changes, without a retry timer. Keep
+ordinary row updates on fragment keys to avoid fetching the full widget.
+
 ## Scoped styles (Shadow DOM)
 
 Command web UIs (`WebNodeRoot`, `kind: 'ui'`) render inside a **Shadow DOM** island on the web client. Shared primitives (`.web-node`, `.web-button`, tree, overflow menu, tone utilities, etc.) come from a **base stylesheet** injected automatically; optional **`stylesheets`** on the root payload add presentation-only CSS scoped to that render.

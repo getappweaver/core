@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import { createBackend } from '@src/backends/factory';
 import {
   clearOpencodeInterventionsForBridge,
   clearOpencodeInterventionsForSession,
@@ -19,12 +20,13 @@ import {
   replyOpencodeSdkQuestion,
   summarizeOpencodeSdkSession,
 } from '@src/backends/opencode-sdk';
+import { createModelSourceCoordinator } from '@src/core/model-source';
 import {
   monitoring,
   recordMonitoringSpans,
   runWithMonitoringContext,
 } from '@src/core/monitoring';
-import { createWebPrompt } from '@src/core/plugin';
+import { createWebPrompt, type PluginSessionLauncher } from '@src/core/plugin';
 import { listPluginLoadFailures } from '@src/core/plugin-loading';
 import {
   getAgentBackend,
@@ -38,8 +40,15 @@ import { createBrokerPaymentServiceFactory } from '@src/payments/service';
 import type { WebSocketPaymentSession } from '@src/payments/web-prompt';
 import { PROCESS_INSTANCE_ID } from '@src/process-instance';
 import { watchProcessRestarts } from '@src/process-restart-notifications';
-import { assertWebSession, renameAppWeaverSession } from '@src/session';
-import { watchSessionTitles } from '@src/session-title-notifications';
+import {
+  assertWebSession,
+  createNewSession,
+  renameAppWeaverSession,
+} from '@src/session';
+import {
+  notifySessionTitleUpdated,
+  watchSessionTitles,
+} from '@src/session-title-notifications';
 import { getSubcommandDefinition } from '@src/system/command-definition';
 import {
   deleteTimelineEvent,
@@ -61,7 +70,7 @@ import type {
 } from '@src/web/ui-schema';
 
 import { executeWebCapability } from './capability-actions';
-import { runWebChat } from './chat';
+import { runWebChat, type RunWebChatProps } from './chat';
 import {
   getCommandDefinitionForWeb,
   listAllCommandsDetailForWeb,
@@ -69,6 +78,7 @@ import {
 import { BACKGROUND_COMMAND_STATUS_MARKER } from './command-status';
 import { getComposerAiState, type ComposerAiState } from './composer-ai-state';
 import { executeBuiltinCommand, executeBuiltinJsonCommand } from './execute';
+import { watchFragmentInvalidations } from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
 import type { WebRouteContext } from './routes';
 import {
@@ -1016,6 +1026,79 @@ async function handleSaveTimelineForm(params: {
   sendMessage(params.ws, createDoneMessage(params.message.requestId));
 }
 
+function createSessionLauncher(
+  ctx: WebRouteContext,
+  ws: Bun.ServerWebSocket<WebSocketData>,
+): PluginSessionLauncher {
+  const workspace = getWorkspaceTarget(ctx.seenDb);
+  const models = createModelSourceCoordinator(ctx.seenDb);
+
+  const available = (model: { availability: { status: string } }) =>
+    model.availability.status === 'available';
+
+  return {
+    listModels: async () =>
+      (await models.listModels(workspace, 'opencode'))
+        .filter(available)
+        .map(({ id, label }) => ({ id, label })),
+    launch: async ({ modelId, prompt, bindSession }) => {
+      const content = prompt.trim();
+
+      if (!content) {
+        throw new Error('Enter an initial prompt.');
+      }
+
+      const catalog = await models.getSnapshot(workspace, 'opencode');
+
+      if (
+        !catalog.models.some(
+          (model) => model.id === modelId && available(model),
+        )
+      ) {
+        throw new Error('Choose a model that is available in this workspace.');
+      }
+
+      const assertWorkspace = () => {
+        if (workspace !== getWorkspaceTarget(ctx.seenDb)) {
+          throw new Error('The active workspace changed. Reopen the dialog.');
+        }
+      };
+
+      assertWorkspace();
+
+      const sessionId = await createNewSession({
+        db: ctx.seenDb,
+        backend: createBackend({
+          backendName: 'opencode',
+          dmBotRoot: ctx.dmBotRoot,
+        }),
+        cwd: workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot,
+        workspace,
+        selection: null,
+      });
+
+      assertWorkspace();
+      bindSession(sessionId);
+      notifySessionTitleUpdated(ctx.seenDb);
+
+      await handleChat({
+        ws,
+        ctx,
+        modelSelection: { modelId, providerId: catalog.providerId },
+        message: {
+          type: 'chat',
+          requestId: crypto.randomUUID(),
+          timelineId: sessionId,
+          sessionId,
+          content,
+        },
+      });
+
+      return sessionId;
+    },
+  };
+}
+
 async function handleRunCommand(params: {
   ws: Bun.ServerWebSocket<WebSocketData>;
   ctx: WebRouteContext;
@@ -1133,6 +1216,7 @@ async function handleRunCommand(params: {
     command,
     subcommand,
     payload: message.payload,
+    sessionLauncher: createSessionLauncher(ctx, ws),
     sendReply: async (reply) => {
       let timelineEventId: string | undefined;
 
@@ -1435,6 +1519,7 @@ async function handleChat(params: {
   ws: Bun.ServerWebSocket<WebSocketData>;
   ctx: WebRouteContext;
   message: ChatClientMessage;
+  modelSelection?: RunWebChatProps['modelSelection'];
 }): Promise<void> {
   const { sessionId, requestId } = params.message;
   const view = getSessionRunView(sessionId);
@@ -1498,6 +1583,7 @@ async function runChatInSession(
     ws: Bun.ServerWebSocket<WebSocketData>;
     ctx: WebRouteContext;
     message: ChatClientMessage;
+    modelSelection?: RunWebChatProps['modelSelection'];
   },
   chatAbort: AbortController,
 ): Promise<void> {
@@ -1564,6 +1650,7 @@ async function runChatInSession(
 
     result = await runWebChat({
       ctx,
+      modelSelection: params.modelSelection,
       content: message.content,
       sessionId: message.sessionId,
       onSessionReady: (sessionId) => {
@@ -1833,6 +1920,13 @@ async function runChatInSession(
 
 export function createWebSocketHandler(ctx: WebRouteContext) {
   const connections = new Set<Bun.ServerWebSocket<WebSocketData>>();
+
+  const fragmentSubscriptions = new Map<
+    Bun.ServerWebSocket<WebSocketData>,
+    Set<string>
+  >();
+
+  let stopWatchingFragments: (() => void) | null = null;
   let stopWatchingTitles: (() => void) | null = null;
   let stopWatchingRestarts: (() => void) | null = null;
   let stopWatchingRuns: (() => void) | null = null;
@@ -1841,6 +1935,20 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
   return {
     open(ws: Bun.ServerWebSocket<WebSocketData>): void {
       connections.add(ws);
+
+      if (!stopWatchingFragments && !isDemoMode()) {
+        stopWatchingFragments = watchFragmentInvalidations((key) => {
+          for (const [connection, keys] of fragmentSubscriptions) {
+            if (keys.has(key)) {
+              sendMessage(connection, {
+                type: 'fragment_invalidated',
+                requestId: 'fragment-invalidation',
+                key,
+              });
+            }
+          }
+        });
+      }
 
       if (!stopWatchingPermissions && !isDemoMode()) {
         stopWatchingPermissions = watchOpenCodePermissions((sessionId) => {
@@ -1914,6 +2022,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
     },
     close(ws: Bun.ServerWebSocket<WebSocketData>): void {
       connections.delete(ws);
+      fragmentSubscriptions.delete(ws);
       for (const [sessionId, connection] of sessionChatConnections) {
         if (connection === ws) {
           sessionChatConnections.delete(sessionId);
@@ -1921,6 +2030,8 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
       }
 
       if (connections.size === 0) {
+        stopWatchingFragments?.();
+        stopWatchingFragments = null;
         stopWatchingPermissions?.();
         stopWatchingPermissions = null;
         stopWatchingRuns?.();
@@ -2147,6 +2258,16 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
               );
 
               sendMessage(ws, createDoneMessage(message.requestId));
+
+              return;
+            }
+
+            case 'subscribe_fragments': {
+              if (message.keys.length === 0) {
+                fragmentSubscriptions.delete(ws);
+              } else {
+                fragmentSubscriptions.set(ws, new Set(message.keys));
+              }
 
               return;
             }

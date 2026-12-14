@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 import { createBackend } from '@src/backends/factory';
 import { routeCommand } from '@src/commands/dispatch';
-import type { PromptFn, SendReplyFn } from '@src/core/plugin';
+import type {
+  PluginSessionLauncher,
+  PromptFn,
+  SendReplyFn,
+} from '@src/core/plugin';
 import type { InteractivePaymentServiceFactory } from '@src/payments/types';
 import type {
   CommandArgumentDefinition,
@@ -29,6 +33,7 @@ type ExecuteBuiltinCommandProps = {
   payload: unknown;
   sendReply?: SendReplyFn;
   promptFn?: PromptFn;
+  sessionLauncher?: PluginSessionLauncher;
   interactivePaymentServiceFactory?: InteractivePaymentServiceFactory;
 };
 
@@ -146,6 +151,7 @@ export async function executeBuiltinCommand({
   payload,
   sendReply,
   promptFn,
+  sessionLauncher,
   interactivePaymentServiceFactory,
 }: ExecuteBuiltinCommandProps): Promise<{
   invocation: ExecuteCommandRequest;
@@ -187,6 +193,7 @@ export async function executeBuiltinCommand({
     sessionId,
     sendReply,
     promptFn,
+    sessionLauncher,
     interactivePaymentServiceFactory,
     jsonPayload: payload,
   });
