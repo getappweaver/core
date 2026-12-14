@@ -319,6 +319,9 @@ function AppInner(): JSX.Element {
   let pendingUnreadFocusSessionId: string | null = null;
 
   const [composerText, setComposerText] = createSignal('');
+
+  let composerPasteAwaitingInput = false;
+
   const [loadingCommands, setLoadingCommands] = createSignal(true);
   const [agentWorking, setAgentWorking] = createSignal(false);
 
@@ -3846,11 +3849,40 @@ function AppInner(): JSX.Element {
 
                   composerInputEl?.blur();
                 }}
+                onPaste={() => {
+                  composerPasteAwaitingInput = true;
+                }}
+                onDrop={() => {
+                  composerPasteAwaitingInput = true;
+                }}
                 onInput={(event) => {
                   const value = event.currentTarget.value;
                   setComposerText(value);
 
-                  if (value.startsWith('/')) {
+                  const pasted = composerPasteAwaitingInput;
+                  composerPasteAwaitingInput = false;
+
+                  if (!value.startsWith('/')) {
+                    return;
+                  }
+
+                  // A pasted/dropped command stays in the composer so Enter
+                  // submits it directly; only a typed '/' opens the palette.
+                  if (
+                    pasted ||
+                    event.inputType === 'insertFromPaste' ||
+                    event.inputType === 'insertFromDrop'
+                  ) {
+                    return;
+                  }
+
+                  const typedSlash =
+                    event.data === '/' ||
+                    ((event.inputType === 'insertText' ||
+                      event.inputType === '') &&
+                      value === '/');
+
+                  if (typedSlash && !event.isComposing) {
                     openPalette();
                   }
                 }}

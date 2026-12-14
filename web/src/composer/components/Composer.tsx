@@ -9,6 +9,8 @@ type ComposerProps = {
   fillHeight?: boolean;
   showSendButton?: boolean;
   onInput: JSX.EventHandler<HTMLTextAreaElement, InputEvent>;
+  onPaste?: JSX.EventHandler<HTMLTextAreaElement, ClipboardEvent>;
+  onDrop?: JSX.EventHandler<HTMLTextAreaElement, DragEvent>;
   onKeyDown: JSX.EventHandler<HTMLTextAreaElement, KeyboardEvent>;
   onOpenPalette: () => void;
   onSend?: () => void;
@@ -83,6 +85,8 @@ export function Composer(props: ComposerProps) {
           }}
           value={props.value}
           onInput={props.onInput}
+          onPaste={props.onPaste}
+          onDrop={props.onDrop}
           onKeyDown={props.onKeyDown}
           placeholder="Type a message or press / for commands"
           aria-label="Message"
