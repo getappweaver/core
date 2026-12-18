@@ -197,6 +197,7 @@ export async function executeRegisteredPluginTool({
   toolName,
   input,
   prefix,
+  sessionId,
 }: ExecuteRegisteredPluginToolProps): Promise<string> {
   const plugin = byAlias.get(alias);
   const ctx = contextByAlias.get(alias);
@@ -229,6 +230,7 @@ export async function executeRegisteredPluginTool({
       pool: ctx.pool,
       masterPubkey: ctx.masterPubkey,
       getWotScore: ctx.getWotScore,
+      sessionId: sessionId ?? null,
     });
   } finally {
     closeToolDatabase(db);

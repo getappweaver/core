@@ -14,6 +14,8 @@ export type AiExecuteToolProps<TCall = unknown, TDb = unknown> = {
   pool?: SimplePool;
   masterPubkey?: string;
   getWotScore?: (pubkey: string, rootPubkey?: string) => number | null;
+  /** AppWeaver session running the caller, when the transport provides one. */
+  sessionId?: string | null;
 };
 
 export type AiDefinition<

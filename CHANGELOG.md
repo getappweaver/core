@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.16.0] - 2026-12-18
+
+- feat: pass session context to plugin tools (ef3aba3e)
+
 ## [v15.15.0] - 2026-12-18
 
-- feat: remove sessions from composer recents (daad299c)
+- feat: remove sessions from composer recents (6ae65653)
 
 ## [v15.14.1] - 2026-12-18
 

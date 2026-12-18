@@ -139,6 +139,8 @@ export type ExecutePluginToolProps = {
   alias: string;
   toolName: string;
   input: Record<string, unknown>;
+  /** AppWeaver session running the caller, when the transport provides one. */
+  sessionId?: string | null;
 };
 
 export type ExecutePluginToolFn = (
@@ -345,6 +347,8 @@ export type PluginInvocationContext = {
   prefix: string;
   source: MessageSource;
   agent: PluginAgentService;
+  /** AppWeaver session the command runs in (web timeline), when available. */
+  sessionId?: string | null;
   sessionLauncher?: PluginSessionLauncher;
   sendReply?: SendReplyFn;
   /** Present only when the current transport can carry a correlated answer. */

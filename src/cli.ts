@@ -239,8 +239,16 @@ async function main(): Promise<void> {
       : {};
 
   // The CLI always injects `type` from <toolName>. If the user includes
-  // a `type` field in raw JSON, it is ignored.
-  const { type: _ignoredUserType, ...rest } = valueObj;
+  // a `type` field in raw JSON, it is ignored. An optional top-level
+  // `sessionId` string identifies the calling AppWeaver session for
+  // plugins that scope behavior per session; it is not part of tool input.
+  const { type: _ignoredUserType, sessionId: rawSessionId, ...rest } = valueObj;
+
+  const sessionId =
+    typeof rawSessionId === 'string' && rawSessionId.trim()
+      ? rawSessionId.trim()
+      : null;
+
   const candidate = { ...rest, type: toolName };
 
   const parsed = entry.toolCallSchema.safeParse(candidate);
@@ -261,16 +269,12 @@ async function main(): Promise<void> {
   const { aiDefinition } = module as {
     aiDefinition?: {
       openDb: () => Database;
-      executeTool: (props: {
-        alias: string;
-        prefix: string;
-        call: unknown;
-        db: Database;
-        agent: ReturnType<typeof createPluginAgentService>;
-        pool?: SimplePool;
-        masterPubkey?: string;
-        getWotScore?: (pubkey: string, rootPubkey?: string) => number | null;
-      }) => Promise<string>;
+      executeTool: (
+        props: import('./system/ai-definition').AiExecuteToolProps<
+          unknown,
+          Database
+        >,
+      ) => Promise<string>;
     };
   };
 
@@ -336,6 +340,7 @@ async function main(): Promise<void> {
       masterPubkey: config.masterPubkey,
       getWotScore: (pubkey: string, rootPubkey = config.masterPubkey) =>
         getWotScore(coreDb, pubkey, rootPubkey),
+      sessionId,
     });
 
     if (alias === 'bm' && toolName === 'published_search') {

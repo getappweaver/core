@@ -144,6 +144,7 @@ export async function routeCommand(
     prefix,
     source,
     agent,
+    sessionId: props.sessionId,
     sendReply,
     promptFn,
     payments: (() => {
