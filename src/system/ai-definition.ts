@@ -1,6 +1,7 @@
 import type { SimplePool } from 'nostr-tools';
 import type { z } from 'zod';
 
+import type { NotificationPublisher } from '@src/core/notifications';
 import type { PluginAgentService } from '@src/core/plugin';
 
 import type { StoryDefinition } from './story-definition';
@@ -16,6 +17,7 @@ export type AiExecuteToolProps<TCall = unknown, TDb = unknown> = {
   getWotScore?: (pubkey: string, rootPubkey?: string) => number | null;
   /** AppWeaver session running the caller, when the transport provides one. */
   sessionId?: string | null;
+  notifications?: NotificationPublisher;
 };
 
 export type AiDefinition<

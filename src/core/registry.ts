@@ -59,11 +59,20 @@ function createPluginScopedContext({
     },
   });
 
-  const scoped = { capabilities, monitoring } as PluginContext;
+  const scoped = {
+    capabilities,
+    monitoring,
+    notifications: ctx.notificationsFor?.(plugin.identity.alias),
+  } as PluginContext;
+
   const source = ctx as unknown as Record<string, unknown>;
   const target = scoped as unknown as Record<string, unknown>;
 
   for (const key of Object.keys(ctx)) {
+    if (key === 'notificationsFor') {
+      continue;
+    }
+
     Object.defineProperty(target, key, {
       enumerable: true,
       configurable: false,
@@ -231,6 +240,7 @@ export async function executeRegisteredPluginTool({
       masterPubkey: ctx.masterPubkey,
       getWotScore: ctx.getWotScore,
       sessionId: sessionId ?? null,
+      notifications: ctx.notifications,
     });
   } finally {
     closeToolDatabase(db);

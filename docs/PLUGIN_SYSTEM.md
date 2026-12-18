@@ -246,6 +246,8 @@ Client renders as rich card on mobile, text + buttons in terminal.
 
 ## Plugin Lifecycle
 
+Installed apps can publish [in-app notifications](NOTIFICATIONS.md) with an optional link to a resource view. The scoped publisher is also available to agent tool calls.
+
 ```
 Loading → Resolving Dependencies → Initializing → Running
      ↓

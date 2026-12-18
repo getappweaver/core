@@ -213,6 +213,7 @@ export type PluginContext = {
   capabilities: CapabilityClient;
   /** Best-effort tracing facade. No registered provider means spans are discarded. */
   monitoring: Monitoring;
+  notifications?: import('./notifications').NotificationPublisher;
 };
 
 export type PluginSessionDirectory = {
@@ -242,8 +243,12 @@ export type PluginSessionLauncher = {
 /** Core-owned context before a plugin-scoped capability client is attached. */
 export type PluginHostContext = Omit<
   PluginContext,
-  'capabilities' | 'monitoring'
->;
+  'capabilities' | 'monitoring' | 'notifications'
+> & {
+  notificationsFor?: (
+    source: string,
+  ) => import('./notifications').NotificationPublisher;
+};
 
 const PluginPackageJsonSchema = z.object({
   name: z.string().min(1),

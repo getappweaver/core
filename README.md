@@ -23,6 +23,7 @@ Open-source app hub for running AI-powered tools from a project or workspace fol
 - **Easy UI setup** — Clone the repo, run `bun install` and `bun run start`, then follow the web setup interface.
 - **AI-powered apps** — Install apps for todos, bookmarks, jobs, files, browser actions, journaling, Nostr feeds, translation, memory, peer networking, and more. See the [plugin system](docs/PLUGIN_SYSTEM.md) and [capability services](docs/PLUGIN_CAPABILITY_SERVICES.md).
 - **Universal search** — Search participating installed apps from the header, with grouped results and direct resource links. See [universal search](docs/UNIVERSAL_SEARCH.md).
+- **In-app notifications** — See app notices in a shared inbox with links to the relevant resource. See [notifications](docs/NOTIFICATIONS.md).
 - **Multiple control surfaces** — Use the [web UI](docs/WEB_RENDERER.md), Nostr DMs, terminal chat, or AI-agent tool calls.
 - **[Android Companion (Beta)](#android-companion-beta)** — Use your AppWeaver workspace from your phone, especially when your instance runs at home or on a local machine.
 - **Responsive workspace UI, push notifications & TTS** — Dock multiple app widgets alongside the chat timeline on desktop, use the compact mobile PWA layout, receive browser push notifications, and listen to assistant cards locally with Piper TTS ([web renderer](docs/WEB_RENDERER.md)).
@@ -287,8 +288,8 @@ For app/plugin development, see [PLUGINS.md](PLUGINS.md).
 
 ## Troubleshooting
 
-- **No setup page opens**: Copy the full setup URL from the terminal or Docker logs into your browser. Confirm port `5551` is reachable locally.
 - **A bug only happens with your data**: See [Reproducing data-dependent bugs](CONTRIBUTING.md#reproducing-data-dependent-bugs) for a local replay and bug-reporting workflow.
+- **No setup page opens**: Copy the full setup URL from the terminal or Docker logs into your browser. Confirm port `5551` is reachable locally.
 - **A dependency is missing**: Install it, restart AppWeaver, then reload setup. Setup checks the server process `PATH`.
 - **Nostr DMs do not arrive**: Confirm `BOT_RELAYS` matches the relay URLs your Nostr client uses for encrypted DMs. Some relays require NIP-42 AUTH.
 - **No ready DM**: Check relay connectivity and your master pubkey. You can disable ready DMs with `READY_ENABLED=0`.

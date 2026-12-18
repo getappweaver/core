@@ -26,6 +26,7 @@ import {
   recordMonitoringSpans,
   runWithMonitoringContext,
 } from '@src/core/monitoring';
+import { NOTIFICATION_INBOX_REFRESH_KEY } from '@src/core/notifications';
 import {
   createWebPrompt,
   type PluginSessionLauncher,
@@ -36,8 +37,12 @@ import {
   getAgentBackend,
   getWorkspaceTarget,
   setInterventionMode,
-} from '@src/db';
   setSessionModelSelection,
+} from '@src/db';
+import {
+  dismissNotification,
+  readNotificationInbox,
+} from '@src/db/notifications';
 import { isDemoMode } from '@src/demo-mode';
 import { debug, log } from '@src/logger';
 import type { InteractivePaymentBroker } from '@src/payments/service';
@@ -1957,6 +1962,27 @@ async function runChatInSession(
 
 export function createWebSocketHandler(ctx: WebRouteContext) {
   const connections = new Set<Bun.ServerWebSocket<WebSocketData>>();
+  const inboxScope = { db: ctx.seenDb, recipient: ctx.config.masterPubkey };
+
+  function canReceiveInbox(ws: Bun.ServerWebSocket<WebSocketData>): boolean {
+    return Boolean(
+      ws.data.nip98Authenticated &&
+      !ws.data.internalPubsub &&
+      !ws.data.demoAuthenticated &&
+      !isDemoMode(),
+    );
+  }
+
+  function sendInbox(
+    ws: Bun.ServerWebSocket<WebSocketData>,
+    inbox = readNotificationInbox(inboxScope),
+  ): void {
+    sendMessage(ws, {
+      type: 'notification_inbox',
+      requestId: 'notification-inbox',
+      inbox,
+    });
+  }
 
   const fragmentSubscriptions = new Map<
     Bun.ServerWebSocket<WebSocketData>,
@@ -1975,6 +2001,21 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
       if (!stopWatchingFragments && !isDemoMode()) {
         stopWatchingFragments = watchFragmentInvalidations((key) => {
+          if (key === NOTIFICATION_INBOX_REFRESH_KEY) {
+            let inbox: ReturnType<typeof readNotificationInbox> | undefined;
+
+            for (const connection of connections) {
+              if (canReceiveInbox(connection)) {
+                sendInbox(
+                  connection,
+                  (inbox ??= readNotificationInbox(inboxScope)),
+                );
+              }
+            }
+
+            return;
+          }
+
           for (const [connection, keys] of fragmentSubscriptions) {
             if (keys.has(key)) {
               sendMessage(connection, {
@@ -2056,6 +2097,11 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
       ensureInterventionBridge(ws, ctx.seenDb);
       ws.data.paymentSession.setSender((message) => sendMessage(ws, message));
+
+      // Paired Companion sockets arrive with authentication already established.
+      if (canReceiveInbox(ws)) {
+        sendInbox(ws);
+      }
     },
     close(ws: Bun.ServerWebSocket<WebSocketData>): void {
       connections.delete(ws);
@@ -2239,6 +2285,10 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
             instanceId: PROCESS_INSTANCE_ID,
           });
 
+          if (canReceiveInbox(ws)) {
+            sendInbox(ws);
+          }
+
           return;
         }
 
@@ -2348,6 +2398,18 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
                 ...createDoneMessage(message.requestId),
                 instanceId: PROCESS_INSTANCE_ID,
               });
+
+              return;
+            }
+
+            case 'dismiss_notification': {
+              if (dismissNotification(inboxScope, message.id)) {
+                publishFragmentInvalidation(NOTIFICATION_INBOX_REFRESH_KEY);
+              } else {
+                sendInbox(ws);
+              }
+
+              sendMessage(ws, createDoneMessage(message.requestId));
 
               return;
             }

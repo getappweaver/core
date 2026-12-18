@@ -54,6 +54,7 @@ import {
   registerCoreModelSource,
   type SessionModelSelection,
 } from './core/model-source';
+import { createNotificationPublisher } from './core/notifications';
 import {
   getPromptPayloadValue,
   type PluginHostContext,
@@ -73,9 +74,9 @@ import {
   openCoreDb,
   initSkKeyEncryption,
   getDmCommandPrefix,
-  getWorkspaceTarget,
   getState,
   STATE_CURRENT_SESSION,
+  getWorkspaceTarget,
   getRoutstrSkKey,
   needsSetupBillboard,
   readSetupConfigurationSnapshot,
@@ -126,8 +127,8 @@ import { asProviderDb } from './providers/db';
 import {
   assertWebSession,
   getAppWeaverSessionTitle,
-  listAppWeaverSessions,
   getAppWeaverSessionWorkspace,
+  listAppWeaverSessions,
 } from './session';
 import { initializeWorkspaceSkills } from './skills/manager';
 import { openWalletDb } from './wallet/db';
@@ -549,6 +550,13 @@ async function main() {
     pool,
     masterPubkey,
     agent: pluginAgent,
+    notificationsFor: (source) =>
+      createNotificationPublisher({
+        db: seenDb,
+        recipient: masterPubkey,
+        source,
+        flush: null,
+      }),
     sessions: {
       list: () =>
         listAppWeaverSessions(seenDb, getWorkspaceTarget(seenDb), 100),

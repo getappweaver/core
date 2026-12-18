@@ -49,6 +49,7 @@ type HeaderChromeProps = {
   onEnablePiperTts?: () => void;
   onOpenNostrSearchRelays: () => void;
   onOpenSearch?: () => void;
+  notifications?: { count: number; open: () => void };
   onOpenLayoutSettings?: () => void;
   onRestartBot: () => void;
   onOpenSetup?: () => void;
@@ -348,6 +349,36 @@ export function HeaderChrome(props: HeaderChromeProps): JSX.Element {
               aria-label="Open desktop layout settings"
             >
               <LayoutIcon />
+            </WebButton>
+          )}
+        </Show>
+        <Show when={props.notifications}>
+          {(notifications) => (
+            <WebButton
+              type="button"
+              class="connect-btn topbar-menu-btn topbar-icon-btn notification-bell"
+              aria-label={`Notifications (${notifications().count})`}
+              aria-haspopup="dialog"
+              title="Notifications"
+              onClick={() => notifications().open()}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                class="topbar-menu-icon"
+              >
+                <path
+                  d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5l-2 3Zm5 3h4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+              </svg>
+              <Show when={notifications().count > 0}>
+                <span class="notification-badge" aria-hidden="true">
+                  {notifications().count > 99 ? '99+' : notifications().count}
+                </span>
+              </Show>
             </WebButton>
           )}
         </Show>

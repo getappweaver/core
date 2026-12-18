@@ -7,6 +7,7 @@ import { createTimelineTables } from '../timeline/db';
 import { createWebPushSubscriptionTables } from '../web/push-subscriptions';
 
 import { createModelSourceTables } from './model-source';
+import { createNotificationsTable } from './notifications';
 import { createRoutstrIndexTables } from './routstr-index';
 import type { CoreDb } from './shared';
 import { createToolInvocationRulesTable } from './tool-invocation-rules';
@@ -122,6 +123,7 @@ export function openCoreDb(): CoreDb {
   createWorkspaceInstructionsTable(db as CoreDb);
   createToolInvocationRulesTable(db as CoreDb);
   createModelSourceTables(db as CoreDb);
+  createNotificationsTable(db as CoreDb);
 
   return db as CoreDb;
 }

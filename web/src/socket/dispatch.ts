@@ -115,6 +115,7 @@ export function handleServerMessage(params: {
     | 'setPaymentRequest'
     | 'setPaymentStatus'
     | 'setComposerAiState'
+    | 'onNotificationInbox'
   >;
   onSessionRunState?: (sessionId: string, running: boolean) => void;
 }): void {
@@ -122,6 +123,10 @@ export function handleServerMessage(params: {
   const pending = pendingRequests.get(message.requestId);
 
   switch (message.type) {
+    case 'notification_inbox':
+      adapters.onNotificationInbox?.(message.inbox);
+
+      return;
     case 'fragment_invalidated':
       refreshWebFragment(message.key);
 

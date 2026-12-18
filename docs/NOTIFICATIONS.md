@@ -1,0 +1,18 @@
+# In-app notifications
+
+AppWeaver stores notifications in its core SQLite database. The bell beside the profile control shows the number of open notifications across chat sessions. The inbox shows the latest 50. Opening a notification or its resource leaves it open; **Dismiss** closes an informational notification. An app can instead keep an actionable notification open until it has handled the underlying work.
+
+Installed apps can use `PluginContext.notifications`; CLI and registered agent tool implementations receive the same scoped publisher as `AiExecuteToolProps.notifications`. The publisher is optional for compatibility with older hosts and isolated app fixtures. It is scoped to the installed app and the AppWeaver owner.
+
+```ts
+await notifications.publish({
+  title: 'Report ready',
+  body: 'The scheduled report has finished.',
+  dedupeKey: 'report:123:ready',
+  action: { label: 'Open report', address: reportResourceAddress },
+});
+```
+
+An action uses the same typed [`resource-view:v1` address](UNIVERSAL_SEARCH.md) as Universal Search. Apps own the resource and its view. Set `dismissible: false` and provide a `dedupeKey` for a notice the app will later close with `notifications.close(dedupeKey)`. Reusing a key returns the existing notification ID, including after it closes; use a new key for a new occurrence.
+
+Call the publisher after committing the app data that the notice references. The publisher commits the notification before emitting an invalidation and flushes the CLI bridge immediately, so a tool may keep running after the notice becomes visible. Authenticated browser and paired Companion connections get an initial inbox snapshot and live updates. Reconnect reads the database again. The inbox does not store or adjudicate app-specific drafts. See [session-linked draft reviews](SESSION_LINKED_DRAFTS.md) for how review workflows use it.

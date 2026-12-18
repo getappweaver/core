@@ -1442,6 +1442,7 @@ export function useSocket(adapters: SocketAppAdapters) {
             setPaymentRequest: adapters.setPaymentRequest,
             setPaymentStatus: adapters.setPaymentStatus,
             setComposerAiState: adapters.setComposerAiState,
+            onNotificationInbox: adapters.onNotificationInbox,
           },
           onSessionRunState: (sessionId, running) => {
             const wasRunning = lastRunningBySession.get(sessionId) ?? false;

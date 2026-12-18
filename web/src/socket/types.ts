@@ -50,6 +50,7 @@ export type PendingRequest = {
 };
 
 export type IncomingServerMessage =
+  | import('@src/web/ws-schema').NotificationInboxServerMessage
   | import('@src/web/ws-schema').AgentPermissionsServerMessage
   | import('@src/web/ws-schema').SessionRunStateServerMessage
   | import('@src/web/ws-schema').FragmentInvalidatedServerMessage
@@ -83,6 +84,9 @@ export type SocketAppAdapters = {
   setFirstUnreadId: (eventId: string | null) => void;
   focusUnreadDivider: (sessionId: string, onFocused: () => void) => void;
   setCommands: Setter<CommandDetail[]>;
+  onNotificationInbox?: (
+    inbox: import('@src/web/notification-types').NotificationInbox,
+  ) => void;
   setComposerAiState: Setter<
     import('../commands/types').ComposerAiState | null
   >;

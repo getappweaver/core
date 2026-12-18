@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.17.0] - 2026-12-18
+
+- feat: add a resource-linked notification inbox (b742bb21)
+
 ## [v15.16.3] - 2026-12-18
 
-- fix: resolve usage from the session model or ChatGPT account (83a3cd25)
+- fix: resolve usage from the session model or ChatGPT account (cd97e2ce)
 
 ## [v15.16.2] - 2026-12-18
 

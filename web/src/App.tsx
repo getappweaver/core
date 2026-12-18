@@ -10,6 +10,7 @@ import {
   Show,
 } from 'solid-js';
 
+import type { ResourceAddress } from '@src/capabilities/resource-view.v1';
 import type {
   WebPaymentRequest,
   WebPaymentStatus,
@@ -18,11 +19,13 @@ import {
   summarizeTimelineDiffFiles,
   type TimelineFileDiff,
 } from '@src/timeline/types';
+import type { NotificationInbox as Inbox } from '@src/web/notification-types';
 
 import type { ChatRunStatus } from './chat/types';
 import { useChat } from './chat/useChat';
 import { ChromeOverlay } from './chrome/ChromeOverlay';
 import { HeaderChrome } from './chrome/HeaderChrome';
+import { NotificationInbox } from './chrome/NotificationInbox';
 import type { ChromeModalState } from './chrome/types';
 import { useChrome } from './chrome/useChrome';
 import {
@@ -371,6 +374,28 @@ function AppInner(): JSX.Element {
   const [nostrSearchRelaysOpen, setNostrSearchRelaysOpen] = createSignal(false);
   const [universalSearchOpen, setUniversalSearchOpen] = createSignal(false);
 
+  const [notificationInbox, setNotificationInbox] = createSignal<Inbox | null>(
+    null,
+  );
+
+  const [notificationsOpen, setNotificationsOpen] = createSignal(false);
+
+  function openResourceAddress(address: ResourceAddress, title: string): void {
+    void runWebAction({
+      type: 'capability',
+      operation: 'capability:v1:resource-view.open',
+      consumerAlias: 'core:search',
+      providerId: address.providerId,
+      input: {
+        resourceType: address.resourceType,
+        resourceId: address.resourceId,
+      },
+      selection: 'auto',
+      surface: address.surface ?? 'modal',
+      modalTitle: title,
+    });
+  }
+
   const [pushBusy, setPushBusy] = createSignal(false);
   const [piperTtsBusy, setPiperTtsBusy] = createSignal(false);
   const [coreUpdateAvailable, setCoreUpdateAvailable] = createSignal(false);
@@ -648,6 +673,7 @@ function AppInner(): JSX.Element {
     wsConnected,
   } = useSocket({
     auth,
+    onNotificationInbox: setNotificationInbox,
     setTimeline,
     appendTimelineCatchUp: (update) => {
       appendingTimelineCatchUp = true;
@@ -759,6 +785,9 @@ function AppInner(): JSX.Element {
         chat.handleStreamTextDelta(requestId, deltaText),
     },
     onSocketTeardown: () => {
+      setNotificationInbox(null);
+      setNotificationsOpen(false);
+
       if (
         hasActivePluginInstallRestartStatus() ||
         hasExpectedProcessRestart()
@@ -3674,6 +3703,14 @@ function AppInner(): JSX.Element {
             }}
             onOpenNostrSearchRelays={() => setNostrSearchRelaysOpen(true)}
             onOpenSearch={() => setUniversalSearchOpen(true)}
+            notifications={
+              notificationInbox() && wsConnected()
+                ? {
+                    count: notificationInbox()?.count ?? 0,
+                    open: () => setNotificationsOpen(true),
+                  }
+                : undefined
+            }
             onOpenAndroid={
               !isWebDemoMode() &&
               !import.meta.env.VITE_APPWEAVER_ANDROID_COMPANION
@@ -4112,22 +4149,24 @@ function AppInner(): JSX.Element {
         pendingRequests={pendingRequests}
         send={sendSocketMessage}
         onClose={() => setUniversalSearchOpen(false)}
-        onOpenAddress={(address, title) => {
-          void runWebAction({
-            type: 'capability',
-            operation: 'capability:v1:resource-view.open',
-            consumerAlias: 'core:search',
-            providerId: address.providerId,
-            input: {
-              resourceType: address.resourceType,
-              resourceId: address.resourceId,
-            },
-            selection: 'auto',
-            surface: address.surface ?? 'modal',
-            modalTitle: title,
-          });
-        }}
+        onOpenAddress={openResourceAddress}
       />
+      <Show when={notificationsOpen() && notificationInbox()}>
+        {(inbox) => (
+          <NotificationInbox
+            inbox={inbox()}
+            onClose={() => setNotificationsOpen(false)}
+            onOpenAddress={openResourceAddress}
+            onDismiss={(id) =>
+              sendSocketMessage({
+                type: 'dismiss_notification',
+                requestId: createId(),
+                id,
+              })
+            }
+          />
+        )}
+      </Show>
       <Show when={nostrSearchRelaysOpen()}>
         <NostrSearchRelaysModal
           onClose={() => setNostrSearchRelaysOpen(false)}

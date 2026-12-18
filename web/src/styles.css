@@ -4323,3 +4323,28 @@ button.composer-chip.composer-chip--model-override {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.notification-bell {
+  position: relative;
+}
+
+.notification-badge {
+  position: absolute;
+  inset: 0 0 auto auto;
+  padding: 0 0.15rem;
+  background: var(--color-warning);
+  color: black;
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
+.notification-inbox-row + .notification-inbox-row {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid currentColor;
+}
+
+.notification-inbox-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

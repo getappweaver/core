@@ -15,6 +15,7 @@ import { configureOpencodeRuntimeController } from './backends/opencode-runtime-
 import { disposeAllOpencodeSdks } from './backends/opencode-sdk';
 import { capabilityRegistry } from './core/capabilities/registry';
 import { registerCoreModelSource } from './core/model-source';
+import { createNotificationPublisher } from './core/notifications';
 import { createPluginAgentService } from './core/plugin-agent';
 import {
   getDmCommandPrefix,
@@ -348,6 +349,12 @@ async function main(): Promise<void> {
       getWotScore: (pubkey: string, rootPubkey = config.masterPubkey) =>
         getWotScore(coreDb, pubkey, rootPubkey),
       sessionId,
+      notifications: createNotificationPublisher({
+        db: coreDb,
+        recipient: config.masterPubkey,
+        source: alias,
+        flush: flushInvalidations,
+      }),
     });
 
     // Forward fragment invalidations queued during the tool call to the

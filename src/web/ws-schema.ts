@@ -324,6 +324,11 @@ export const DeleteTimelineEventClientMessageSchema = z.object({
 
 export const WebSocketClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
+    type: z.literal('dismiss_notification'),
+    requestId: z.string().min(1),
+    id: z.string().uuid(),
+  }),
+  z.object({
     type: z.literal('subscribe_fragments'),
     requestId: RequestIdSchema,
     keys: z.array(z.string().trim().min(1).max(256)).max(4096),
@@ -620,7 +625,14 @@ export type FragmentInvalidatedServerMessage = {
   key: string;
 };
 
+export type NotificationInboxServerMessage = {
+  type: 'notification_inbox';
+  requestId: string;
+  inbox: import('./notification-types').NotificationInbox;
+};
+
 export type WebSocketServerMessage =
+  | NotificationInboxServerMessage
   | FragmentInvalidatedServerMessage
   | AgentPermissionsServerMessage
   | SessionRunStateServerMessage
