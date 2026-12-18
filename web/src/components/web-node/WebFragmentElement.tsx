@@ -1,5 +1,6 @@
 import type { Accessor, JSX } from 'solid-js';
 import {
+  batch,
   createContext,
   createEffect,
   createSignal,
@@ -29,7 +30,32 @@ export const WebFragmentAutoLoadContext = createContext<Accessor<boolean>>();
 export const WebFragmentPagesContext = createContext<{
   get: (id: string) => WebNode[] | undefined;
   save: (id: string, nodes: WebNode[]) => void;
+  rekey: (previousId: string, nextId: string) => void;
 }>();
+
+// [fragment-update] Temporary diagnostics: inspect row identities without logging content.
+function fragmentRowIds(nodes: readonly WebNode[]): string[] {
+  const ids: string[] = [];
+  const pending = [...nodes].reverse();
+
+  while (pending.length > 0 && ids.length < 100) {
+    const node = pending.pop();
+
+    if (node?.type !== 'element') {
+      continue;
+    }
+
+    if (node.tag === 'treeItem' && node.props?.id) {
+      ids.push(node.props.id);
+    }
+
+    if (node.children) {
+      pending.push(...[...node.children].reverse());
+    }
+  }
+
+  return ids;
+}
 
 export function createWebFragmentPage() {
   const [page, setPage] = createStore<{ nodes?: WebNode[] }>({});
@@ -74,7 +100,9 @@ function FragmentPage(props: {
 
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal('');
-  const nodes = () => pages?.get(props.id) ?? local.get();
+  const [pageId, setPageId] = createSignal(props.id);
+  const nodes = () => pages?.get(pageId()) ?? local.get();
+  let appliedSourceId = nodes() === undefined ? undefined : props.id;
   const refreshKey = () => props.element.props?.fragmentRefreshKey;
   const canAutoLoad = () => autoLoad?.() ?? true;
   const variant = () => props.element.props?.fragmentVariant;
@@ -96,7 +124,12 @@ function FragmentPage(props: {
   };
 
   const CancelVariantLoad = () => (
-    <Show when={sourceId() !== props.id && (loading() || error())}>
+    <Show
+      when={
+        sourceId() !== props.id &&
+        (error() || (loading() && nodes() === undefined))
+      }
+    >
       <WebButton
         type="button"
         class="web-button web-button--link"
@@ -113,10 +146,17 @@ function FragmentPage(props: {
   let refreshQueued = false;
   let request: AbortController | undefined;
   let refreshCallbacks: Array<() => void> = [];
+  let applyCallbacks: Array<() => void> = [];
 
   async function load(refresh = false) {
     if (request) {
       refreshQueued ||= refresh;
+
+      if (refresh) {
+        console.debug('[fragment-update] refresh queued', {
+          key: refreshKey(),
+        });
+      }
 
       return;
     }
@@ -128,8 +168,13 @@ function FragmentPage(props: {
     const id = sourceId();
     const callbacks = refreshCallbacks;
     refreshCallbacks = [];
+    const onApply = applyCallbacks;
+    applyCallbacks = [];
     const controller = new AbortController();
     request = controller;
+    // [fragment-update] Match the fragment suffix to the server trace.
+    const trace = { key: refreshKey(), fragment: id.slice(-12), refresh };
+    console.debug('[fragment-update] fetch started', trace);
     setLoading(true);
     setError('');
 
@@ -158,6 +203,12 @@ function FragmentPage(props: {
           }
 
           seen.add(nextId);
+
+          console.debug('[fragment-update] fetching continuation', {
+            ...trace,
+            continuation: nextId.slice(-12),
+          });
+
           const next = await readWebFragment(nextId, controller.signal);
           nextNodes.pop();
           nextNodes.push(...next.nodes);
@@ -165,12 +216,28 @@ function FragmentPage(props: {
         }
       }
 
+      console.debug('[fragment-update] response decoded', {
+        ...trace,
+        nodes: nextNodes.length,
+        rowIds: fragmentRowIds(nextNodes),
+      });
+
       if (!controller.signal.aborted && id === sourceId()) {
-        if (pages) {
-          pages.save(props.id, nextNodes);
-        } else {
-          local.save(nextNodes);
-        }
+        batch(() => {
+          if (pages) {
+            pages.save(props.id, nextNodes);
+          } else {
+            local.save(nextNodes);
+          }
+
+          appliedSourceId = id;
+          onApply.forEach((callback) => callback());
+        });
+
+        console.debug('[fragment-update] rows applied', {
+          ...trace,
+          rowIds: fragmentRowIds(nodes() ?? []),
+        });
 
         if (callbacks.length > 0) {
           queueMicrotask(() => {
@@ -181,6 +248,12 @@ function FragmentPage(props: {
         }
       }
     } catch (failure) {
+      console.debug('[fragment-update] fetch failed', {
+        ...trace,
+        aborted: controller.signal.aborted,
+        errorType: failure instanceof Error ? failure.name : typeof failure,
+      });
+
       if (!controller.signal.aborted && id === sourceId()) {
         setError(
           failure instanceof Error
@@ -189,6 +262,13 @@ function FragmentPage(props: {
         );
       }
     } finally {
+      if (controller.signal.aborted || id !== sourceId()) {
+        console.debug('[fragment-update] fetch superseded', {
+          ...trace,
+          aborted: controller.signal.aborted,
+        });
+      }
+
       request = undefined;
 
       if (!controller.signal.aborted) {
@@ -204,6 +284,29 @@ function FragmentPage(props: {
 
   createEffect(
     on(
+      () => props.id,
+      (id, previous) => {
+        batch(() => {
+          if (previous !== undefined) {
+            pages?.rekey(previous, id);
+          }
+
+          const seed = props.element.children;
+
+          if (!pages && seed !== undefined) {
+            appliedSourceId = id;
+            local.save(structuredClone(unwrap(seed)));
+          }
+
+          setPageId(id);
+        });
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
       () =>
         [
           canAutoLoad(),
@@ -211,11 +314,13 @@ function FragmentPage(props: {
           sourceId(),
         ] as const,
       ([allowed, auto, source], previous) => {
-        if (allowed && auto) {
-          void load(
-            source !== props.id ||
-              (previous !== undefined && previous[2] !== source),
-          );
+        const sourceChanged =
+          appliedSourceId !== undefined && appliedSourceId !== source;
+
+        const sourceSwitched = previous !== undefined && previous[2] !== source;
+
+        if (allowed && (auto || sourceChanged)) {
+          void load(sourceChanged || sourceSwitched || source !== props.id);
         }
       },
     ),
@@ -232,7 +337,7 @@ function FragmentPage(props: {
         : watchWebFragmentRefresh;
 
       onCleanup(
-        watch(key, (afterRefresh) => {
+        watch(key, (options) => {
           const alternate = variant();
           const auto = props.element.props?.fragmentAutoLoad === true;
 
@@ -240,11 +345,37 @@ function FragmentPage(props: {
             (auto && !canAutoLoad()) ||
             (!auto && nodes() === undefined && !request)
           ) {
+            console.debug('[fragment-update] refresh declined', {
+              key,
+              auto,
+              canAutoLoad: canAutoLoad(),
+              loaded: nodes() !== undefined,
+            });
+
             return false;
           }
 
-          if (afterRefresh) {
-            refreshCallbacks.push(afterRefresh);
+          if (
+            alternate &&
+            reveal &&
+            options?.variantRevealId === alternate.revealId
+          ) {
+            if (reveal.isRevealed(alternate.revealId)) {
+              void load(true);
+            } else {
+              // Changing the reveal selects the reader and lets the autoload effect start it.
+              reveal.reveal(alternate.revealId);
+            }
+
+            return true;
+          }
+
+          if (options?.afterRefresh) {
+            refreshCallbacks.push(options.afterRefresh);
+          }
+
+          if (options?.onApply) {
+            applyCallbacks.push(options.onApply);
           }
 
           if (alternate && sourceId() !== props.id) {
@@ -340,11 +471,21 @@ function FragmentPage(props: {
 }
 
 export function WebFragmentElement(props: WebFragmentElementProps) {
+  const slot = () => {
+    const id = props.element.props?.fragmentId;
+
+    if (!id) {
+      return undefined;
+    }
+
+    return props.element.renderKey ? `slot:${props.element.renderKey}` : id;
+  };
+
   return (
-    <Show keyed when={props.element.props?.fragmentId}>
-      {(id) => (
+    <Show keyed when={slot()}>
+      {(slotKey) => (
         <FragmentPage
-          id={id}
+          id={props.element.props?.fragmentId ?? slotKey}
           element={props.element}
           renderChild={props.renderChild}
         />

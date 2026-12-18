@@ -286,6 +286,12 @@ coalesce into a follow-up read. Opted-in tree pages reused from cache revalidate
 on remount because they may have missed a refresh while collapsed. If the
 fragment handle has expired, use the widget's normal refresh to get a new one.
 
+Give a fragment a stable `renderKey` to keep its mounted rows when its reader
+handle changes in a containing refresh. The handle identifies what to fetch,
+while the render key identifies the slot to reconcile. A newly seeded slot
+reconciles its supplied children immediately; a loaded lazy slot keeps its rows
+visible until the new response arrives.
+
 For an inline initial render without an extra fetch, put the initial nodes in
 the fragment's `children`. Later reads use the same slot and reconcile against
 those nodes. Register a reader that reads current data rather than recapturing
@@ -312,6 +318,14 @@ A command with `refreshFragmentKey` can also specify
 `revealAfterFragmentRefresh: { targetId, outputPattern }`. If command text
 matches the pattern, the widget reveals the target after applying the fragment
 response. Use it when a successful change creates or updates the reveal target.
+Set `loadVariantDirectly: true` on that hint to read the selected variant on
+the refresh itself when the target is mounted. When refreshing a containing
+slot instead, the client selects the variant in the same batch that applies
+the containing response.
+
+Set `hideRevealOnFragmentApply` to a reveal target ID to close a variant when
+the refreshed fragment is applied. This also works when the refresh targets
+the containing slot rather than the variant itself.
 
 An automatic fragment can declare `fragmentVariant: { revealId, fragmentId }`.
 A `reveal` action selects the alternate reader, and `hideReveal` or a refresh

@@ -34,6 +34,11 @@ export async function serveWebFragment(
   const read = readers.get(id);
 
   if (!read) {
+    debug('[fragment-update] fragment read rejected', {
+      fragment: id.slice(-12),
+      status: 404,
+    });
+
     return Response.json(
       { error: 'fragment_unavailable' },
       { status: 404, headers },
@@ -41,6 +46,11 @@ export async function serveWebFragment(
   }
 
   if (inFlight >= maxInFlight) {
+    debug('[fragment-update] fragment read rejected', {
+      fragment: id.slice(-12),
+      status: 429,
+    });
+
     return Response.json({ error: 'fragment_busy' }, { status: 429, headers });
   }
 
@@ -63,11 +73,22 @@ export async function serveWebFragment(
     });
 
     if (bytes > WEB_FRAGMENT_MAX_BYTES) {
+      debug('[fragment-update] fragment read rejected', {
+        fragment: id.slice(-12),
+        status: 413,
+      });
+
       return Response.json(
         { error: 'fragment_too_large' },
         { status: 413, headers },
       );
     }
+
+    debug('[fragment-update] fragment response ready', {
+      fragment: id.slice(-12),
+      status: 200,
+      nodes: fragment.nodes.length,
+    });
 
     return new Response(body, {
       headers: {
@@ -76,6 +97,11 @@ export async function serveWebFragment(
       },
     });
   } catch {
+    debug('[fragment-update] fragment read failed', {
+      fragment: id.slice(-12),
+      status: signal.aborted ? 503 : 500,
+    });
+
     return Response.json(
       { error: 'fragment_read_failed' },
       { status: signal.aborted ? 503 : 500, headers },

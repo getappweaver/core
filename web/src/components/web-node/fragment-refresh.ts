@@ -1,6 +1,12 @@
 import { createSignal } from 'solid-js';
 
-type RefreshListener = (afterRefresh?: () => void) => boolean | void;
+type FragmentRefreshOptions = {
+  afterRefresh: (() => void) | undefined;
+  onApply: (() => void) | undefined;
+  variantRevealId: string | undefined;
+};
+
+type RefreshListener = (options?: FragmentRefreshOptions) => boolean | void;
 const listenersByKey = new Map<string, Set<RefreshListener>>();
 const localListenersByKey = new Map<string, Set<RefreshListener>>();
 const [keys, setKeys] = createSignal<string[]>([]);
@@ -52,7 +58,7 @@ export function watchLocalWebFragmentRefresh(
 
 export function refreshWebFragment(
   key: string,
-  afterRefresh?: () => void,
+  options?: FragmentRefreshOptions,
 ): boolean {
   let handled = false;
 
@@ -60,7 +66,7 @@ export function refreshWebFragment(
     ...(listenersByKey.get(key) ?? []),
     ...(localListenersByKey.get(key) ?? []),
   ]) {
-    if (listener(afterRefresh) !== false) {
+    if (listener(options) !== false) {
       handled = true;
     }
   }

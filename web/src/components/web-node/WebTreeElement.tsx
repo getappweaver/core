@@ -386,20 +386,26 @@ export function WebTreeItemElement(props: WebTreeItemProps) {
             </Show>
             <Show when={summary()}>{(node) => props.renderChild(node())}</Show>
           </div>
-          <Show when={!hasActiveTextFilter() && (!hasChildren() || expanded())}>
-            <div class="web-tree-item-children is-children">
-              <Show when={lazyLoading() && body().length === 0}>
+          <Show
+            when={
+              hasActiveTextFilter()
+                ? hasChildren()
+                : !hasChildren() || expanded()
+            }
+          >
+            <div
+              class="web-tree-item-children is-children"
+              classList={{ 'is-filtered': hasActiveTextFilter() }}
+            >
+              <Show
+                when={
+                  !hasActiveTextFilter() && lazyLoading() && body().length === 0
+                }
+              >
                 <div class="web-tree-item-loading">
                   {props.element.props?.lazyLoadingLabel ?? 'Loading…'}
                 </div>
               </Show>
-              <WebFragmentAutoLoadContext.Provider value={allowFragmentLoad}>
-                <For each={body()}>{(child) => props.renderChild(child)}</For>
-              </WebFragmentAutoLoadContext.Provider>
-            </div>
-          </Show>
-          <Show when={hasChildren() && hasActiveTextFilter()}>
-            <div class="web-tree-item-children is-children is-filtered">
               <WebFragmentAutoLoadContext.Provider value={allowFragmentLoad}>
                 <For each={body()}>{(child) => props.renderChild(child)}</For>
               </WebFragmentAutoLoadContext.Provider>
@@ -454,6 +460,19 @@ export function WebTreeElement(props: WebTreeElementProps) {
 
   const fragmentPages = {
     get: (id: string) => loadedPages().get(id)?.get(),
+    rekey: (previousId: string, nextId: string) => {
+      const page = loadedPages().get(previousId);
+
+      if (page && previousId !== nextId) {
+        setLoadedPages((pages) => {
+          const next = new Map(pages);
+          next.delete(previousId);
+          next.set(nextId, page);
+
+          return next;
+        });
+      }
+    },
     save: (id: string, nodes: WebNode[]) => {
       const cached = loadedPages().get(id);
 

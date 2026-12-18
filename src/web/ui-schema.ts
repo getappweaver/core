@@ -199,11 +199,13 @@ export const WebActionSchema = z.discriminatedUnion('type', [
     /** Refresh a mounted fragment in this client after the command settles. */
     refreshFragmentKey: z.string().trim().min(1).max(256).optional(),
     fallbackRefreshFragmentKey: z.string().trim().min(1).max(256).optional(),
+    hideRevealOnFragmentApply: z.string().min(1).optional(),
     revealAfterFragmentRefresh: z
       .object({
         targetId: z.string().min(1),
         outputPattern: z.string().min(1).max(256),
         clearTreeFilter: z.literal(true).optional(),
+        loadVariantDirectly: z.literal(true).optional(),
       })
       .optional(),
     /** When `form`, open the timeline command form with prefilled args/options instead of running immediately. */

@@ -2611,11 +2611,28 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       onDone: () => {
         untrackRootRequest(requestId);
 
+        if (commandAction.refreshFragmentKey) {
+          console.debug('[fragment-update] command completed', {
+            requestId,
+            command: commandAction.command,
+            subcommand: commandAction.subcommand,
+            primary: commandAction.refreshFragmentKey,
+            fallback: commandAction.fallbackRefreshFragmentKey,
+            sameTimeline: sessionId === adapters.timelineId(),
+          });
+        }
+
         if (
           commandAction.refreshFragmentKey &&
           sessionId === adapters.timelineId()
         ) {
           const revealId = revealAfterRefresh;
+
+          const directVariant =
+            commandAction.revealAfterFragmentRefresh?.loadVariantDirectly ===
+            true;
+
+          const variantRevealId = directVariant ? revealId : undefined;
 
           const afterRefresh = revealId
             ? () => {
@@ -2625,18 +2642,45 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
               }
             : undefined;
 
-          if (
-            !refreshWebFragment(
-              commandAction.refreshFragmentKey,
-              afterRefresh,
-            ) &&
-            commandAction.fallbackRefreshFragmentKey
-          ) {
-            refreshWebFragment(
-              commandAction.fallbackRefreshFragmentKey,
-              afterRefresh,
-            );
-          }
+          const hideId = commandAction.hideRevealOnFragmentApply;
+
+          const onApply =
+            hideId || directVariant
+              ? () => {
+                  if (hideId && sessionId === adapters.timelineId()) {
+                    params?.hideRevealTarget?.(hideId);
+                  }
+
+                  if (directVariant) {
+                    afterRefresh?.();
+                  }
+                }
+              : undefined;
+
+          const refreshOptions = {
+            afterRefresh: directVariant ? undefined : afterRefresh,
+            onApply,
+            variantRevealId,
+          };
+
+          const primaryAccepted = refreshWebFragment(
+            commandAction.refreshFragmentKey,
+            refreshOptions,
+          );
+
+          const fallbackAccepted =
+            !primaryAccepted && commandAction.fallbackRefreshFragmentKey
+              ? refreshWebFragment(
+                  commandAction.fallbackRefreshFragmentKey,
+                  refreshOptions,
+                )
+              : null;
+
+          console.debug('[fragment-update] refresh dispatched', {
+            requestId,
+            primaryAccepted,
+            fallbackAccepted,
+          });
         }
 
         params?.onCommandSettled?.(null);

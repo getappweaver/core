@@ -810,6 +810,8 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
                                             revealTarget:
                                               params?.revealTarget ??
                                               revealContext.reveal,
+                                            hideRevealTarget:
+                                              revealContext.hideReveal,
                                             getWebRoot: () => currentRoot,
                                             applyOptimisticMutations:
                                               applyLocalOptimisticMutations,
