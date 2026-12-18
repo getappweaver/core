@@ -1041,6 +1041,13 @@ function createSessionLauncher(
   const available = (model: { availability: { status: string } }) =>
     model.availability.status === 'available';
 
+  const snapshot = ({ backend, modelSourceId }: PluginSessionModelQuery) =>
+    models.getSnapshot(
+      workspace,
+      backend ?? 'opencode',
+      modelSourceId ?? undefined,
+    );
+
   return {
     listModels: async (query) =>
       (await snapshot(query)).models
@@ -1063,13 +1070,6 @@ function createSessionLauncher(
 
       if (
         !catalog.models.some(
-  const snapshot = ({ backend, modelSourceId }: PluginSessionModelQuery) =>
-    models.getSnapshot(
-      workspace,
-      backend ?? 'opencode',
-      modelSourceId ?? undefined,
-    );
-
           (model) => model.id === modelId && available(model),
         )
       ) {
@@ -1096,6 +1096,14 @@ function createSessionLauncher(
       });
 
       assertWorkspace();
+
+      setSessionModelSelection({
+        db: ctx.seenDb,
+        sessionId,
+        providerId: catalog.providerId,
+        modelId,
+      });
+
       bindSession(sessionId);
       notifySessionTitleUpdated(ctx.seenDb);
 
@@ -1110,14 +1118,6 @@ function createSessionLauncher(
           sessionId,
           content,
         },
-      });
-
-
-      setSessionModelSelection({
-        db: ctx.seenDb,
-        sessionId,
-        providerId: catalog.providerId,
-        modelId,
       });
 
       return sessionId;

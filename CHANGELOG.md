@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.14.1] - 2026-12-18
+
+- fix: retain session launcher initialization order (1d07cd79)
+
 ## [v15.14.0] - 2026-12-18
 
-- feat: remember model selection per session (76b843ed)
+- feat: remember model selection per session (63bb6103)
 
 ## [v15.13.3] - 2026-12-18
 
