@@ -451,10 +451,18 @@ async function buildAiUsagesRepresentation(
   const backend = getAgentBackend(ctx.seenDb);
   const workspace = getWorkspaceTarget(ctx.seenDb);
 
-  const snapshot = await createModelSourceCoordinator(ctx.seenDb).getSnapshot(
-    workspace,
-    backend,
-  );
+  const coordinator = createModelSourceCoordinator(ctx.seenDb);
+
+  // Mirror `ai model`/`ai models`: a web session may pin its own model, so
+  // the effective model must come from that session's sticky selection, not
+  // only from the workspace-global selection.
+  const snapshot = ctx.sessionId
+    ? await coordinator.getSnapshotForSession({
+        workspaceTarget: workspace,
+        backend,
+        sessionId: ctx.sessionId,
+      })
+    : await coordinator.getSnapshot(workspace, backend);
 
   const modelSourceId = snapshot.providerId;
   const modelSourceTitle = snapshot.state.title;
@@ -500,6 +508,23 @@ async function buildAiUsagesRepresentation(
   const fetcher = OPENCODE_PROVIDER_USAGE_FETCHERS[provider];
 
   if (!fetcher) {
+    // ChatGPT rate-limit windows belong to the signed-in OpenAI account, not
+    // to whichever model this session (or the workspace default) currently
+    // selects. When an OpenAI OAuth account is available, show its usage
+    // even if the active model is not openai/* in this session.
+    const openaiEntry = readOpenCodeProviderEntry('openai');
+    const openaiFetcher = OPENCODE_PROVIDER_USAGE_FETCHERS['openai'];
+
+    if (openaiFetcher && openaiEntry?.access && openaiEntry.type !== 'api') {
+      return openaiFetcher({
+        backend,
+        modelSourceId,
+        modelSourceTitle,
+        modelId: 'openai (ChatGPT account)',
+        provider: 'openai',
+      });
+    }
+
     return buildUnavailable({
       backend,
       modelSourceId,

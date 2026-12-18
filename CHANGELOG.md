@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.16.3] - 2026-12-18
+
+- fix: resolve usage from the session model or ChatGPT account (83a3cd25)
+
 ## [v15.16.2] - 2026-12-18
 
-- fix: forward CLI fragment invalidations to the web host (39c42875)
+- fix: forward CLI fragment invalidations to the web host (c083924f)
 
 ## [v15.16.1] - 2026-12-18
 
