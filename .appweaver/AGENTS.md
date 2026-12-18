@@ -228,6 +228,7 @@ When the bot runs in `agent` mode after an implementation/change request:
 
 - Do not add unit, regression, integration, or end-to-end tests unless the user explicitly asks for them.
 - Do not run test commands unless the user explicitly asks for them.
+- If a bug only appears with real workspace state, use the [data-dependent bug workflow](../CONTRIBUTING.md#reproducing-data-dependent-bugs). With the user's permission, replay the affected state from a read-only snapshot, then reduce the failure to a synthetic regression. Keep live data out of committed fixtures and bug reports.
 - A narrowly scoped one-off check, such as `bun -e '...'`, is allowed only when it directly validates the change and is more practical than manual inspection. Do not use it as a default verification step.
 - Do not try to smoke-test AppWeaver in a regular Chrome/browser session. Authenticated AppWeaver flows require the user's Nostr account through a browser extension or connected bunker. Only perform browser testing when the user explicitly confirms that an authenticated browser context is available; otherwise rely on static checks and ask the user to verify authenticated behavior.
 

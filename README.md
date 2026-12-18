@@ -288,6 +288,7 @@ For app/plugin development, see [PLUGINS.md](PLUGINS.md).
 ## Troubleshooting
 
 - **No setup page opens**: Copy the full setup URL from the terminal or Docker logs into your browser. Confirm port `5551` is reachable locally.
+- **A bug only happens with your data**: See [Reproducing data-dependent bugs](CONTRIBUTING.md#reproducing-data-dependent-bugs) for a local replay and bug-reporting workflow.
 - **A dependency is missing**: Install it, restart AppWeaver, then reload setup. Setup checks the server process `PATH`.
 - **Nostr DMs do not arrive**: Confirm `BOT_RELAYS` matches the relay URLs your Nostr client uses for encrypted DMs. Some relays require NIP-42 AUTH.
 - **No ready DM**: Check relay connectivity and your master pubkey. You can disable ready DMs with `READY_ENABLED=0`.

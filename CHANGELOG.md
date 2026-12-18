@@ -4,10 +4,14 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.13.3] - 2026-12-18
+
+- docs: document data-dependent bug reproduction (312ff20c)
+
 ## [v15.13.2] - 2026-12-15
 
 - chore: checkpoint session-linked drafts --patch (f8f16381)
-- fix: keep command palette closed on composer paste (2d74ec31)
+- fix: keep command palette closed on composer paste (fe69e712)
 
 ## [v15.13.1] - 2026-12-13
 
