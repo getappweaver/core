@@ -85,7 +85,11 @@ import {
 import { BACKGROUND_COMMAND_STATUS_MARKER } from './command-status';
 import { getComposerAiState, type ComposerAiState } from './composer-ai-state';
 import { executeBuiltinCommand, executeBuiltinJsonCommand } from './execute';
-import { watchFragmentInvalidations } from './fragment-invalidations';
+import {
+  INTERNAL_PUBSUB_PATH,
+  publishFragmentInvalidation,
+  watchFragmentInvalidations,
+} from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
 import type { WebRouteContext } from './routes';
 import {
@@ -115,6 +119,7 @@ import {
   formatWebSocketClientParseFailure,
   type JsonCommandClientMessage,
   type ListCapabilityProvidersClientMessage,
+  PublishFragmentInvalidationsClientMessageSchema,
   type LoadTimelineBeforeClientMessage,
   type LoadTimelineClientMessage,
   type RunCapabilityClientMessage,
@@ -134,6 +139,10 @@ export type WebSocketData = {
   interventionBridge: InterventionBridge | null;
   /** Set from NIP-98 on HTTP upgrade and/or first `authenticate` message. */
   nip98Authenticated: boolean;
+  /** Upgraded on the internal pubsub path; must still authenticate as the bot. */
+  internalPubsub?: boolean;
+  /** Authenticated internal publisher (bot-key NIP-98 on the internal path). */
+  internalPublisher?: boolean;
   /** Demo sessions are intentionally restricted; they are not full backend auth. */
   demoAuthenticated: boolean;
   /** Stable identity for interactive-payment concurrency on this browser connection. */
@@ -2104,6 +2113,74 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
           return;
         }
 
+        if (ws.data.internalPubsub) {
+          if (!ws.data.internalPublisher) {
+            const authTry = AuthenticateClientMessageSchema.safeParse(payload);
+
+            // `ctx.botPubkey` is derived from the bot secret at startup;
+            // `config.botPubkey` alone is null unless BOT_PUBKEY is set.
+            const botPubkey = ctx.botPubkey ?? ctx.config.botPubkey;
+
+            const nip =
+              authTry.success && botPubkey
+                ? verifyNip98Authorization({
+                    authorizationHeader: authTry.data.authorization,
+                    pathname: INTERNAL_PUBSUB_PATH,
+                    requestMethod: 'GET',
+                    // Bot key is accepted on this endpoint only; the
+                    // token's url/method tags bind it to this path.
+                    expectedPubkey: botPubkey,
+                  })
+                : null;
+
+            if (!authTry.success || !nip?.ok) {
+              sendMessage(
+                ws,
+                createErrorMessage({
+                  requestId: authTry.success
+                    ? authTry.data.requestId
+                    : 'unknown',
+                  message: `unauthorized:${nip && !nip.ok ? nip.reason : 'invalid_auth'}`,
+                }),
+              );
+
+              ws.close();
+
+              return;
+            }
+
+            ws.data.internalPublisher = true;
+            sendMessage(ws, createDoneMessage(authTry.data.requestId));
+
+            return;
+          }
+
+          const parsed =
+            PublishFragmentInvalidationsClientMessageSchema.safeParse(payload);
+
+          if (!parsed.success) {
+            sendMessage(
+              ws,
+              createErrorMessage({
+                requestId: 'unknown',
+                message: 'invalid_publish',
+              }),
+            );
+
+            ws.close();
+
+            return;
+          }
+
+          for (const key of parsed.data.keys) {
+            publishFragmentInvalidation(key);
+          }
+
+          sendMessage(ws, createDoneMessage(parsed.data.requestId));
+
+          return;
+        }
+
         if (!ws.data.nip98Authenticated) {
           const authTry = AuthenticateClientMessageSchema.safeParse(payload);
 
@@ -2137,7 +2214,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
                 authorizationHeader: authTry.data.authorization,
                 pathname: '/ws',
                 requestMethod: 'GET',
-                masterPubkey: ctx.config.masterPubkey,
+                expectedPubkey: ctx.config.masterPubkey,
               });
 
           if (!nip.ok) {

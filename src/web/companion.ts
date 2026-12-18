@@ -707,7 +707,7 @@ export function startCompanion({
         authorizationHeader: authorization,
         pathname: path,
         requestMethod: req.method,
-        masterPubkey: owner,
+        expectedPubkey: owner,
       }).ok
     ) {
       return reject();

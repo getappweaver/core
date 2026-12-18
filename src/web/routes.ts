@@ -624,7 +624,7 @@ function verifyNip98Auth(params: VerifyNip98AuthParams): Response | null {
     authorizationHeader: req.headers.get('Authorization'),
     pathname: new URL(req.url).pathname,
     requestMethod: req.method,
-    masterPubkey,
+    expectedPubkey: masterPubkey,
   });
 
   if (result.ok) {

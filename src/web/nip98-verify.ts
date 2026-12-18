@@ -13,7 +13,8 @@ export type VerifyNip98AuthorizationParams = {
   /** Request pathname, e.g. `/ws` or `/api/commands`. */
   pathname: string;
   requestMethod: string;
-  masterPubkey: string;
+  /** Only this pubkey is accepted; the token's url/method tags must also match. */
+  expectedPubkey: string;
 };
 
 export type VerifyNip98AuthorizationResult =
@@ -22,7 +23,8 @@ export type VerifyNip98AuthorizationResult =
 export function verifyNip98Authorization(
   params: VerifyNip98AuthorizationParams,
 ): VerifyNip98AuthorizationResult {
-  const { authorizationHeader, pathname, requestMethod, masterPubkey } = params;
+  const { authorizationHeader, pathname, requestMethod, expectedPubkey } =
+    params;
 
   if (!authorizationHeader?.startsWith('Nostr ')) {
     return { ok: false, reason: 'missing_auth_header' };
@@ -45,7 +47,7 @@ export function verifyNip98Authorization(
     return { ok: false, reason: 'wrong_kind' };
   }
 
-  if (event.pubkey !== masterPubkey) {
+  if (event.pubkey !== expectedPubkey) {
     return { ok: false, reason: 'wrong_pubkey' };
   }
 

@@ -14,6 +14,7 @@ import {
 import type { CoreUpdateChecker } from '@src/core/update-check';
 import type { CoreDb } from '@src/db';
 import { getInterventionMode } from '@src/db';
+import { isDemoMode } from '@src/demo-mode';
 import type { BotConfig } from '@src/env';
 import { log } from '@src/logger';
 import type { NostrResolutionService } from '@src/nostr/resolution-service';
@@ -26,6 +27,10 @@ import type { WalletDb } from '@src/wallet/db';
 import { readCompanionConfig, startCompanion } from './companion';
 import { isCompanionEnabled } from './companion-defaults';
 import { loadCompanionUi } from './companion-ui';
+import {
+  INTERNAL_PUBSUB_PATH,
+  markFragmentHubAsServer,
+} from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
 import { createWebFetchHandler, type WebRouteContext } from './routes';
 import { createWebSocketHandler } from './ws';
@@ -233,6 +238,8 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
     return;
   }
 
+  markFragmentHubAsServer();
+
   const host = resolveHost(options.host);
   const port = resolvePort(options.port);
 
@@ -316,12 +323,39 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
           return handleOpencodeInterventionRequest(req);
         }
 
+        if (url.pathname === INTERNAL_PUBSUB_PATH) {
+          const peer = server.requestIP(req)?.address;
+
+          const local =
+            peer === '127.0.0.1' ||
+            peer === '::1' ||
+            peer === '::ffff:127.0.0.1';
+
+          if (!local || isDemoMode()) {
+            return new Response('Not found', { status: 404 });
+          }
+
+          const upgraded = server.upgrade(req, {
+            data: {
+              ...socketData(),
+              internalPubsub: true,
+              internalPublisher: false,
+            },
+          });
+
+          if (upgraded) {
+            return;
+          }
+
+          return new Response('WebSocket upgrade failed', { status: 500 });
+        }
+
         if (url.pathname === '/ws') {
           const nip98 = verifyNip98Authorization({
             authorizationHeader: req.headers.get('Authorization'),
             pathname: url.pathname,
             requestMethod: req.method,
-            masterPubkey: options.config.masterPubkey,
+            expectedPubkey: options.config.masterPubkey,
           });
 
           const upgraded = server.upgrade(req, {

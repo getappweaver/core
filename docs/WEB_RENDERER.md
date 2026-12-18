@@ -342,6 +342,19 @@ the widget is hidden, busy, or being edited. A deferred invalidation is retried
 on visibility, focus, or command state changes, without a retry timer. Keep
 ordinary row updates on fragment keys to avoid fetching the full widget.
 
+Publishers call `publishFragmentInvalidation(key)` (`src/web/fragment-invalidations.ts`).
+In the bot process this dispatches in-memory only. In other local processes
+(e.g. the agent CLI, which runs plugin tool calls in a subprocess), keys are
+queued and forwarded best-effort to the loopback internal pubsub endpoint
+(`/internal/pubsub` on the web server): the server checks the socket peer is
+loopback before upgrading, and the CLI authenticates with a bot-key
+NIP-98 token scoped to that path only (the bot pubkey is accepted nowhere
+else; browser/`/api/*` endpoints remain master-only), and the server feeds
+the keys into the same hub. When the bot is unreachable the publish is
+dropped silently — invalidation is a UI refresh hint and must never fail or
+stall the underlying mutation. The CLI flushes once after each tool call
+(`flushPendingFragmentInvalidations` in `src/web/internal-pubsub-client.ts`).
+
 ## Scoped styles (Shadow DOM)
 
 Command web UIs (`WebNodeRoot`, `kind: 'ui'`) render inside a **Shadow DOM** island on the web client. Shared primitives (`.web-node`, `.web-button`, tree, overflow menu, tone utilities, etc.) come from a **base stylesheet** injected automatically; optional **`stylesheets`** on the root payload add presentation-only CSS scoped to that render.

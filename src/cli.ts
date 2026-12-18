@@ -30,6 +30,7 @@ import {
   getAppWeaverSessionWorkspace,
   renameAppWeaverSession,
 } from './session';
+import { flushPendingFragmentInvalidations } from './web/internal-pubsub-client';
 import { ensureOpencodeParentWorkspaceAssets } from './workspace-assets';
 
 type CliArgs = {
@@ -330,6 +331,12 @@ async function main(): Promise<void> {
       attachUrl: process.env.BOT_OPENCODE_SERVE_URL ?? null,
     });
 
+    const flushInvalidations = () =>
+      flushPendingFragmentInvalidations({
+        botKeyHex: config.botKeyHex,
+        timeoutMs: 1000,
+      });
+
     const result = await aiDefinition.executeTool({
       alias,
       prefix,
@@ -342,6 +349,10 @@ async function main(): Promise<void> {
         getWotScore(coreDb, pubkey, rootPubkey),
       sessionId,
     });
+
+    // Forward fragment invalidations queued during the tool call to the
+    // bot web server (best-effort; never fails the tool call).
+    await flushInvalidations();
 
     if (alias === 'bm' && toolName === 'published_search') {
       writeCliLog({

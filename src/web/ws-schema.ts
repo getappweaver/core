@@ -52,6 +52,13 @@ export const AuthenticateClientMessageSchema = z.object({
   authorization: z.string().min(1),
 });
 
+/** Internal loopback publishers only; authorized with the bot key on `/internal/pubsub`. */
+export const PublishFragmentInvalidationsClientMessageSchema = z.object({
+  type: z.literal('publish_fragment_invalidations'),
+  requestId: RequestIdSchema,
+  keys: z.array(z.string().trim().min(1).max(256)).min(1).max(256),
+});
+
 export const RequestCommandsClientMessageSchema = z.object({
   type: z.literal('request_commands'),
   requestId: RequestIdSchema,
@@ -322,6 +329,7 @@ export const WebSocketClientMessageSchema = z.discriminatedUnion('type', [
     keys: z.array(z.string().trim().min(1).max(256)).max(4096),
   }),
   AuthenticateClientMessageSchema,
+  PublishFragmentInvalidationsClientMessageSchema,
   RequestCommandsClientMessageSchema,
   RequestComposerAiStateClientMessageSchema,
   CompactSessionClientMessageSchema,
