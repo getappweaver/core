@@ -2912,6 +2912,8 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     };
 
     if (isTaskbar) {
+      adapters.onOpenTaskbar?.();
+
       adapters.setTaskbarDockResult({
         command,
         subcommand: subcommand.name,

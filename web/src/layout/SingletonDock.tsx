@@ -29,6 +29,7 @@ export type DockedWidgetCard = {
 };
 
 type SingletonDockProps = {
+  overlay: { open: boolean; close: () => void } | null;
   taskbarWidgets: Accessor<TaskbarWidget[]>;
   dockedWidgetCards: Accessor<DockedWidgetCard[]>;
   taskbarSingletonByKey: Accessor<Record<string, SingletonWidgetEntry>>;
@@ -56,6 +57,52 @@ type SingletonDockProps = {
 };
 
 export function SingletonDock(props: SingletonDockProps): JSX.Element {
+  let gesture: { x: number; y: number } | null = null;
+
+  function startSwipe(event: TouchEvent): void {
+    gesture = null;
+
+    if (!props.overlay?.open || event.touches.length !== 1) {
+      return;
+    }
+
+    for (const target of event.composedPath()) {
+      if (target === event.currentTarget) {
+        break;
+      }
+
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.classList.contains('widget-icon-strip') ||
+          target.matches('input, textarea, select, [draggable="true"]') ||
+          (target.scrollWidth > target.clientWidth &&
+            /^(auto|scroll)$/.test(getComputedStyle(target).overflowX)))
+      ) {
+        return;
+      }
+    }
+
+    const touch = event.touches[0];
+    gesture = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function endSwipe(event: TouchEvent): void {
+    const start = gesture;
+    gesture = null;
+
+    if (!start || event.touches.length !== 0) {
+      return;
+    }
+
+    const touch = event.changedTouches[0];
+    const left = start.x - touch.clientX;
+
+    if (left >= 72 && left > 1.5 * Math.abs(touch.clientY - start.y)) {
+      props.overlay?.close();
+    }
+  }
+
   const dockCardKeys = createMemo(() =>
     props.dockedWidgetCards().map((card) => card.key),
   );
@@ -69,10 +116,36 @@ export function SingletonDock(props: SingletonDockProps): JSX.Element {
 
   return (
     <>
-      <aside class="singleton-dock" aria-label="Singleton widgets">
+      <aside
+        class="singleton-dock"
+        classList={{
+          'singleton-dock--overlay': props.overlay !== null,
+          'singleton-dock--open': props.overlay?.open === true,
+        }}
+        role={props.overlay ? 'dialog' : undefined}
+        aria-modal={props.overlay?.open || undefined}
+        aria-label="Widgets"
+        id={props.overlay ? 'companion-widget-dock' : undefined}
+        inert={props.overlay?.open === false}
+        onTouchStart={startSwipe}
+        onTouchEnd={endSwipe}
+        onTouchCancel={() => (gesture = null)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented) {
+            props.overlay?.close();
+          }
+        }}
+      >
         <div class="singleton-dock__header">
-          <span>Widgets</span>
-          <div class="singleton-dock__buttons" role="toolbar">
+          <Show when={!props.overlay}>
+            <span>Widgets</span>
+          </Show>
+          <div
+            class="singleton-dock__buttons"
+            classList={{ 'widget-icon-strip': props.overlay !== null }}
+            role="toolbar"
+            aria-label="Apps"
+          >
             <For each={props.taskbarWidgets()}>
               {(widget) => {
                 const key = () =>
@@ -106,6 +179,7 @@ export function SingletonDock(props: SingletonDockProps): JSX.Element {
                           src={url()}
                           alt=""
                           aria-hidden="true"
+                          draggable={false}
                         />
                       )}
                     </Show>
@@ -114,6 +188,16 @@ export function SingletonDock(props: SingletonDockProps): JSX.Element {
               }}
             </For>
           </div>
+          <Show when={props.overlay}>
+            <button
+              type="button"
+              class="close-btn"
+              aria-label="Close"
+              onClick={() => props.overlay?.close()}
+            >
+              ✕
+            </button>
+          </Show>
         </div>
         <div class="singleton-dock__cards">
           <Show

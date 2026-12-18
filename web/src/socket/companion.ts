@@ -35,6 +35,7 @@ const [connectionControlsReady, setConnectionControlsReady] =
 const [connectionCopied, setConnectionCopied] = createSignal(false);
 export { connection, connectionControlsReady, connectionCopied };
 let port: MessagePort | null = null;
+let backHandler: (() => void) | null = null;
 let nextId = 0;
 let uiRendered = false;
 
@@ -98,6 +99,27 @@ export function companionApkAction(action: 'check' | 'download'): void {
 export function markCompanionUiRendered() {
   uiRendered = true;
   port?.postMessage(JSON.stringify({ type: 'ui_ready' }));
+  syncBackHandler();
+}
+
+function syncBackHandler(): void {
+  if (uiRendered) {
+    port?.postMessage(
+      JSON.stringify({ type: 'back_handler', enabled: backHandler !== null }),
+    );
+  }
+}
+
+export function onCompanionBack(handler: () => void): () => void {
+  backHandler = handler;
+  syncBackHandler();
+
+  return () => {
+    if (backHandler === handler) {
+      backHandler = null;
+      syncBackHandler();
+    }
+  };
 }
 
 if (isAndroidCompanion) {
@@ -120,6 +142,10 @@ if (isAndroidCompanion) {
 
       if (type === 'ready') {
         setCompanionReady(data === 'true');
+      }
+
+      if (type === 'back') {
+        backHandler?.();
       }
 
       if (type === 'fragment_bridge') {
@@ -170,6 +196,7 @@ if (isAndroidCompanion) {
 
     if (uiRendered) {
       port.postMessage(JSON.stringify({ type: 'ui_ready' }));
+      syncBackHandler();
     }
 
     port.postMessage(JSON.stringify({ type: 'connection_state' }));

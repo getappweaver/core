@@ -43,6 +43,15 @@ doesn’t work, open **FIPS connection** and copy the connection history for
 troubleshooting. If pairing fails at home, try putting both devices on the same
 Wi-Fi network and generate a fresh pairing QR.
 
+## Open widgets while chatting
+
+Tap **Widgets** in the toolbar, or use Android's Back gesture on Companion
+0.1.22 or newer. The dock slides in from the left and keeps multiple widgets
+open for the current chat session. Swipe left across the dock or tap **Close**
+to return to chat; the widgets stay open, and chat keeps streaming behind the
+dock. Pressing Back again also dismisses the dock. Swipe along the icon row to
+reach more apps; that swipe scrolls the row rather than closing the dock.
+
 ## Update or unlink the app
 
 - **Update the app:** Get the recommended APK from **Account menu → Android
@@ -55,9 +64,11 @@ Wi-Fi network and generate a fresh pairing QR.
   UI when it is newer than its cached host UI.
 - **Update the interface:** If the phone offers **Update UI**, tap it to refresh
   the interface from your host. This is separate from installing a new APK.
-  On a connected phone, use **FIPS connection → Check host UI** to see whether
-  the host needs to **Build UI** or **Restart host**. After a restart, tap
-  **Connect** to check for the UI update. These controls are also available on
+  On a connected phone, use **FIPS connection → Check host UI** to pick up a
+  rebuilt bundle for the running host version without restarting the host.
+  On Companion 0.1.23 and newer, the same check refreshes the phone's update
+  offer without tapping **Connect** again. A newer host version still needs a
+  restart. Host build and restart controls are also available on
   the desktop under **Android App → Companion UI**.
   If the download fails, copy the history from **FIPS connection** to share the
   failure details. The current interface stays in place.

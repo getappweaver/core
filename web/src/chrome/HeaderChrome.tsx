@@ -49,6 +49,7 @@ type HeaderChromeProps = {
   onEnablePiperTts?: () => void;
   onOpenNostrSearchRelays: () => void;
   onOpenSearch?: () => void;
+  onOpenWidgetDock?: () => void;
   notifications?: { count: number; open: () => void };
   onOpenLayoutSettings?: () => void;
   onRestartBot: () => void;
@@ -254,7 +255,25 @@ export function HeaderChrome(props: HeaderChromeProps): JSX.Element {
         </a>
       </h1>
       <div class="topbar-actions">
-        <div class="topbar-widgets-scroll" role="group" aria-label="Apps">
+        <Show when={props.onOpenWidgetDock}>
+          <WebButton
+            id="companion-widget-dock-button"
+            type="button"
+            class="connect-btn topbar-menu-btn topbar-icon-btn"
+            aria-label="Widgets"
+            aria-haspopup="dialog"
+            aria-controls="companion-widget-dock"
+            title="Widgets"
+            onClick={props.onOpenWidgetDock}
+          >
+            <IconGlyph fallback="widget" />
+          </WebButton>
+        </Show>
+        <div
+          class="topbar-widgets-scroll widget-icon-strip"
+          role="group"
+          aria-label="Apps"
+        >
           <div class="topbar-actions-left">
             <For each={props.rightWidgets()}>
               {(widget) => (

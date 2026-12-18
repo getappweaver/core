@@ -316,6 +316,25 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 
 ### 3. Run the shared AppWeaver client
 
+- [x] Reuse the desktop widget dock as an Android slide-over; keep chat mounted
+  and preserve open widgets when dismissed. Provide toolbar and swipe controls.
+- [x] Route Android system Back to the dock over the existing WebView bridge,
+  retaining stock Back behavior for UI bundles that do not register a handler.
+  The Companion UI and unsigned ARM64 release APK (0.1.22, versionCode 23)
+  built successfully; the APK contains the bundled UI and FIPS JNI library.
+- [ ] Qualify one signed APK on a paired phone: open with Back, dismiss with a
+  left swipe, reopen multiple widgets during a streaming reply, and check that
+  the keyboard dismisses before Back reaches the dock.
+- [ ] On a paired phone after applying the host UI update, confirm the compact
+  icon strip stays on one row, offscreen apps are reachable by scrolling, and
+  swiping the strip does not close the dock.
+- [x] Refresh the running host's same-version bundle and the phone's update
+  offer from **Check host UI**, without restarting or reconnecting. Targeted
+  host lint and Android release Kotlin compilation passed.
+- [ ] On a paired phone, verify a same-version rebuild appears after **Check
+  host UI** while chat stays connected, and a newer host version still prompts
+  for a restart.
+
 - [x] Bundle `web/` assets in the APK and serve them from an isolated WebView
   origin. Built the native-target web bundle and signed ARM64 debug APK; checked
   the package contains the client HTML, JS, CSS, and FIPS JNI library without a

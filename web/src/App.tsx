@@ -8,6 +8,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from 'solid-js';
 
 import type { ResourceAddress } from '@src/capabilities/resource-view.v1';
@@ -90,7 +91,12 @@ import { registerWebPushNotifications } from './register-web-push';
 import { hasActivePluginInstallRestartStatus } from './restartStatus';
 import { UniversalSearch } from './search/UniversalSearch';
 import { SetupView } from './setup/SetupView';
-import { companionReady, isAndroidCompanion } from './socket/companion';
+import {
+  companionReady,
+  isAndroidCompanion,
+  onCompanionBack,
+} from './socket/companion';
+import { splitCommandOutput } from './socket/dispatch';
 import { useSocket } from './socket/useSocket';
 import { getStoryDomTarget } from './story/dom-targets';
 import {
@@ -507,9 +513,34 @@ function AppInner(): JSX.Element {
   let composerResizeState: ComposerResizeState | null = null;
   const dockCardElements = new Map<string, HTMLElement>();
 
+  const [companionDockOpen, setCompanionDockOpen] = createSignal(false);
+
+  // Closing the Companion drawer must not send its widgets back to the timeline.
   const dockVisible = createMemo(
-    () => desktopLayoutEnabled() && layoutPrefs().dockPosition !== 'hidden',
+    () =>
+      isAndroidCompanion ||
+      (desktopLayoutEnabled() && layoutPrefs().dockPosition !== 'hidden'),
   );
+
+  function openCompanionDock(): void {
+    if (companionDockOpen()) {
+      return;
+    }
+
+    setCompanionDockOpen(true);
+
+    document
+      .querySelector<HTMLButtonElement>('#companion-widget-dock .close-btn')
+      ?.focus({ preventScroll: true });
+  }
+
+  function closeCompanionDock(): void {
+    setCompanionDockOpen(false);
+
+    document
+      .getElementById('companion-widget-dock-button')
+      ?.focus({ preventScroll: true });
+  }
 
   const appendSystemMessage = (text: string): void => {
     appendSystemMessageToTimeline(setTimeline, createId, text);
@@ -1753,6 +1784,10 @@ function AppInner(): JSX.Element {
     subcommand: string;
     label: string;
   }): Promise<void> {
+    if (isAndroidCompanion) {
+      openCompanionDock();
+    }
+
     const key = taskbarDockKey(widget.command, widget.subcommand);
 
     if (canStorySandboxHandleCommand(widget.command, widget.subcommand)) {
@@ -2982,6 +3017,7 @@ function AppInner(): JSX.Element {
     runOpenCommandFormFromWebCommand: (action) =>
       openCommandFormFromWebCommand(action),
     isTaskbarSubcommand,
+    onOpenTaskbar: isAndroidCompanion ? openCompanionDock : null,
     getTaskbarDockValues,
     setTaskbarDockResult,
   });
@@ -3320,14 +3356,19 @@ function AppInner(): JSX.Element {
   createEffect(() => {
     const key = expandedDockWidgetKeys().at(-1) ?? null;
 
-    if (!key || !dockVisible() || isEmbeddedWebDemoMode()) {
+    if (
+      !key ||
+      !dockVisible() ||
+      isEmbeddedWebDemoMode() ||
+      (isAndroidCompanion && !untrack(companionDockOpen))
+    ) {
       return;
     }
 
     requestAnimationFrame(() => {
       const el = dockCardElements.get(key);
 
-      if (!el) {
+      if (!el || (isAndroidCompanion && !companionDockOpen())) {
         return;
       }
 
@@ -3407,6 +3448,18 @@ function AppInner(): JSX.Element {
   });
 
   onMount(() => {
+    if (isAndroidCompanion) {
+      onCleanup(
+        onCompanionBack(() => {
+          if (companionDockOpen()) {
+            closeCompanionDock();
+          } else {
+            openCompanionDock();
+          }
+        }),
+      );
+    }
+
     const desktopLayoutQuery = window.matchMedia('(min-width: 900px)');
     const touchPrimaryQuery = window.matchMedia('(pointer: coarse)');
 
@@ -3796,14 +3849,21 @@ function AppInner(): JSX.Element {
       <div
         class="workspace-shell"
         classList={{
-          'workspace-shell--dock-left': layoutPrefs().dockPosition === 'left',
-          'workspace-shell--dock-right': layoutPrefs().dockPosition === 'right',
+          'workspace-shell--dock-left':
+            !isAndroidCompanion && layoutPrefs().dockPosition === 'left',
+          'workspace-shell--dock-right':
+            !isAndroidCompanion && layoutPrefs().dockPosition === 'right',
           'workspace-shell--dock-hidden':
-            layoutPrefs().dockPosition === 'hidden',
+            isAndroidCompanion || layoutPrefs().dockPosition === 'hidden',
         }}
       >
         <Show when={dockVisible()}>
           <SingletonDock
+            overlay={
+              isAndroidCompanion
+                ? { open: companionDockOpen(), close: closeCompanionDock }
+                : null
+            }
             taskbarWidgets={taskbarWidgets}
             dockedWidgetCards={dockedWidgetCards}
             taskbarSingletonByKey={taskbarSingletonByKey}
@@ -3814,7 +3874,9 @@ function AppInner(): JSX.Element {
 
               return state.status === 'connected' ? state.pubkey : null;
             }}
-            dockResizable={() => layoutPrefs().dockResizable}
+            dockResizable={() =>
+              !isAndroidCompanion && layoutPrefs().dockResizable
+            }
             taskbarDockKey={taskbarDockKey}
             onToggleTaskbarWidget={(widget) => void toggleTaskbarWidget(widget)}
             onDockCardElement={(key, el) => {
@@ -3836,7 +3898,7 @@ function AppInner(): JSX.Element {
             onStartDockResize={startDockResize}
           />
         </Show>
-        <div class="workspace-main">
+        <div class="workspace-main" inert={companionDockOpen()}>
           <HeaderChrome
             widgets={visibleHeaderChromeWidgets}
             rightWidgets={rightChromeWidgets}
@@ -3881,6 +3943,9 @@ function AppInner(): JSX.Element {
             }}
             onOpenNostrSearchRelays={() => setNostrSearchRelaysOpen(true)}
             onOpenSearch={() => setUniversalSearchOpen(true)}
+            onOpenWidgetDock={
+              isAndroidCompanion ? openCompanionDock : undefined
+            }
             notifications={
               notificationInbox() && wsConnected()
                 ? {
@@ -3899,7 +3964,9 @@ function AppInner(): JSX.Element {
               isAndroidCompanion ? () => setFipsCardOpen(true) : undefined
             }
             onOpenLayoutSettings={
-              desktopLayoutEnabled() ? openLayoutSettings : undefined
+              !isAndroidCompanion && desktopLayoutEnabled()
+                ? openLayoutSettings
+                : undefined
             }
             onRestartBot={() => {
               void restartBotFromAccountMenu();

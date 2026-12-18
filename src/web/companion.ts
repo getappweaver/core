@@ -232,10 +232,18 @@ export function startCompanion({
   let building = false;
   const canBuild = existsSync(join(root, 'scripts/build-companion-ui.ts'));
   const canRestart = process.env.APPWEAVER_WATCH_CHILD === '1';
+  let servedUi = ui;
 
   const uiStatus = () => {
     const sourceVersion = readCompanionSourceVersion(root);
     const built = sourceVersion ? loadCompanionUi(root, sourceVersion) : null;
+
+    const runningBuild =
+      sourceVersion === version ? built : loadCompanionUi(root, version);
+
+    if (runningBuild) {
+      servedUi = runningBuild;
+    }
 
     const newerSource =
       sourceVersion !== null &&
@@ -245,11 +253,9 @@ export function startCompanion({
       hostVersion: version,
       sourceVersion,
       builtVersion: built?.manifest.version ?? null,
-      servedVersion: ui?.manifest.version ?? null,
+      servedVersion: servedUi?.manifest.version ?? null,
       needsBuild: sourceVersion !== null && !built,
-      needsRestart:
-        newerSource ||
-        Boolean(built && built.manifest.sha256 !== ui?.manifest.sha256),
+      needsRestart: newerSource,
       canBuild,
       canRestart,
       building,
@@ -569,6 +575,7 @@ export function startCompanion({
         }
 
         if (uiRequest) {
+          const ui = servedUi;
           const manifest = target === COMPANION_UI_MANIFEST;
 
           const transferId =

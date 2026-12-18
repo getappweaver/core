@@ -741,6 +741,11 @@ class MainActivity : Activity() {
         handler.removeCallbacks(tick)
         super.onStop()
     }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (companionView?.dispatchBack() != true) super.onBackPressed()
+    }
+
     override fun onDestroy() {
         companionView?.destroy()
         if (bound) unbindService(connection)

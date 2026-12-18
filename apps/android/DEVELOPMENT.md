@@ -50,6 +50,14 @@ Then build from the Android builder shell with
 property for the transport-only APK. The companion opens the bundled AppWeaver
 timeline directly from an isolated WebView HTTPS origin, even while disconnected.
 
+### Widget dock and Android Back
+
+The Companion uses the [shared web dock](../../docs/WEB_RENDERER.md#workspace-dock-and-layout).
+The WebView subscribes to Back through the existing Companion message port once
+its UI is ready. The Kotlin shell forwards Back only while subscribed, and
+unregisters on reload or teardown. Companion 0.1.22 adds this native capability;
+older APKs can use the toolbar to open the dock after a compatible UI update.
+
 ### Update the companion UI over FIPS
 
 The desktop's `bun run web:build` also prepares an Android-targeted UI bundle.
@@ -60,11 +68,13 @@ requires confirmation; otherwise restart from the host. The command-line build
 is `bun run web:companion:build`. The desktop only offers a bundle built for its
 running version, and only to authenticated phones on the companion listener.
 
-The phone's **FIPS connection → Check host UI** exposes the build and restart
-workflow over the paired connection. It uses device proofs bound to the HTTP
-method and fixed maintenance route. **Restart host** requires confirmation and
-a host running under `bun run watch`. Reconnect afterward to check for the new
-bundle. Older hosts show that the phone controls are unavailable.
+The phone's **FIPS connection → Check host UI** uses a device proof bound to
+the HTTP method and fixed maintenance route. The host loads a rebuilt bundle
+for its running version on a status check or successful build, retaining the
+last loaded bundle if the artifact cannot be read. Companion 0.1.23 and newer
+also refresh the phone's update offer after either action. **Restart host** is
+still needed to switch to a newer host version; it requires confirmation and
+a host running under `bun run watch`.
 
 After **Connect**, the Android wrapper checks the paired desktop for a compatible
 bundle. When the **FIPS connection** card offers **Update UI**, tap it to fetch

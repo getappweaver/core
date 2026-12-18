@@ -14,6 +14,8 @@ import android.webkit.WebMessagePort
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.WindowInsets
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.LinearLayout
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -65,6 +67,8 @@ internal class CompanionView(
     private var updateState = "idle"
     private var updateText = ""
     private var port: WebMessagePort? = null
+    private var handlesBack = false
+    private var unregisterBack: (() -> Unit)? = null
     private var socket: WebSocket? = null
     private var generation = 0L
     @Volatile private var device: CompanionDevice? = null
@@ -142,6 +146,7 @@ internal class CompanionView(
     }
 
     private fun load(next: CompanionUi.Bundle?) {
+        setBackHandler(false)
         startup?.let(handler::removeCallbacks)
         fragmentReads.values.forEach { it.cancel() }
         port?.close()
@@ -246,6 +251,7 @@ internal class CompanionView(
     }
 
     private fun checkUpdate(current: CompanionDevice) {
+        if (updateState == "checking" || updateState == "downloading") return
         update("checking", "Checking the paired server for UI updates…")
         updateIo.execute {
             val result = runCatching { updater.manifest(current) }
@@ -347,10 +353,11 @@ internal class CompanionView(
                 result.onSuccess { data ->
                     if (action == CompanionDevice.HostUiAction.RESTART) {
                         hostUiStatus = null
-                        hostUiMessage = "Restart requested. Tap Connect after the host is back to check for the UI update."
+                        hostUiMessage = "Restart requested. Tap Check host UI after the host is back."
                     } else {
                         hostUiStatus = data
                         hostUiMessage = if (action == CompanionDevice.HostUiAction.BUILD) "Host UI build complete." else ""
+                        checkUpdate(current)
                     }
                 }.onFailure {
                     hostUiMessage = if (it is IllegalStateException) it.message?.take(160) ?: "Host UI request failed."
@@ -487,6 +494,7 @@ internal class CompanionView(
                 }
                 if (!pageReady && bundle != null) return
                 when (body.optString("type")) {
+                    "back_handler" -> setBackHandler(body.optBoolean("enabled"))
                     "connection_state" -> {
                         emit("connection", 0, snapshot)
                         emit("fragment_bridge", 0, "1")
@@ -618,7 +626,27 @@ internal class CompanionView(
         port?.postMessage(WebMessage(JSONObject().put("type", type).put("id", id).put("data", data).toString()))
     }
 
+    fun dispatchBack(): Boolean {
+        if (!handlesBack || !pageReady || port == null) return false
+        emit("back", 0, "")
+        return true
+    }
+
+    private fun setBackHandler(enabled: Boolean) {
+        if (handlesBack == enabled) return
+        handlesBack = enabled
+        unregisterBack?.invoke()
+        unregisterBack = null
+        if (enabled && Build.VERSION.SDK_INT >= 33) {
+            val dispatcher = activity.onBackInvokedDispatcher
+            val callback = OnBackInvokedCallback { dispatchBack() }
+            dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            unregisterBack = { dispatcher.unregisterOnBackInvokedCallback(callback) }
+        }
+    }
+
     fun destroy() {
+        setBackHandler(false)
         startup?.let(handler::removeCallbacks)
         generation = 0
         socket?.cancel()

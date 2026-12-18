@@ -168,12 +168,13 @@ Web command dispatch runs through `executeBuiltinCommand` and `executeBuiltinJso
 - The Solid + Vite web app lives under `web/` (`web/src/App.tsx`, `web/src/components/`, `web/src/layout/`), backed by `src/web/server.ts`, `src/web/routes.ts`, `src/web/command-catalog.ts`, `src/web/execute.ts`, and `src/web/chat.ts`.
 - On viewports narrower than 900px, header app icons occupy a native horizontally scrollable single-row strip. Swipe left/right to reach overflow icons; tapping still opens the app. The logo, layout control, and account menu remain outside the strip. Icon images disable native image dragging, and the strip contains horizontal overscroll while permitting pinch zoom. Desktop header placement is preserved via a `display: contents` wrapper.
 
-### Desktop workspace dock and layout
+### Workspace dock and layout
 
-Desktop viewports render singleton widgets in a dock (`web/src/layout/SingletonDock.tsx`) beside the main timeline/composer column (`web/src/App.tsx`), while mobile viewports keep the compact header-only layout.
+Desktop viewports render singleton widgets in a dock (`web/src/layout/SingletonDock.tsx`) beside the main timeline/composer column (`web/src/App.tsx`). Mobile browsers keep the compact header layout. The [Android Companion](../apps/android/README.md#open-widgets-while-chatting) uses the same dock as a slide-over, with its own launcher and swipe dismissal. Hiding the slide-over keeps the dock mounted and does not move widgets back into chat.
 
 - Preferences persist in `localStorage` under `appweaver.desktop-layout` (`web/src/layout/desktopLayoutPrefs.ts`): `dockPosition` (`'left' | 'right' | 'hidden'`, default `'left'`), `dockResizable` (default `true`), `dockWidthPx` (default `480`, clamped `260`–`860`), `dockExpandedLimit` (default `1`, `0` for unlimited), and `composerHeightPx` (`null` or clamped `>= 72`).
 - When the dock is visible on desktop, singleton widget buttons move from the topbar into the dock header and preserve `data-story-target="header-widget:<command>:<subcommand>"`; modal widget buttons, account, bot status, and layout controls remain in the main topbar.
+- The Companion dock reuses the mobile header's horizontal icon strip. Its close button stays outside the strip, and swipes on the strip scroll the icons instead of dismissing the dock.
 - Multiple singleton cards can remain open in the dock. Clicking a closed widget opens it; clicking an open widget focuses/scrolls to it; clicking a collapsed card restores and focuses it; closing removes it explicitly.
 - Each chat session remembers open widgets, their order and collapsed state, tree branches, and dock scroll position in the current browser. Switching sessions or reloading restores that session's layout.
 - The desktop-only layout control opens a singleton `layout_settings` timeline card whose changes apply live and persist immediately.

@@ -167,6 +167,7 @@ export type CommandsAdapters = {
   sendSocketMessage: (message: unknown) => void;
   runOpenCommandFormFromWebCommand: (action: CommandWebAction) => Promise<void>;
   isTaskbarSubcommand: (command: string, subcommand: string) => boolean;
+  onOpenTaskbar: (() => void) | null;
   getTaskbarDockValues: (
     command: string,
     subcommand: string,

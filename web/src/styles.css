@@ -121,7 +121,6 @@ pre {
   overflow: hidden;
 }
 
-.singleton-dock,
 .workspace-resizer {
   display: none;
 }
@@ -150,6 +149,7 @@ pre {
   .workspace-main {
     grid-area: main;
   }
+}
 
   .singleton-dock {
     grid-area: dock;
@@ -251,6 +251,7 @@ pre {
     object-fit: contain;
   }
 
+@media (min-width: 900px) {
   .card-head-widget-icon {
     flex-shrink: 0;
     width: 1.5rem;
@@ -260,6 +261,7 @@ pre {
     box-sizing: border-box;
     object-fit: contain;
   }
+}
 
   .singleton-dock__cards {
     min-height: 0;
@@ -331,6 +333,58 @@ pre {
     top: 0;
   }
 
+.singleton-dock--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--z-modal) - 1);
+  border: 0;
+  background: var(--color-bg);
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition: transform 200ms ease, visibility 0s 200ms;
+}
+
+.singleton-dock--open {
+  visibility: visible;
+  transform: translateX(0);
+  transition-delay: 0s;
+}
+
+.singleton-dock--overlay .singleton-dock__header {
+  touch-action: pan-y pinch-zoom;
+}
+
+.singleton-dock--overlay .singleton-dock__button {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.singleton-dock--overlay .singleton-dock__button-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.singleton-dock--overlay .singleton-dock__header > .close-btn {
+  flex: 0 0 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+}
+
+.singleton-dock--overlay .singleton-dock__cards {
+  overflow-y: auto;
+}
+
+.singleton-dock--overlay .singleton-dock-card--active {
+  min-height: min(16rem, 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .singleton-dock--overlay {
+    transition: none;
+  }
+}
+
+@media (min-width: 900px) {
   .workspace-resizer {
     grid-area: resizer;
     display: block;
@@ -865,37 +919,41 @@ pre {
   flex: 0 0 auto;
 }
 
-.topbar-widgets-scroll {
-  display: contents;
+.widget-icon-strip {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2rem 0.35rem 0.45rem 0.2rem;
+  margin-block: -0.2rem -0.45rem;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pinch-zoom;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.widget-icon-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.widget-icon-strip > * {
+  flex: 0 0 auto;
+}
+
+@media (min-width: 900px) {
+  .topbar-widgets-scroll {
+    display: contents;
+  }
 }
 
 @media (max-width: 899px) {
   .topbar.compact .topbar-actions {
     overflow: visible;
-  }
-
-  .topbar-widgets-scroll {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    align-items: center;
-    gap: 0.45rem;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 0.2rem 0.35rem 0.45rem 0.2rem;
-    margin-block: -0.2rem -0.45rem;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x pinch-zoom;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .topbar-widgets-scroll::-webkit-scrollbar {
-    display: none;
-  }
-
-  .topbar-widgets-scroll .topbar-actions-left {
-    flex: 0 0 auto;
   }
 }
 
