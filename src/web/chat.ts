@@ -112,7 +112,7 @@ export async function runWebChat(
       aborted: streamAbortSignal?.aborted ?? false,
     });
 
-    if (backendName === 'opencode' && prepared && result.type === 'success') {
+    if (prepared && result.type === 'success') {
       await coordinator.recordSuccessfulUse(
         workspace,
         'opencode',
@@ -126,10 +126,6 @@ export async function runWebChat(
       sessionId: result.sessionId,
     };
   };
-
-  if (backendName === 'pi') {
-    return executeRun(null);
-  }
 
   return opencodeRuntimeController.withPreparedRun({
     workspace,

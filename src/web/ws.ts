@@ -771,21 +771,8 @@ async function compactSessionInRun(
 ): Promise<void> {
   const { ws, ctx, requestId, sessionId } = params;
   let shouldSendDone = true;
-  const backendName = getAgentBackend(ctx.seenDb);
 
   try {
-    if (backendName !== 'opencode') {
-      sendMessage(
-        ws,
-        createErrorMessage({
-          requestId,
-          message: 'Compaction is available only for the OpenCode backend.',
-        }),
-      );
-
-      return;
-    }
-
     const state = await getComposerAiState(ctx, sessionId);
     const beforeStats = state.contextStats;
 

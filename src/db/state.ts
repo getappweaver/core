@@ -142,7 +142,8 @@ function normalizeBackendName(value: string | null): AgentBackendName | null {
   if (
     value === 'cursor' ||
     value === 'cursor-sdk' ||
-    value === 'opencode-sdk'
+    value === 'opencode-sdk' ||
+    value === 'pi'
   ) {
     return 'opencode';
   }

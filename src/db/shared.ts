@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Msats } from '../types';
 import type { Brand } from '../types';
 
-export const AgentBackendNameSchema = z.enum(['opencode', 'pi']);
+export const AgentBackendNameSchema = z.enum(['opencode']);
 export type AgentBackendName = z.infer<typeof AgentBackendNameSchema>;
 
 export const ProviderNameSchema = z.enum(['local', 'routstr']);

@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.19.1] - 2026-12-18
+
+- chore: remove experimental Pi backend (b61a3b90)
+
 ## [v15.19.0] - 2026-12-18
 
-- feat: add Android Companion dock and live UI refresh (47cdce73)
+- feat: add Android Companion dock and live UI refresh (fcf850cd)
 
 ## [v15.18.0] - 2026-12-18
 
