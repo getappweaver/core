@@ -13,6 +13,7 @@ export type {
   ModelSourceOption,
   ModelSourceSnapshot,
   PreparedModelRun,
+  SessionModelSelection,
 } from './coordinator';
 
 export function registerCoreModelSource(props: {

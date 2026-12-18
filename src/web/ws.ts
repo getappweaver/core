@@ -26,13 +26,18 @@ import {
   recordMonitoringSpans,
   runWithMonitoringContext,
 } from '@src/core/monitoring';
-import { createWebPrompt, type PluginSessionLauncher } from '@src/core/plugin';
+import {
+  createWebPrompt,
+  type PluginSessionLauncher,
+  type PluginSessionModelQuery,
+} from '@src/core/plugin';
 import { listPluginLoadFailures } from '@src/core/plugin-loading';
 import {
   getAgentBackend,
   getWorkspaceTarget,
   setInterventionMode,
 } from '@src/db';
+  setSessionModelSelection,
 import { isDemoMode } from '@src/demo-mode';
 import { debug, log } from '@src/logger';
 import type { InteractivePaymentBroker } from '@src/payments/service';
@@ -1037,21 +1042,34 @@ function createSessionLauncher(
     model.availability.status === 'available';
 
   return {
-    listModels: async () =>
-      (await models.listModels(workspace, 'opencode'))
+    listModels: async (query) =>
+      (await snapshot(query)).models
         .filter(available)
         .map(({ id, label }) => ({ id, label })),
-    launch: async ({ modelId, prompt, bindSession }) => {
+    launch: async ({
+      backend,
+      modelSourceId,
+      modelId,
+      prompt,
+      bindSession,
+    }) => {
       const content = prompt.trim();
 
       if (!content) {
         throw new Error('Enter an initial prompt.');
       }
 
-      const catalog = await models.getSnapshot(workspace, 'opencode');
+      const catalog = await snapshot({ backend, modelSourceId });
 
       if (
         !catalog.models.some(
+  const snapshot = ({ backend, modelSourceId }: PluginSessionModelQuery) =>
+    models.getSnapshot(
+      workspace,
+      backend ?? 'opencode',
+      modelSourceId ?? undefined,
+    );
+
           (model) => model.id === modelId && available(model),
         )
       ) {
@@ -1069,7 +1087,7 @@ function createSessionLauncher(
       const sessionId = await createNewSession({
         db: ctx.seenDb,
         backend: createBackend({
-          backendName: 'opencode',
+          backendName: backend ?? 'opencode',
           dmBotRoot: ctx.dmBotRoot,
         }),
         cwd: workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot,
@@ -1092,6 +1110,14 @@ function createSessionLauncher(
           sessionId,
           content,
         },
+      });
+
+
+      setSessionModelSelection({
+        db: ctx.seenDb,
+        sessionId,
+        providerId: catalog.providerId,
+        modelId,
       });
 
       return sessionId;

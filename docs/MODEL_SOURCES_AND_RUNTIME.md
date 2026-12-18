@@ -39,6 +39,16 @@ Managed OpenCode servers are reused per workspace/source/configuration. Differen
 models within one source use separate sessions and per-prompt model overrides.
 Switching the main default does not drain or restart unrelated source servers.
 
+A web session can also pin its own model source and model (a *sticky* session
+selection, stored host-side per session). The composer model dropdown and web
+chat runs for that session use the pinned source/model; switching the model or
+source in the composer picker, or choosing a model when a new session is
+created from a Todo assignment, writes only that session's sticky selection.
+Sessions without a sticky selection inherit the workspace defaults above, and
+commands without a session context (for example DM `ai model`/`ai source`)
+keep changing the workspace defaults. Clearing the model selection in a
+session removes its sticky selection and returns it to the workspace defaults.
+
 Source-specific configuration is supplied through `OPENCODE_CONFIG_CONTENT`.
 OpenCode merges inline configuration with project/global configuration; provider
 isolation must be considered for each source instance. Canonical permissions,

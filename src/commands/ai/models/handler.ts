@@ -7,15 +7,23 @@ type HandleAiModelsProps = {
   seenDb: CoreDb;
   dmBotRoot: string;
   attachUrl: string | null;
+  sessionId: string | null;
 };
 
 export async function handleAiModels({
   seenDb,
+  sessionId,
 }: HandleAiModelsProps): Promise<AiModelsRepresentation> {
-  const snapshot = await createModelSourceCoordinator(seenDb).getSnapshot(
-    getWorkspaceTarget(seenDb),
-    'opencode',
-  );
+  const workspace = getWorkspaceTarget(seenDb);
+  const coordinator = createModelSourceCoordinator(seenDb);
+
+  const snapshot = sessionId
+    ? await coordinator.getSnapshotForSession({
+        workspaceTarget: workspace,
+        backend: 'opencode',
+        sessionId,
+      })
+    : await coordinator.getSnapshot(workspace, 'opencode');
 
   return snapshot.models.length === 0
     ? {

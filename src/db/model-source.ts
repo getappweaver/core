@@ -30,6 +30,15 @@ export function createModelSourceTables(db: CoreDb): void {
     )
   `);
 
+  db.run(`
+    CREATE TABLE IF NOT EXISTS session_model_selection (
+      session_id TEXT PRIMARY KEY,
+      provider_id TEXT NOT NULL,
+      model_id TEXT,
+      updated_at INTEGER NOT NULL
+    )
+  `);
+
   const legacy = db
     .prepare(
       "SELECT value FROM state WHERE key IN ('model_override:opencode', 'model_override:opencode-sdk') ORDER BY CASE key WHEN 'model_override:opencode' THEN 0 ELSE 1 END LIMIT 1",
@@ -96,6 +105,58 @@ export function setCoreSelectedModel(
     'INSERT INTO core_model_selection (workspace_target, model_id) VALUES (?, ?) ON CONFLICT(workspace_target) DO UPDATE SET model_id = excluded.model_id',
     [workspaceTarget, modelId],
   );
+}
+
+export type SessionModelSelection = {
+  providerId: string;
+  modelId: string | null;
+};
+
+export type SetSessionModelSelectionProps = {
+  db: CoreDb;
+  sessionId: string;
+  providerId: string;
+  modelId: string | null;
+};
+
+export function getSessionModelSelection(
+  db: CoreDb,
+  sessionId: string,
+): SessionModelSelection | null {
+  const row = db
+    .prepare(
+      'SELECT provider_id, model_id FROM session_model_selection WHERE session_id = ?',
+    )
+    .get(sessionId) as
+    { provider_id: string; model_id: string | null } | undefined;
+
+  return row ? { providerId: row.provider_id, modelId: row.model_id } : null;
+}
+
+export function setSessionModelSelection({
+  db,
+  sessionId,
+  providerId,
+  modelId,
+}: SetSessionModelSelectionProps): void {
+  db.run(
+    `INSERT INTO session_model_selection (session_id, provider_id, model_id, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(session_id) DO UPDATE SET
+       provider_id = excluded.provider_id,
+       model_id = excluded.model_id,
+       updated_at = excluded.updated_at`,
+    [sessionId, providerId, modelId, Date.now()],
+  );
+}
+
+export function clearSessionModelSelection(
+  db: CoreDb,
+  sessionId: string,
+): void {
+  db.run('DELETE FROM session_model_selection WHERE session_id = ?', [
+    sessionId,
+  ]);
 }
 
 export function getActiveModelSourceProviderId(

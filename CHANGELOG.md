@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.14.0] - 2026-12-18
+
+- feat: remember model selection per session (76b843ed)
+
 ## [v15.13.3] - 2026-12-18
 
-- docs: document data-dependent bug reproduction (312ff20c)
+- docs: document data-dependent bug reproduction (422d9bd3)
 
 ## [v15.13.2] - 2026-12-15
 

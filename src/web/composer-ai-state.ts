@@ -62,6 +62,25 @@ export function getComposerAiState(
     const backendName = getAgentBackend(ctx.seenDb);
     const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
 
+    const selected = getSelectedWebSessionId(
+      ctx.seenDb,
+      selectedSessionId,
+      workspace,
+    );
+
+    const currentSessionId = selected
+      ? selected
+      : await getOrCreateCurrentSession({
+          db: ctx.seenDb,
+          backend: createBackend({
+            backendName,
+            dmBotRoot: ctx.dmBotRoot,
+          }),
+          cwd,
+          workspace,
+          selection: 'web',
+        });
+
     let modelSource: ModelSourceSnapshot;
     let modelSources: ModelSourceOption[];
     let runtimeRunning = true;
@@ -124,8 +143,17 @@ export function getComposerAiState(
     } else {
       const coordinator = createModelSourceCoordinator(ctx.seenDb);
 
-      modelSource = await coordinator.getSnapshot(workspace, 'opencode');
-      modelSources = await coordinator.listSources(workspace, modelSource);
+      modelSource = await coordinator.getSnapshotForSession({
+        workspaceTarget: workspace,
+        backend: 'opencode',
+        sessionId: currentSessionId,
+      });
+
+      modelSources = await coordinator.listSources(
+        workspace,
+        modelSource,
+        currentSessionId,
+      );
 
       const runtime = opencodeRuntimeController.status();
 
@@ -147,25 +175,6 @@ export function getComposerAiState(
               };
       }
     }
-
-    const selected = getSelectedWebSessionId(
-      ctx.seenDb,
-      selectedSessionId,
-      workspace,
-    );
-
-    const currentSessionId = selected
-      ? selected
-      : await getOrCreateCurrentSession({
-          db: ctx.seenDb,
-          backend: createBackend({
-            backendName,
-            dmBotRoot: ctx.dmBotRoot,
-          }),
-          cwd,
-          workspace,
-          selection: 'web',
-        });
 
     const contextStats =
       backendName === 'opencode' && currentSessionId && runtimeRunning

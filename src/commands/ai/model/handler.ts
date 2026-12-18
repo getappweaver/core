@@ -16,12 +16,21 @@ export async function handleAiModel(
     const coordinator = createModelSourceCoordinator(ctx.seenDb);
     const workspace = getWorkspaceTarget(ctx.seenDb);
 
+    const sessionId = ctx.sessionId;
     const selected = ctx.args[1] ?? null;
 
     const currentOverride = selected
       ? null
-      : (await coordinator.getSnapshot(workspace, backendName)).state
-          .selectedModelId;
+      : sessionId
+        ? (
+            await coordinator.getSnapshotForSession({
+              workspaceTarget: workspace,
+              backend: backendName,
+              sessionId,
+            })
+          ).state.selectedModelId
+        : (await coordinator.getSnapshot(workspace, backendName)).state
+            .selectedModelId;
 
     const rep = buildAiModelRepresentation({
       backendName,
@@ -30,11 +39,29 @@ export async function handleAiModel(
     });
 
     if (rep.data.view === 'cleared') {
-      await coordinator.selectModel(workspace, backendName, null);
+      if (sessionId) {
+        await coordinator.selectModelForSession({
+          workspaceTarget: workspace,
+          backend: backendName,
+          sessionId,
+          modelId: null,
+        });
+      } else {
+        await coordinator.selectModel(workspace, backendName, null);
+      }
     }
 
     if (rep.data.view === 'set') {
-      await coordinator.selectModel(workspace, backendName, rep.data.modelId);
+      if (sessionId) {
+        await coordinator.selectModelForSession({
+          workspaceTarget: workspace,
+          backend: backendName,
+          sessionId,
+          modelId: rep.data.modelId,
+        });
+      } else {
+        await coordinator.selectModel(workspace, backendName, rep.data.modelId);
+      }
     }
 
     const out = renderAiModelCli(rep, { prefix: ctx.prefix });

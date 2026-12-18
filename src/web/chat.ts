@@ -40,6 +40,7 @@ export async function runWebChat(
 
   const workspace = getWorkspaceTarget(ctx.seenDb);
   const backendName = getAgentBackend(ctx.seenDb);
+  const coordinator = createModelSourceCoordinator(ctx.seenDb);
 
   const executeRun = async (
     prepared: {
@@ -112,7 +113,7 @@ export async function runWebChat(
     });
 
     if (backendName === 'opencode' && prepared && result.type === 'success') {
-      await createModelSourceCoordinator(ctx.seenDb).recordSuccessfulUse(
+      await coordinator.recordSuccessfulUse(
         workspace,
         'opencode',
         prepared.modelId,
@@ -132,12 +133,14 @@ export async function runWebChat(
 
   return opencodeRuntimeController.withPreparedRun({
     workspace,
-    prepare: () =>
-      createModelSourceCoordinator(ctx.seenDb).prepareRun(
-        workspace,
-        'opencode',
-        props.modelSelection,
-      ),
+    prepare: async () => {
+      const selection =
+        props.modelSelection ??
+        coordinator.getSessionRunSelection({ sessionId }) ??
+        undefined;
+
+      return coordinator.prepareRun(workspace, 'opencode', selection);
+    },
     run: (prepared) => executeRun(prepared),
   });
 }

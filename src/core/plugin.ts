@@ -22,7 +22,7 @@ import type {
   CapabilityClient,
   DefinedCapabilityProvider,
 } from '@src/capabilities/types';
-import type { WorkspaceTarget } from '@src/db';
+import type { AgentBackendName, WorkspaceTarget } from '@src/db';
 import { log } from '@src/logger';
 import type { MessageSource } from '@src/messaging';
 import type { NostrResolutionService } from '@src/nostr/resolution-service';
@@ -218,7 +218,12 @@ export type PluginSessionDirectory = {
   find: (id: string) => { id: string; title: string | null } | null;
 };
 
-type PluginSessionLaunchProps = {
+export type PluginSessionModelQuery = {
+  backend: AgentBackendName | null;
+  modelSourceId: string | null;
+};
+
+type PluginSessionLaunchProps = PluginSessionModelQuery & {
   modelId: string;
   prompt: string;
   bindSession: (sessionId: string) => void;
@@ -226,7 +231,9 @@ type PluginSessionLaunchProps = {
 
 /** Available to interactive web commands. Bind succeeds before the first turn is queued. */
 export type PluginSessionLauncher = {
-  listModels: () => Promise<Array<{ id: string; label: string }>>;
+  listModels: (
+    props: PluginSessionModelQuery,
+  ) => Promise<Array<{ id: string; label: string }>>;
   launch: (props: PluginSessionLaunchProps) => Promise<string>;
 };
 

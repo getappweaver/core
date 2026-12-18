@@ -41,7 +41,11 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
       const requested = args[1]?.trim();
 
       if (!requested) {
-        const sources = await coordinator.listSources(workspace, null);
+        const sources = await coordinator.listSources(
+          workspace,
+          null,
+          ctx.sessionId,
+        );
 
         return sources
           .map(
@@ -52,6 +56,17 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
       }
 
       const providerId = coordinator.resolveSourceId(requested);
+
+      if (ctx.sessionId) {
+        const snapshot = await coordinator.setActiveSourceForSession({
+          workspaceTarget: workspace,
+          sessionId: ctx.sessionId,
+          providerId,
+        });
+
+        return `Active model source for this session: ${snapshot.state.title}.`;
+      }
+
       const snapshot = await coordinator.setActiveSource(workspace, providerId);
 
       return `Active model source for ${workspace}: ${snapshot.state.title}.`;
@@ -68,6 +83,7 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
         seenDb: ctx.seenDb,
         dmBotRoot: ctx.dmBotRoot,
         attachUrl: ctx.attachUrl,
+        sessionId: ctx.sessionId,
       });
 
       return renderAiCli(rep, { prefix: p });
@@ -86,12 +102,20 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
         return `Usage: ${p}ai ${sub} <model-id>`;
       }
 
-      await createModelSourceCoordinator(ctx.seenDb).setFavorite(
-        getWorkspaceTarget(ctx.seenDb),
-        'opencode',
-        modelId,
-        sub === 'favorite',
-      );
+      await (ctx.sessionId
+        ? createModelSourceCoordinator(ctx.seenDb).setFavoriteForSession({
+            workspaceTarget: getWorkspaceTarget(ctx.seenDb),
+            backend: 'opencode',
+            sessionId: ctx.sessionId,
+            modelId,
+            favorite: sub === 'favorite',
+          })
+        : createModelSourceCoordinator(ctx.seenDb).setFavorite(
+            getWorkspaceTarget(ctx.seenDb),
+            'opencode',
+            modelId,
+            sub === 'favorite',
+          ));
 
       return `${sub === 'favorite' ? 'Favorited' : 'Unfavorited'} ${modelId}.`;
     }, 'Failed to update favorite');

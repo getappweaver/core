@@ -9,8 +9,11 @@ import type {
 import { AiModelSourceV1 } from '@src/capabilities/ai-model-source.v1';
 import type { CapabilityClient } from '@src/capabilities/types';
 import {
+  clearSessionModelSelection,
   getActiveModelSourceProviderId,
+  getSessionModelSelection as getStoredSessionModelSelection,
   setActiveModelSourceProviderId,
+  setSessionModelSelection,
   type AgentBackendName,
   type CoreDb,
   type WorkspaceTarget,
@@ -45,6 +48,42 @@ type GetContextUsageProps = {
   modelId: string;
 };
 
+export type SessionModelSelection = {
+  providerId: string;
+  modelId: string | null;
+};
+
+type GetSnapshotForSessionProps = {
+  workspaceTarget: WorkspaceTarget;
+  backend: AgentBackendName;
+  sessionId: string;
+};
+
+type SelectModelForSessionProps = {
+  workspaceTarget: WorkspaceTarget;
+  backend: AgentBackendName;
+  sessionId: string;
+  modelId: string | null;
+};
+
+type SetActiveSourceForSessionProps = {
+  workspaceTarget: WorkspaceTarget;
+  sessionId: string;
+  providerId: string;
+};
+
+type SetFavoriteForSessionProps = {
+  workspaceTarget: WorkspaceTarget;
+  backend: AgentBackendName;
+  sessionId: string;
+  modelId: string;
+  favorite: boolean;
+};
+
+type GetSessionRunSelectionProps = {
+  sessionId: string;
+};
+
 export class ModelSourceCoordinator {
   constructor(
     private readonly db: CoreDb,
@@ -58,8 +97,13 @@ export class ModelSourceCoordinator {
   async listSources(
     workspaceTarget: WorkspaceTarget,
     activeSnapshot: ModelSourceSnapshot | null,
+    sessionId?: string | null,
   ): Promise<ModelSourceOption[]> {
-    const activeId = this.provider(workspaceTarget);
+    const activeId = sessionId
+      ? (this.getSessionModelSelection(sessionId)?.providerId ??
+        this.provider(workspaceTarget))
+      : this.provider(workspaceTarget);
+
     const providers = this.client.listProviders(AiModelSourceV1.capability);
 
     return Promise.all(
@@ -210,6 +254,161 @@ export class ModelSourceCoordinator {
     backend: AgentBackendName,
   ): Promise<AiModelSourceModel[]> {
     return (await this.getSnapshot(workspaceTarget, backend)).models;
+  }
+
+  getSessionModelSelection(sessionId: string): SessionModelSelection | null {
+    return getStoredSessionModelSelection(this.db, sessionId);
+  }
+
+  async getSnapshotForSession(
+    props: GetSnapshotForSessionProps,
+  ): Promise<ModelSourceSnapshot> {
+    const { workspaceTarget, backend, sessionId } = props;
+    const sticky = this.getSessionModelSelection(sessionId);
+
+    if (!sticky) {
+      return this.getSnapshot(workspaceTarget, backend);
+    }
+
+    try {
+      const snapshot = await this.getSnapshot(
+        workspaceTarget,
+        backend,
+        sticky.providerId,
+      );
+
+      if (!sticky.modelId) {
+        return snapshot;
+      }
+
+      const model = snapshot.models.find(
+        (entry) =>
+          entry.id === sticky.modelId &&
+          entry.availability.status === 'available',
+      );
+
+      if (!model) {
+        return snapshot;
+      }
+
+      return {
+        providerId: snapshot.providerId,
+        models: snapshot.models,
+        state: {
+          ...snapshot.state,
+          selectedModelId: sticky.modelId,
+          effectiveModelId: sticky.modelId,
+          fallbackReason: 'selected',
+        },
+      };
+    } catch {
+      return this.getSnapshot(workspaceTarget, backend);
+    }
+  }
+
+  async selectModelForSession(
+    props: SelectModelForSessionProps,
+  ): Promise<AiModelSourceState> {
+    const { workspaceTarget, backend, sessionId, modelId } = props;
+
+    if (modelId === null) {
+      clearSessionModelSelection(this.db, sessionId);
+
+      return (
+        await this.getSnapshotForSession({
+          workspaceTarget,
+          backend,
+          sessionId,
+        })
+      ).state;
+    }
+
+    const sticky = this.getSessionModelSelection(sessionId);
+    const providerId = sticky?.providerId ?? this.provider(workspaceTarget);
+
+    const snapshot = await this.getSnapshot(
+      workspaceTarget,
+      backend,
+      providerId,
+    );
+
+    const model = snapshot.models.find(
+      (entry) =>
+        entry.id === modelId && entry.availability.status === 'available',
+    );
+
+    if (!model) {
+      throw new Error(
+        `Model is unavailable from the session model source: ${modelId}`,
+      );
+    }
+
+    setSessionModelSelection({
+      db: this.db,
+      sessionId,
+      providerId: snapshot.providerId,
+      modelId,
+    });
+
+    return (
+      await this.getSnapshotForSession({ workspaceTarget, backend, sessionId })
+    ).state;
+  }
+
+  async setActiveSourceForSession(
+    props: SetActiveSourceForSessionProps,
+  ): Promise<ModelSourceSnapshot> {
+    const { workspaceTarget, sessionId, providerId } = props;
+    const providers = this.client.listProviders(AiModelSourceV1.capability);
+
+    if (!providers.some((provider) => provider.providerId === providerId)) {
+      throw new Error(`Unknown model source provider: ${providerId}`);
+    }
+
+    setSessionModelSelection({
+      db: this.db,
+      sessionId,
+      providerId,
+      modelId: null,
+    });
+
+    return this.getSnapshotForSession({
+      workspaceTarget,
+      backend: 'opencode',
+      sessionId,
+    });
+  }
+
+  async setFavoriteForSession(
+    props: SetFavoriteForSessionProps,
+  ): Promise<ModelSourceSnapshot> {
+    const { workspaceTarget, backend, sessionId, modelId, favorite } = props;
+    const sticky = this.getSessionModelSelection(sessionId);
+    const providerId = sticky?.providerId ?? this.provider(workspaceTarget);
+
+    const output = (await this.invoke(
+      AiModelSourceV1.operations['set-favorite'],
+      providerId,
+      { workspaceTarget, backend, modelId, favorite },
+    )) as { state: AiModelSourceState; models: AiModelSourceModel[] };
+
+    return { providerId, ...output };
+  }
+
+  getSessionRunSelection(
+    props: GetSessionRunSelectionProps,
+  ): SessionModelSelection | null {
+    const sticky = this.getSessionModelSelection(props.sessionId);
+
+    if (!sticky) {
+      return null;
+    }
+
+    const registered = this.client
+      .listProviders(AiModelSourceV1.capability)
+      .some((provider) => provider.providerId === sticky.providerId);
+
+    return registered ? sticky : null;
   }
 
   async getContextUsage(

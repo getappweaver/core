@@ -52,6 +52,7 @@ import { routeCommand } from './commands/dispatch';
 import {
   createModelSourceCoordinator,
   registerCoreModelSource,
+  type SessionModelSelection,
 } from './core/model-source';
 import {
   getPromptPayloadValue,
@@ -73,6 +74,8 @@ import {
   initSkKeyEncryption,
   getDmCommandPrefix,
   getWorkspaceTarget,
+  getState,
+  STATE_CURRENT_SESSION,
   getRoutstrSkKey,
   needsSetupBillboard,
   readSetupConfigurationSnapshot,
@@ -124,6 +127,7 @@ import {
   assertWebSession,
   getAppWeaverSessionTitle,
   listAppWeaverSessions,
+  getAppWeaverSessionWorkspace,
 } from './session';
 import { initializeWorkspaceSkills } from './skills/manager';
 import { openWalletDb } from './wallet/db';
@@ -798,8 +802,31 @@ async function main() {
 
     await opencodeRuntimeController.withPreparedRun({
       workspace,
-      prepare: () =>
-        createModelSourceCoordinator(seenDb).prepareRun(workspace, 'opencode'),
+      prepare: () => {
+        const coordinator = createModelSourceCoordinator(seenDb);
+        const dmSessionId = getState(seenDb, STATE_CURRENT_SESSION);
+        let sessionSelection: SessionModelSelection | null = null;
+
+        if (dmSessionId) {
+          try {
+            if (
+              getAppWeaverSessionWorkspace(seenDb, dmSessionId) === workspace
+            ) {
+              sessionSelection = coordinator.getSessionRunSelection({
+                sessionId: dmSessionId,
+              });
+            }
+          } catch {
+            sessionSelection = null;
+          }
+        }
+
+        return coordinator.prepareRun(
+          workspace,
+          'opencode',
+          sessionSelection ?? undefined,
+        );
+      },
       run: async (prepared) => {
         const backend = createBackend({
           backendName: 'opencode',
