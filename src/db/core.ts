@@ -31,6 +31,7 @@ export function openCoreDb(): CoreDb {
       updated_at INTEGER,
       title TEXT,
       title_origin TEXT NOT NULL DEFAULT 'manual',
+      hidden_from_recents_at INTEGER,
       last_read_message_created_at INTEGER,
       last_read_message_id TEXT
     )
@@ -49,6 +50,7 @@ export function openCoreDb(): CoreDb {
     'updated_at INTEGER',
     'title TEXT',
     "title_origin TEXT NOT NULL DEFAULT 'manual'",
+    'hidden_from_recents_at INTEGER',
     'last_read_message_created_at INTEGER',
     'last_read_message_id TEXT',
   ]) {

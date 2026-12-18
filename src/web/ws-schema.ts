@@ -83,6 +83,12 @@ export const MarkSessionReadClientMessageSchema = z.object({
   messageId: z.string().min(1).nullable(),
 });
 
+const HideSessionFromRecentsClientMessageSchema = z.object({
+  type: z.literal('hide_session_from_recents'),
+  requestId: RequestIdSchema,
+  sessionId: z.string().min(1),
+});
+
 export const LoadTimelineClientMessageSchema = z.object({
   type: z.literal('load_timeline'),
   requestId: RequestIdSchema,
@@ -320,6 +326,7 @@ export const WebSocketClientMessageSchema = z.discriminatedUnion('type', [
   RequestComposerAiStateClientMessageSchema,
   CompactSessionClientMessageSchema,
   RenameSessionClientMessageSchema,
+  HideSessionFromRecentsClientMessageSchema,
   MarkSessionReadClientMessageSchema,
   LoadTimelineClientMessageSchema,
   LoadTimelineBeforeClientMessageSchema,
@@ -564,6 +571,7 @@ export type DoneServerMessage = {
   type: 'done';
   requestId: string;
   instanceId?: string;
+  nextSessionId?: string;
 };
 
 export type ErrorServerMessage = {

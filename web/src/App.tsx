@@ -2744,6 +2744,61 @@ function AppInner(): JSX.Element {
     await runCommand('session', subcommand, defaultPayload(subcommand));
   }
 
+  const [removingRecentSession, setRemovingRecentSession] = createSignal(false);
+
+  createEffect(() => {
+    if (!wsConnected()) {
+      setRemovingRecentSession(false);
+    }
+  });
+
+  function removeCurrentSessionFromRecents(sessionId: string): void {
+    if (
+      !wsConnected() ||
+      timelineId() !== sessionId ||
+      removingRecentSession()
+    ) {
+      return;
+    }
+
+    const requestId = createId();
+    setRemovingRecentSession(true);
+
+    pendingRequests.set(requestId, {
+      onDone: ({ nextSessionId }) => {
+        setRemovingRecentSession(false);
+
+        requestComposerAiState(
+          timelineId() === sessionId && nextSessionId
+            ? { sessionId: nextSessionId }
+            : 'current',
+        );
+      },
+      onError: (message) => {
+        setRemovingRecentSession(false);
+
+        appendSystemMessage(
+          `Could not remove session from recents: ${message.message}`,
+        );
+      },
+    });
+
+    try {
+      sendSocketMessage({
+        type: 'hide_session_from_recents',
+        requestId,
+        sessionId,
+      });
+    } catch (error) {
+      pendingRequests.delete(requestId);
+      setRemovingRecentSession(false);
+
+      appendSystemMessage(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
   function renameCurrentSession(title: string): void {
     const sessionId = timelineId();
 
@@ -3834,6 +3889,8 @@ function AppInner(): JSX.Element {
                           void createNewSessionFromComposerMenu();
                         }}
                         onRenameSession={renameCurrentSession}
+                        removingSession={removingRecentSession()}
+                        onRemoveSession={removeCurrentSessionFromRecents}
                         onSelectSession={(sessionId) =>
                           requestComposerAiState({ sessionId })
                         }

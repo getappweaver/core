@@ -23,6 +23,8 @@ type ComposerContextMenuButtonProps = {
   onCreateNewSession: () => void;
   onShowSessionDiff: () => void;
   onRenameSession: (title: string) => void;
+  removingSession: boolean;
+  onRemoveSession: (sessionId: string) => void;
   onSelectSession: (sessionId: string) => void;
 };
 
@@ -174,6 +176,27 @@ export function ComposerContextMenuButton(
           >
             Rename session
           </button>
+          <Show when={props.backend === 'opencode'}>
+            <button
+              type="button"
+              role="menuitem"
+              class="web-button"
+              disabled={!props.currentSessionId || props.removingSession}
+              onClick={() => {
+                const sessionId = props.currentSessionId;
+
+                if (!sessionId) {
+                  return;
+                }
+
+                setRenaming(false);
+                setOpen(false);
+                props.onRemoveSession(sessionId);
+              }}
+            >
+              Remove from recent sessions
+            </button>
+          </Show>
           <Show when={showCompact()}>
             <button
               type="button"

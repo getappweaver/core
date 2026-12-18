@@ -120,6 +120,7 @@ export type DoneServerMessage = {
   type: 'done';
   requestId: string;
   instanceId?: string;
+  nextSessionId?: string;
 };
 
 export type ErrorServerMessage = {

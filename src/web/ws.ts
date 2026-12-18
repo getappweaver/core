@@ -48,6 +48,8 @@ import { watchProcessRestarts } from '@src/process-restart-notifications';
 import {
   assertWebSession,
   createNewSession,
+  hideSessionFromRecents,
+  listComposerRecentSessions,
   renameAppWeaverSession,
 } from '@src/session';
 import {
@@ -2333,6 +2335,50 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
               });
 
               sendMessage(ws, createDoneMessage(message.requestId));
+
+              return;
+            }
+
+            case 'hide_session_from_recents': {
+              const db = ctx.seenDb;
+              const workspace = getWorkspaceTarget(db);
+              const { sessionId, requestId } = message;
+
+              assertWebSession(db, sessionId, workspace);
+
+              const next = listComposerRecentSessions({
+                db,
+                workspace,
+                limit: 2,
+              }).find((session) => session.id !== sessionId);
+
+              const nextSessionId =
+                next?.id ??
+                (await createNewSession({
+                  db,
+                  backend: createBackend({
+                    backendName: 'opencode',
+                    dmBotRoot: ctx.dmBotRoot,
+                  }),
+                  cwd:
+                    workspace === 'appweaver'
+                      ? ctx.dmBotRoot
+                      : ctx.parentOfBotRoot,
+                  workspace,
+                  selection: null,
+                }));
+
+              hideSessionFromRecents({
+                db,
+                workspace,
+                sessionId,
+                nextSessionId,
+              });
+
+              sendMessage(ws, {
+                ...createDoneMessage(requestId),
+                nextSessionId,
+              });
 
               return;
             }

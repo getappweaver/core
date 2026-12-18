@@ -16,7 +16,7 @@ import {
 } from '@src/db';
 import {
   getOrCreateCurrentSession,
-  listAppWeaverSessions,
+  listComposerRecentSessions,
   type AppWeaverSession,
 } from '@src/session';
 
@@ -191,7 +191,11 @@ export function getComposerAiState(
 
     // Read titles after asynchronous model/context lookups so a slow state
     // refresh cannot overwrite a title notification with an older title.
-    const recentSessions = listAppWeaverSessions(ctx.seenDb, workspace, 5);
+    const recentSessions = listComposerRecentSessions({
+      db: ctx.seenDb,
+      workspace,
+      limit: 5,
+    });
 
     const selectedRow = ctx.seenDb
       .prepare('SELECT title FROM sessions WHERE id = ?')

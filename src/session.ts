@@ -172,6 +172,56 @@ export type RenameAppWeaverSessionProps = {
   mode: 'manual' | 'auto';
 };
 
+type ComposerRecentSessionsProps = {
+  db: CoreDb;
+  workspace: WorkspaceTarget;
+  limit: number;
+};
+
+export function listComposerRecentSessions({
+  db,
+  workspace,
+  limit,
+}: ComposerRecentSessionsProps): AppWeaverSession[] {
+  return db
+    .prepare<AppWeaverSession, [WorkspaceTarget, number]>(
+      `SELECT id, title, COALESCE(updated_at, created_at) AS updatedAt
+       FROM sessions
+       WHERE workspace = ? AND backend = 'opencode' AND hidden_from_recents_at IS NULL
+       ORDER BY updatedAt DESC, id DESC LIMIT ?`,
+    )
+    .all(workspace, limit);
+}
+
+type HideSessionFromRecentsProps = {
+  db: CoreDb;
+  workspace: WorkspaceTarget;
+  sessionId: string;
+  nextSessionId: string;
+};
+
+export function hideSessionFromRecents({
+  db,
+  workspace,
+  sessionId,
+  nextSessionId,
+}: HideSessionFromRecentsProps): void {
+  db.transaction(() => {
+    assertWebSession(db, sessionId, workspace);
+
+    db.run(
+      'UPDATE sessions SET hidden_from_recents_at = ? WHERE id = ? AND hidden_from_recents_at IS NULL',
+      [Math.floor(Date.now() / 1000), sessionId],
+    );
+
+    const key = webSessionStateKey(workspace);
+
+    if (getState(db, key) === sessionId) {
+      setState(db, key, nextSessionId);
+    }
+  })();
+}
+
 export type RenameAppWeaverSessionResult = {
   status: 'updated' | 'unchanged' | 'manual-title';
   title: string | null;
