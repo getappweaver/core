@@ -72,6 +72,8 @@ export type SubcommandDefinition = {
   examples: string[];
   /** When set, the web app may expose a shared modal/widget target for this subcommand. */
   webWidget?: WebWidget;
+  /** Opt in only for read-only, non-interactive views that can be reopened from saved arguments. */
+  webSessionRestore?: true;
   /** Override generated web behavior for commands that are safe to run with provided action values. */
   webExecutionMode?:
     'requires_input' | 'runnable_default' | 'runnable_customizable';

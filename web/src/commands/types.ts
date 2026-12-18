@@ -117,6 +117,7 @@ export type RequestChromeCommandProps = {
   subcommand: string;
   title: string;
   payload: CommandPayload;
+  restoreView?: true;
 };
 
 export type SplitCommandOutput = {
@@ -131,12 +132,14 @@ export type CommandsAdapters = {
   currentUserPubkey: Accessor<string | null>;
   wsConnected: Accessor<boolean>;
   timelineId: Accessor<string>;
+  sessionViewGeneration: Accessor<number>;
   pendingPromptRequestId: Accessor<string | null>;
   setPendingPromptRequestId: Setter<string | null>;
   setPromptForSession: (sessionId: string, requestId: string) => void;
   setComposerText: Setter<string>;
   chromePromptSession: Accessor<ChromePromptSession | null>;
   setChromePromptSession: Setter<ChromePromptSession | null>;
+  chromeModal: Accessor<ChromeModalState | null>;
   setChromeModal: Setter<ChromeModalState | null>;
   setChromeLoading: Setter<boolean>;
   setChromeError: Setter<string | null>;
@@ -179,13 +182,7 @@ export type CommandsAdapters = {
 
 export type CommandsHook = {
   closeChromeModal: () => void;
-  openChromeWidget: (props: {
-    command: string;
-    subcommand: string;
-    title: string;
-    iconUrl?: string | null;
-    payload?: CommandPayload;
-  }) => void;
+  openChromeWidget: (modal: ChromeModalState, restoreView?: true) => void;
   refreshComposerAiState: () => Promise<void>;
   requestChromeCommand: (props: RequestChromeCommandProps) => void;
   runCommand: (

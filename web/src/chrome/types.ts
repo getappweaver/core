@@ -2,6 +2,7 @@ import type { Accessor, Setter } from 'solid-js';
 
 import type { WebNodeRoot } from '@src/web/ui-schema';
 
+import type { CommandPayload } from '../types';
 import type { PromptPayload } from '../ws-types';
 
 export type ChromeModalState = {
@@ -9,6 +10,7 @@ export type ChromeModalState = {
   subcommand: string;
   title: string;
   iconUrl?: string | null;
+  payload?: CommandPayload;
 };
 
 export type ChromePromptSession = {

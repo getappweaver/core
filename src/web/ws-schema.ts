@@ -130,6 +130,7 @@ export const RunCommandClientMessageSchema = z.object({
   }),
   /** When false, no timeline rows for this command session (invocation, results, prompts, prompt answers). */
   recordInTimeline: z.boolean().optional().default(true),
+  restoreView: z.literal(true).optional(),
   traceContext: MonitoringTraceContextSchema.optional(),
 });
 

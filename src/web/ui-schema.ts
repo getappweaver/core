@@ -982,6 +982,13 @@ export const WebRenderResultSchema = z.object({
   kind: z.literal('ui'),
   version: z.literal(1),
   meta: WebRenderMetaSchema,
+  /** Canonical arguments for reopening this read-only view from a session layout. */
+  sessionRestorePayload: z
+    .object({
+      arguments: z.record(z.string(), z.unknown()),
+      options: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
   tree: WebNodeSchema,
   stylesheets: z.array(WebStyleSheetSchema).optional(),
   widgetHelp: WebWidgetHelpSchema.optional(),

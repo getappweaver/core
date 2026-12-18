@@ -1176,6 +1176,38 @@ async function handleRunCommand(params: {
     return;
   }
 
+  if (message.restoreView) {
+    if (!subcommand.webSessionRestore) {
+      sendMessage(
+        ws,
+        createErrorMessage({
+          requestId: message.requestId,
+          message: 'This view cannot be restored automatically.',
+        }),
+      );
+
+      return;
+    }
+
+    const { output } = await executeBuiltinCommand({
+      ctx,
+      sessionId: message.timelineId,
+      command,
+      subcommand,
+      payload: message.payload,
+      sendReply: async () => {},
+    });
+
+    sendMessage(
+      ws,
+      createCommandResultMessage({ requestId: message.requestId, output }),
+    );
+
+    sendMessage(ws, createDoneMessage(message.requestId));
+
+    return;
+  }
+
   const recordTl = message.recordInTimeline !== false;
 
   const promptFn = ws.data.promptSession.createPromptFn({

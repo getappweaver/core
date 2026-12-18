@@ -13,6 +13,8 @@ export type SessionWidgetLayout = {
     item: SessionWidgetItem;
     visible: boolean;
     expanded: boolean;
+    expandedTreeItems?: Array<[string, boolean]>;
+    scrollTop?: number;
   }>;
   modal: ChromeModalState | null;
 };
@@ -41,16 +43,35 @@ export function readSessionWidgetLayout(
       return null;
     }
 
-    const widgets = record.widgets.filter(
-      (widget): widget is SessionWidgetLayout['widgets'][number] =>
-        widget !== null &&
-        typeof widget === 'object' &&
-        typeof widget.key === 'string' &&
-        typeof widget.visible === 'boolean' &&
-        typeof widget.expanded === 'boolean' &&
-        widget.item?.type === 'command_result' &&
-        widget.item.timelineSingletonKey === widget.key,
-    );
+    const widgets = record.widgets
+      .filter(
+        (widget): widget is SessionWidgetLayout['widgets'][number] =>
+          widget !== null &&
+          typeof widget === 'object' &&
+          typeof widget.key === 'string' &&
+          typeof widget.visible === 'boolean' &&
+          typeof widget.expanded === 'boolean' &&
+          widget.item?.type === 'command_result' &&
+          widget.item.timelineSingletonKey === widget.key,
+      )
+      .map((widget) => ({
+        ...widget,
+        expandedTreeItems: Array.isArray(widget.expandedTreeItems)
+          ? widget.expandedTreeItems.filter(
+              (entry) =>
+                Array.isArray(entry) &&
+                entry.length === 2 &&
+                typeof entry[0] === 'string' &&
+                typeof entry[1] === 'boolean',
+            )
+          : undefined,
+        scrollTop:
+          typeof widget.scrollTop === 'number' &&
+          Number.isFinite(widget.scrollTop) &&
+          widget.scrollTop >= 0
+            ? widget.scrollTop
+            : undefined,
+      }));
 
     const modal = record.modal;
 

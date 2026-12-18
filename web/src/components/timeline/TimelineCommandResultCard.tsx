@@ -103,6 +103,7 @@ type TimelineCommandResultCardProps = {
   iconUrl?: string | null;
   renderSurface?: 'dock' | 'timeline';
   dockAvailable?: boolean;
+  bodyScroll?: { initial: number; save: (top: number) => void };
 };
 
 type SpeechSentenceState = {
@@ -677,6 +678,7 @@ export function TimelineCommandResultCard(
         props.onDeleteTimelineItem(props.item.id);
       }}
       collapsed={props.collapsed}
+      bodyScroll={props.bodyScroll}
       onCollapsedChange={props.onCollapsedChange}
       onHeadClick={props.onHeadClick}
     >

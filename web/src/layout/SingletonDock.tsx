@@ -39,6 +39,7 @@ type SingletonDockProps = {
   taskbarDockKey: (command: string, subcommand: string) => string;
   onToggleTaskbarWidget: (widget: TaskbarWidget) => void;
   onDockCardElement: (key: string, el: HTMLElement) => void;
+  scrollPositions: Map<string, number>;
   onOpenCommand: TimelineViewProps['onOpenCommand'];
   onRepeatSubcommand: TimelineViewProps['onRepeatSubcommand'];
   onCloseTaskbarWidget: (command: string, subcommand: string) => void;
@@ -170,40 +171,48 @@ function DockCardSlot(props: DockCardSlotProps): JSX.Element {
           ref={(el) => dockProps.onDockCardElement(dockCard().key, el)}
         >
           <div class="singleton-dock-card__body">
-            <TimelineCommandResultCard
-              item={dockCard().item}
-              iconUrl={resolveWidgetIconUrl(dockCard().widget)}
-              onOpenCommand={dockProps.onOpenCommand}
-              onRepeatSubcommand={dockProps.onRepeatSubcommand}
-              onDeleteTimelineItem={() =>
-                dockProps.onCloseTaskbarWidget(
-                  dockCard().widget.command,
-                  dockCard().widget.subcommand,
-                )
-              }
-              onReplaceCommandWeb={dockProps.onReplaceCommandWeb}
-              isWebUiBusy={dockProps.isWebUiBusy}
-              getWebEntityPending={dockProps.getWebEntityPending}
-              onRunWebAction={dockProps.onRunWebAction}
-              onRunJsonCommand={dockProps.onRunJsonCommand}
-              onAppendSystem={dockProps.onAppendSystem}
-              currentUserPubkey={dockProps.currentUserPubkey()}
-              renderSurface="dock"
-              dockAvailable={true}
-              collapsed={!props.isExpanded(dockCard().key)}
-              onHeadClick={() =>
-                dockProps.onToggleExpandedDockWidget(dockCard().key)
-              }
-              onCollapsedChange={(collapsed) => {
-                if (collapsed) {
-                  dockProps.onCollapseDockWidget(dockCard().key);
+            <Show keyed when={dockCard().item.id}>
+              {(itemId) => (
+                <TimelineCommandResultCard
+                  item={dockCard().item}
+                  iconUrl={resolveWidgetIconUrl(dockCard().widget)}
+                  onOpenCommand={dockProps.onOpenCommand}
+                  onRepeatSubcommand={dockProps.onRepeatSubcommand}
+                  onDeleteTimelineItem={() =>
+                    dockProps.onCloseTaskbarWidget(
+                      dockCard().widget.command,
+                      dockCard().widget.subcommand,
+                    )
+                  }
+                  onReplaceCommandWeb={dockProps.onReplaceCommandWeb}
+                  isWebUiBusy={dockProps.isWebUiBusy}
+                  getWebEntityPending={dockProps.getWebEntityPending}
+                  onRunWebAction={dockProps.onRunWebAction}
+                  onRunJsonCommand={dockProps.onRunJsonCommand}
+                  onAppendSystem={dockProps.onAppendSystem}
+                  currentUserPubkey={dockProps.currentUserPubkey()}
+                  renderSurface="dock"
+                  bodyScroll={{
+                    initial: dockProps.scrollPositions.get(itemId) ?? 0,
+                    save: (top) => dockProps.scrollPositions.set(itemId, top),
+                  }}
+                  dockAvailable={true}
+                  collapsed={!props.isExpanded(dockCard().key)}
+                  onHeadClick={() =>
+                    dockProps.onToggleExpandedDockWidget(dockCard().key)
+                  }
+                  onCollapsedChange={(collapsed) => {
+                    if (collapsed) {
+                      dockProps.onCollapseDockWidget(dockCard().key);
 
-                  return;
-                }
+                      return;
+                    }
 
-                dockProps.onExpandDockWidget(dockCard().key);
-              }}
-            />
+                    dockProps.onExpandDockWidget(dockCard().key);
+                  }}
+                />
+              )}
+            </Show>
           </div>
         </section>
       )}

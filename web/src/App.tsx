@@ -39,6 +39,10 @@ import { AndroidAppModal } from './components/AndroidAppModal';
 import { NostrSearchRelaysModal } from './components/NostrSearchRelaysModal';
 import { FipsConnectionCard } from './components/timeline/FipsConnectionCard';
 import { TimelineView } from './components/timeline/TimelineView';
+import {
+  clearTreeItemExpandedStateForScope,
+  getTreeItemExpandedStateForScope,
+} from './components/web-node/tree-state';
 import { Composer } from './composer/components/Composer';
 import { ComposerContextMenuButton } from './composer/components/ComposerContextMenuButton';
 import { ComposerFilePicker } from './composer/components/ComposerFilePicker';
@@ -468,6 +472,13 @@ function AppInner(): JSX.Element {
   const [widgetOpenOrder, setWidgetOpenOrder] = createSignal<string[]>([]);
   let widgetLayoutSaveTimer: number | null = null;
   let restoringWidgetLayout = false;
+  let widgetLayoutGeneration = 0;
+
+  const [restoredWidgetItems, setRestoredWidgetItems] = createSignal<
+    SessionWidgetItem[]
+  >([]);
+
+  const widgetScrollByItem = new Map<string, number>();
   let pendingModalRestore: {
     sessionId: string;
     modal: ChromeModalState;
@@ -528,6 +539,7 @@ function AppInner(): JSX.Element {
 
   const chrome = useChrome();
   let appendingTimelineCatchUp = false;
+  let appendingSessionHistory = false;
 
   function persistSessionWidgetLayout(sessionId: string): void {
     if (isWebDemoMode()) {
@@ -560,21 +572,44 @@ function AppInner(): JSX.Element {
         ? [
             {
               key,
-              item,
+              item: item.web?.sessionRestorePayload
+                ? {
+                    ...item,
+                    values: item.web.sessionRestorePayload,
+                    web: null,
+                    text: null,
+                  }
+                : item,
               visible: entry.visible,
               expanded: expandedDockWidgetKeys().includes(key),
+              expandedTreeItems: [...getTreeItemExpandedStateForScope(item.id)],
+              scrollTop: widgetScrollByItem.get(item.id),
             },
           ]
         : [];
     });
 
+    const modal = chrome.chromeModal();
+
+    const savedModal = modal
+      ? commands().some(
+          (command) =>
+            command.name === modal.command &&
+            command.subcommands.some(
+              (entry) =>
+                entry.name === modal.subcommand && entry.webSessionRestore,
+            ),
+        )
+        ? modal
+        : null
+      : pendingModalRestore?.sessionId === sessionId
+        ? pendingModalRestore.modal
+        : null;
+
     writeSessionWidgetLayout(sessionId, {
       version: 1,
       widgets,
-      modal:
-        pendingModalRestore?.sessionId === sessionId
-          ? pendingModalRestore.modal
-          : chrome.chromeModal(),
+      modal: savedModal,
     });
   }
 
@@ -595,6 +630,20 @@ function AppInner(): JSX.Element {
   function restoreSessionWidgetLayout(sessionId: string): void {
     const layout = isWebDemoMode() ? null : readSessionWidgetLayout(sessionId);
     const widgets = layout?.widgets ?? [];
+
+    for (const { item, expandedTreeItems, scrollTop } of widgets) {
+      const expanded = getTreeItemExpandedStateForScope(item.id);
+
+      for (const [id, value] of expandedTreeItems ?? []) {
+        expanded.set(id, value);
+      }
+
+      if (scrollTop !== undefined) {
+        widgetScrollByItem.set(item.id, scrollTop);
+      }
+    }
+
+    setRestoredWidgetItems(widgets.map((widget) => widget.item));
 
     setWidgetOpenOrder(widgets.map((widget) => widget.key));
 
@@ -684,6 +733,15 @@ function AppInner(): JSX.Element {
         appendingTimelineCatchUp = false;
       }
     },
+    prependSessionHistory: (update) => {
+      appendingSessionHistory = true;
+
+      try {
+        batch(() => setTimeline(update));
+      } finally {
+        appendingSessionHistory = false;
+      }
+    },
     timelineId,
     setTimelineId: (sessionId) => {
       const previousSessionId = timelineId();
@@ -697,28 +755,37 @@ function AppInner(): JSX.Element {
         persistSessionWidgetLayout(previousSessionId);
       }
 
+      for (const { itemId } of Object.values(taskbarSingletonByKey())) {
+        clearTreeItemExpandedStateForScope(itemId);
+      }
+
+      widgetScrollByItem.clear();
+      widgetLayoutGeneration++;
+
       restoringWidgetLayout = true;
 
       try {
-        setTimelineId(sessionId);
-        setTimeline([]);
-        setDockWidgetItemsByKey({});
-        setTaskbarSingletonByKey({});
-        setExpandedDockWidgetKeys([]);
-        setWidgetOpenOrder([]);
-        chrome.setChromeModal(null);
-        setFirstUnreadId(null);
-        pendingUnreadFocusSessionId = null;
-        lastTimelineClientHeight = timelineEl?.clientHeight ?? 0;
-        setTimelineScrolledAwayFromBottom(false);
+        batch(() => {
+          setTimelineId(sessionId);
+          setTimeline([]);
+          setDockWidgetItemsByKey({});
+          setTaskbarSingletonByKey({});
+          setExpandedDockWidgetKeys([]);
+          setWidgetOpenOrder([]);
+          closeChromeModalRef?.();
+          setFirstUnreadId(null);
+          pendingUnreadFocusSessionId = null;
+          lastTimelineClientHeight = timelineEl?.clientHeight ?? 0;
+          setTimelineScrolledAwayFromBottom(false);
 
-        setPendingPromptRequestId(
-          promptRequestBySession.get(sessionId) ?? null,
-        );
+          setPendingPromptRequestId(
+            promptRequestBySession.get(sessionId) ?? null,
+          );
 
-        setChatRunStatus(readChatRunStatus(`session:${sessionId}`));
-        setSessionDiffFiles([]);
-        restoreSessionWidgetLayout(sessionId);
+          setChatRunStatus(readChatRunStatus(`session:${sessionId}`));
+          setSessionDiffFiles([]);
+          restoreSessionWidgetLayout(sessionId);
+        });
       } finally {
         restoringWidgetLayout = false;
       }
@@ -2363,6 +2430,8 @@ function AppInner(): JSX.Element {
       return;
     }
 
+    widgetScrollByItem.delete(existing.itemId);
+    clearTreeItemExpandedStateForScope(existing.itemId);
     setTimeline((prev) => prev.filter((item) => item.id !== existing.itemId));
   }
 
@@ -2883,11 +2952,13 @@ function AppInner(): JSX.Element {
     wsConnected,
     timelineId,
     pendingPromptRequestId,
+    sessionViewGeneration: () => widgetLayoutGeneration,
     setPendingPromptRequestId,
     setPromptForSession,
     setComposerText,
     chromePromptSession: chrome.chromePromptSession,
     setChromePromptSession: chrome.setChromePromptSession,
+    chromeModal: chrome.chromeModal,
     setChromeModal: chrome.setChromeModal,
     setChromeLoading: chrome.setChromeLoading,
     setChromeError: chrome.setChromeError,
@@ -2920,21 +2991,127 @@ function AppInner(): JSX.Element {
   createEffect(() => {
     const sessionId = timelineId();
 
-    if (
-      !wsConnected() ||
-      loadingCommands() ||
-      pendingModalRestore?.sessionId !== sessionId
-    ) {
+    if (!wsConnected() || loadingCommands()) {
       return;
     }
 
-    const modal = pendingModalRestore.modal;
-    pendingModalRestore = null;
+    const catalog = new Map(
+      commands().map((command) => [command.name, command.subcommands]),
+    );
 
-    const command = commands().find((entry) => entry.name === modal.command);
+    const findSubcommand = (command: string, subcommand: string) =>
+      catalog.get(command)?.find((entry) => entry.name === subcommand);
 
-    if (command?.subcommands.some((entry) => entry.name === modal.subcommand)) {
-      openChromeWidget(modal);
+    if (pendingModalRestore?.sessionId === sessionId) {
+      const { modal } = pendingModalRestore;
+      pendingModalRestore = null;
+
+      if (
+        !chrome.chromeModal() &&
+        findSubcommand(modal.command, modal.subcommand)?.webSessionRestore
+      ) {
+        openChromeWidget(modal, true);
+      }
+    }
+
+    const restored = restoredWidgetItems();
+    const generation = widgetLayoutGeneration;
+
+    if (restored.length === 0) {
+      return;
+    }
+
+    setRestoredWidgetItems([]);
+
+    for (const item of restored) {
+      const subcommand = findSubcommand(item.command, item.subcommand);
+      const key = item.timelineSingletonKey;
+
+      if (key === undefined) {
+        continue;
+      }
+
+      const current = () =>
+        dockWidgetItemsByKey()[key] ??
+        timeline().find((entry) => entry.id === item.id);
+
+      if (current() !== item) {
+        continue;
+      }
+
+      const replaceRestoredItem = (next: SessionWidgetItem): void => {
+        if (generation !== widgetLayoutGeneration || current() !== item) {
+          return;
+        }
+
+        if (dockWidgetItemsByKey()[key] === item) {
+          setDockWidgetItemsByKey((items) => ({ ...items, [key]: next }));
+        } else {
+          replaceTimelineItem(next);
+        }
+      };
+
+      if (!subcommand) {
+        replaceRestoredItem({
+          ...item,
+          web: null,
+          clientView: null,
+          text: 'This app is no longer available.',
+        });
+
+        continue;
+      }
+
+      if (!subcommand.webSessionRestore) {
+        continue;
+      }
+
+      const requestId = createId();
+      const payload = item.web?.sessionRestorePayload ?? item.values;
+
+      const unavailable = (text: string) =>
+        replaceRestoredItem({
+          ...item,
+          values: payload,
+          web: null,
+          clientView: null,
+          text,
+        });
+
+      pendingRequests.set(requestId, {
+        recordInTimeline: false,
+        onCommandResult: (message) => {
+          const { web, text, clientView } = splitCommandOutput(message.output);
+
+          replaceRestoredItem({
+            ...item,
+            values: payload,
+            web,
+            text,
+            clientView,
+          });
+        },
+        onError: (message) => unavailable(message.message),
+      });
+
+      try {
+        sendSocketMessage({
+          type: 'run_command',
+          requestId,
+          timelineId: sessionId,
+          command: item.command,
+          subcommand: item.subcommand,
+          payload,
+          recordInTimeline: false,
+          restoreView: true,
+        });
+      } catch {
+        pendingRequests.delete(requestId);
+
+        unavailable(
+          'Could not restore this app. Close and reopen it to try again.',
+        );
+      }
     }
   });
 
@@ -3119,7 +3296,7 @@ function AppInner(): JSX.Element {
         scrollTimelineToBottomSoon();
       }
 
-      if (!grew) {
+      if (!grew || restoringWidgetLayout || appendingSessionHistory) {
         return;
       }
 
@@ -3643,6 +3820,7 @@ function AppInner(): JSX.Element {
             onDockCardElement={(key, el) => {
               dockCardElements.set(key, el);
             }}
+            scrollPositions={widgetScrollByItem}
             onOpenCommand={(command) => void openPaletteForCommand(command)}
             onRepeatSubcommand={(item) => void repeatTimelineSubcommand(item)}
             onCloseTaskbarWidget={closeTaskbarWidget}

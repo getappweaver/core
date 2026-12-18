@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 
 import { WebButton } from '../WebButton';
 
@@ -36,6 +36,7 @@ type TimelineCollapsibleCardProps = {
   /** Shown left of expand/dismiss when minimized (e.g. mode / command tags). */
   collapsedHeadSummary?: JSX.Element;
   collapsed?: boolean;
+  bodyScroll?: { initial: number; save: (top: number) => void };
   onCollapsedChange?: (collapsed: boolean) => void;
   onHeadClick?: () => void;
 };
@@ -48,6 +49,53 @@ export function TimelineCollapsibleCard(
   props: TimelineCollapsibleCardProps,
 ): JSX.Element {
   let bodyEl: HTMLDivElement | undefined;
+  let scrollContentEl: HTMLDivElement | undefined;
+  const bodyScroll = props.bodyScroll;
+  let pendingScrollTop = bodyScroll?.initial ?? 0;
+
+  onMount(() => {
+    const body = bodyEl;
+    const content = scrollContentEl;
+
+    if (!body || !content || pendingScrollTop === 0) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (collapsed() || pendingScrollTop === 0) {
+        return;
+      }
+
+      body.scrollTop = pendingScrollTop;
+
+      if (body.scrollTop >= pendingScrollTop - 1) {
+        pendingScrollTop = 0;
+        observer.disconnect();
+      }
+    });
+
+    const cancel = () => {
+      pendingScrollTop = 0;
+      observer.disconnect();
+    };
+
+    // Lazy branches may grow after the first paint. Stop restoring as soon as
+    // the user interacts with the scroll region.
+    observer.observe(body);
+    observer.observe(content);
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    for (const event of events) {
+      body.addEventListener(event, cancel, { passive: true });
+    }
+
+    onCleanup(() => {
+      observer.disconnect();
+      for (const event of events) {
+        body.removeEventListener(event, cancel);
+      }
+    });
+  });
+
   const [localCollapsed, setLocalCollapsed] = createSignal(false);
   const dismissLabel = () => props.dismissAriaLabel ?? 'Remove';
   const trailBtn = () => props.expandedTrailingButtonClass ?? '';
@@ -184,8 +232,21 @@ export function TimelineCollapsibleCard(
         }}
         class="timeline-card-body"
         classList={{ 'timeline-card-body--collapsed': collapsed() }}
+        onScroll={
+          bodyScroll
+            ? (event) => {
+                if (!collapsed() && pendingScrollTop === 0) {
+                  bodyScroll.save(event.currentTarget.scrollTop);
+                }
+              }
+            : undefined
+        }
       >
-        {props.children}
+        {bodyScroll ? (
+          <div ref={scrollContentEl}>{props.children}</div>
+        ) : (
+          props.children
+        )}
       </div>
     </div>
   );

@@ -44,6 +44,7 @@ export type WebSubcommandDetail = {
   examples: string[];
   inferredWeb: InferredWebSupport;
   webWidget?: WebWidget;
+  webSessionRestore?: true;
   monitoring?: SubcommandDefinition['monitoring'];
 };
 
@@ -118,6 +119,7 @@ function serializeSubcommandForWeb(
     arguments: subcommand.arguments.map(serializeCommandFieldForWeb),
     options: subcommand.options.map(serializeCommandFieldForWeb),
     examples: subcommand.examples,
+    ...(subcommand.webSessionRestore ? { webSessionRestore: true } : {}),
     inferredWeb: {
       generated: true,
       executionMode: inferWebExecutionMode(subcommand),

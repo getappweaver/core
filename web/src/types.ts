@@ -106,6 +106,7 @@ export type CommandSubcommand = {
     attributes: Record<string, string | number | boolean | null>;
   };
   webWidget?: WebWidget;
+  webSessionRestore?: true;
 };
 
 export type CommandDetail = {

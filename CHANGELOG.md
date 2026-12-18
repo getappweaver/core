@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.18.0] - 2026-12-18
+
+- feat: restore dock widgets per chat session (d5ab5b35)
+
 ## [v15.17.0] - 2026-12-18
 
-- feat: add a resource-linked notification inbox (b742bb21)
+- feat: add a resource-linked notification inbox (9002c57a)
 
 ## [v15.16.3] - 2026-12-18
 

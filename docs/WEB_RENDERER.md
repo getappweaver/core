@@ -175,7 +175,10 @@ Desktop viewports render singleton widgets in a dock (`web/src/layout/SingletonD
 - Preferences persist in `localStorage` under `appweaver.desktop-layout` (`web/src/layout/desktopLayoutPrefs.ts`): `dockPosition` (`'left' | 'right' | 'hidden'`, default `'left'`), `dockResizable` (default `true`), `dockWidthPx` (default `480`, clamped `260`–`860`), `dockExpandedLimit` (default `1`, `0` for unlimited), and `composerHeightPx` (`null` or clamped `>= 72`).
 - When the dock is visible on desktop, singleton widget buttons move from the topbar into the dock header and preserve `data-story-target="header-widget:<command>:<subcommand>"`; modal widget buttons, account, bot status, and layout controls remain in the main topbar.
 - Multiple singleton cards can remain open in the dock. Clicking a closed widget opens it; clicking an open widget focuses/scrolls to it; clicking a collapsed card restores and focuses it; closing removes it explicitly.
+- Each chat session remembers open widgets, their order and collapsed state, tree branches, and dock scroll position in the current browser. Switching sessions or reloading restores that session's layout.
 - The desktop-only layout control opens a singleton `layout_settings` timeline card whose changes apply live and persist immediately.
+
+Subcommands that are read-only and non-interactive can declare `webSessionRestore: true` to have their dock views or detail modals reopened against current data. A widget can set `sessionRestorePayload` on its `WebNodeRoot` when the resolved location differs from the original invocation. The browser stores those arguments and options instead of the rendered widget (which may contain short-lived fragment IDs). The server checks the opt-in and restores without recording an invocation, starting a session, or opening a prompt. Other dock views retain their existing snapshot behavior; their commands are not replayed.
 
 ## Widget-wide tree controls
 

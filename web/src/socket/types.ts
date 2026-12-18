@@ -97,6 +97,9 @@ export type SocketAppAdapters = {
   setPaymentStatus: Setter<WebPaymentStatus | null>;
   setSessionDiffFiles: Setter<AgentFileDiff[]>;
   setTimeline: Setter<TimelineItem[]>;
+  prependSessionHistory: (
+    update: (current: TimelineItem[]) => TimelineItem[],
+  ) => void;
   appendTimelineCatchUp: (
     update: (items: TimelineItem[]) => TimelineItem[],
   ) => void;

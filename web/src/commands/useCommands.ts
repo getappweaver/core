@@ -13,6 +13,7 @@ import type {
   WebOptimisticMutation,
 } from '@src/web/ui-schema';
 
+import type { ChromeModalState } from '../chrome/types';
 import { refreshWebFragment } from '../components/web-node/fragment-refresh';
 import { getEditableTextSnapshot } from '../editableTextRegistry';
 import { afterNextPaint, createBrowserTrace } from '../monitoring';
@@ -624,7 +625,18 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     adapters.requestComposerAiState();
   }
 
+  let chromeRequestVersion = 0;
+
   function requestChromeCommand(props: RequestChromeCommandProps): void {
+    const version = ++chromeRequestVersion;
+    const sessionId = adapters.timelineId();
+    const modal = adapters.chromeModal();
+
+    const isCurrent = () =>
+      version === chromeRequestVersion &&
+      sessionId === adapters.timelineId() &&
+      modal === adapters.chromeModal();
+
     adapters.setChromeLoading(true);
     adapters.setChromeWeb(null);
     adapters.setChromeText(null);
@@ -643,6 +655,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     adapters.pendingRequests.set(requestId, {
       recordInTimeline: false,
       onCommandResult: (message) => {
+        if (!isCurrent()) {
+          return;
+        }
+
         const output = splitCommandOutput(message.output);
 
         adapters.setChromeLoading(false);
@@ -650,6 +666,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
         adapters.setChromeText(output.text);
       },
       onPrompt: (message) => {
+        if (!isCurrent() || props.restoreView) {
+          return;
+        }
+
         adapters.setPendingPromptRequestId(message.requestId);
 
         adapters.setChromePromptSession({
@@ -658,11 +678,19 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
         });
       },
       onError: (message) => {
+        if (!isCurrent()) {
+          return;
+        }
+
         adapters.setChromeLoading(false);
         adapters.setChromeError(message.message);
         adapters.setChromePromptSession(null);
       },
       onDone: () => {
+        if (!isCurrent()) {
+          return;
+        }
+
         if (adapters.pendingPromptRequestId() === requestId) {
           adapters.setPendingPromptRequestId(null);
         }
@@ -675,11 +703,12 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       adapters.sendSocketMessage({
         type: 'run_command',
         requestId,
-        timelineId: adapters.timelineId(),
+        timelineId: sessionId,
         command: props.command,
         subcommand: props.subcommand,
         payload: props.payload,
         recordInTimeline: false,
+        restoreView: props.restoreView,
       });
     } catch (err) {
       adapters.pendingRequests.delete(requestId);
@@ -688,25 +717,14 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     }
   }
 
-  function openChromeWidget(props: {
-    command: string;
-    subcommand: string;
-    title: string;
-    iconUrl?: string | null;
-    payload?: import('../types').CommandPayload;
-  }): void {
-    adapters.setChromeModal({
-      command: props.command,
-      subcommand: props.subcommand,
-      title: props.title,
-      iconUrl: props.iconUrl,
-    });
+  function openChromeWidget(modal: ChromeModalState, restoreView?: true): void {
+    chromeModalOriginParams = null;
+    adapters.setChromeModal(modal);
 
     requestChromeCommand({
-      command: props.command,
-      subcommand: props.subcommand,
-      title: props.title,
-      payload: props.payload ?? { arguments: {}, options: {} },
+      ...modal,
+      payload: modal.payload ?? { arguments: {}, options: {} },
+      restoreView,
     });
   }
 
@@ -1934,13 +1952,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
 
       trackCommandClientStatus(commandAction);
 
-      adapters.setChromeModal({
-        command: commandAction.command,
-        subcommand: commandAction.subcommand,
-        title: commandAction.modalTitle ?? 'Command Output',
-      });
-
-      requestChromeCommand({
+      const modal = {
         command: commandAction.command,
         subcommand: commandAction.subcommand,
         title: commandAction.modalTitle ?? 'Command Output',
@@ -1948,7 +1960,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
           arguments: commandAction.arguments ?? {},
           options: commandAction.options ?? {},
         },
-      });
+      };
+
+      adapters.setChromeModal(modal);
+      requestChromeCommand(modal);
 
       return;
     }
@@ -2012,6 +2027,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     const requestId = adapters.createId();
     const sessionId = adapters.timelineId();
     const uiExecutionPolicy = params?.uiExecutionPolicy;
+    const viewGeneration = adapters.sessionViewGeneration();
+
+    const isCurrentView = () =>
+      viewGeneration === adapters.sessionViewGeneration();
 
     const browserTrace = commandAction.monitoring
       ? createBrowserTrace({
@@ -2200,7 +2219,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     }): void {
       const refresh = commandAction.refresh;
 
-      if (!refresh) {
+      if (!refresh || !isCurrentView()) {
         return;
       }
 
@@ -2274,6 +2293,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       adapters.pendingRequests.set(refreshRequestId, {
         recordInTimeline: refreshRecordTl,
         onCommandResult: (refreshMessage) => {
+          if (!isCurrentView()) {
+            return;
+          }
+
           if (refreshStage === 'prompt' && finalRefreshDispatchAttempted) {
             return;
           }
@@ -2455,7 +2478,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
           });
         }
 
-        if (sessionId !== adapters.timelineId()) {
+        if (!isCurrentView()) {
           endUserPendingOnce();
           finishBrowserTrace('ok');
 
@@ -2848,6 +2871,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
     const requestId = adapters.createId();
     const sessionId = adapters.timelineId();
     const isTaskbar = adapters.isTaskbarSubcommand(command, subcommand.name);
+    const viewGeneration = adapters.sessionViewGeneration();
 
     const loadingTimelineItemId =
       !isTaskbar && showsTimelineLoadingWidget(command, subcommand.name)
@@ -2940,7 +2964,10 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
         resultReceived = true;
         roundTrip?.end();
 
-        if (sessionId !== adapters.timelineId()) {
+        if (
+          sessionId !== adapters.timelineId() ||
+          (isTaskbar && viewGeneration !== adapters.sessionViewGeneration())
+        ) {
           finishTrace('ok');
 
           return;

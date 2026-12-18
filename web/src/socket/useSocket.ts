@@ -922,7 +922,7 @@ export function useSocket(adapters: SocketAppAdapters) {
 
         const appendHistory =
           afterCursor === null
-            ? adapters.setTimeline
+            ? adapters.prependSessionHistory
             : adapters.appendTimelineCatchUp;
 
         appendHistory((current: TimelineItem[]) => {
