@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.19.3] - 2026-12-19
+
+- fix: restore expand/collapse all buttons for paged trees (f442264d)
+
 ## [v15.19.2] - 2026-12-19
 
-- fix: ignore non-session opencode sdk stream events (992373cc)
+- fix: ignore non-session opencode sdk stream events (b21698b5)
 
 ## [v15.19.1] - 2026-12-18
 

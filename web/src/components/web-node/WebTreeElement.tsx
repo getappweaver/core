@@ -740,7 +740,8 @@ export function WebTreeElement(props: WebTreeElementProps) {
         filterValue: filterInput,
         filterPlaceholder: props.element.props?.filterPlaceholder ?? 'Filter',
         setFilterValue: setTreeFilterValue,
-        showTreeControls: childTreeItems(props.element).length > 0,
+        showTreeControls:
+          childTreeItems(props.element, fragmentPages.get).length > 0,
         showRefresh: meta != null,
         actions: props.element.props?.toolbarActions,
         runAction: runTreeAction,

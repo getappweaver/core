@@ -15,7 +15,13 @@ export function childTreeItems(
   }
 
   const id = node.tag === 'fragment' ? node.props?.fragmentId : undefined;
-  const children = id ? fragmentChildren?.(id) : node.children;
+
+  // Fragments with inline seed children render from a local page and never
+  // enter the tree's fragmentPages cache, so fall back to those inline
+  // children when no loaded page is available for this fragment id.
+  const children = id
+    ? (fragmentChildren?.(id) ?? node.children)
+    : node.children;
 
   return (children ?? []).flatMap((child) => {
     if (child.type !== 'element') {
