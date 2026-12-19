@@ -265,6 +265,39 @@ function isMatchingSession(
   return true;
 }
 
+/**
+ * True when the event carries a session id (directly, or nested in
+ * `info`/`part`). Global server events such as `plugin.added` or
+ * `catalog.updated` have no session scope, so warning about them as
+ * if they belonged to the streamed session is noise — they are
+ * downgraded to a debug-level ignore at the fallback below.
+ */
+function hasSessionScope(properties: unknown): boolean {
+  if (!properties || typeof properties !== 'object') {
+    return false;
+  }
+
+  const p = properties as Record<string, unknown>;
+
+  if (typeof p.sessionID === 'string') {
+    return true;
+  }
+
+  for (const key of ['info', 'part'] as const) {
+    const nested = p[key];
+
+    if (
+      nested &&
+      typeof nested === 'object' &&
+      typeof (nested as { sessionID?: unknown }).sessionID === 'string'
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function partType(properties: Record<string, unknown>): string | null {
   const part = properties.part;
 
@@ -817,6 +850,11 @@ export function mapOpencodeSsePayloadToChunk(
     'todo.',
     'question.',
     'command.',
+    'plugin.',
+    'catalog.',
+    'reference.',
+    'integration.',
+    'models-dev.',
     'session.next.',
   ];
 
@@ -854,6 +892,17 @@ export function mapOpencodeSsePayloadToChunk(
       'session-scoped event without stream chunk',
       raw,
     );
+
+    return [];
+  }
+
+  // Unknown types with no session scope are global server events
+  // (e.g. a newer `opencode serve` than the pinned SDK) broadcast to
+  // every directory subscriber. They cannot affect this session's
+  // stream, so ignore them at debug level instead of warning.
+  // Session-scoped unknowns still fall through to the warn below.
+  if (!hasSessionScope(properties)) {
+    logIgnoredOnce(logState, eventType, 'non-session event', raw);
 
     return [];
   }
