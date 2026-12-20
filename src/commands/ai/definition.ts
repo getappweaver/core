@@ -30,9 +30,26 @@ export function getAiCommandDefinition({
     subcommands: [
       createHelpSubcommandDefinition(prefix, 'ai', {
         topicArgSummary:
-          'Optional: source, model, models, option, usages, favorite, unfavorite, recent-limit.',
-        exampleTopics: ['source', 'model', 'models', 'option', 'usages'],
+          'Optional: btw, source, model, models, option, usages, favorite, unfavorite, recent-limit.',
+        exampleTopics: ['btw', 'source', 'model', 'models', 'option', 'usages'],
       }),
+      {
+        name: 'btw',
+        summary:
+          'Fork the current session into a side modal to ask a follow-up.',
+        aliases: [],
+        arguments: [
+          {
+            name: 'question',
+            summary: 'Optional initial question to ask in the forked session',
+            kind: 'string',
+            required: false,
+            variadic: true,
+          },
+        ],
+        options: [],
+        examples: [`${p}ai btw`, `${p}ai btw why did that step fail?`],
+      },
       {
         name: 'source',
         summary:

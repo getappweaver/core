@@ -29,6 +29,7 @@ type CommandFormsAdapters = {
     iconUrl?: string | null;
     payload?: CommandPayload;
   }) => void;
+  openBtwModal: (initialPrompt: string | null) => void;
   resolveWidgetIconUrl: (props: {
     source: 'builtin' | 'plugin';
     pluginAlias?: string;
@@ -81,6 +82,22 @@ export function useCommandForms(adapters: CommandFormsAdapters) {
         subcommand,
         initialValues ?? adapters.defaultPayload(subcommand),
       );
+
+      return;
+    }
+
+    if (command.name === 'ai' && subcommand.name === 'btw') {
+      adapters.closePalette();
+
+      const rawQuestion = initialValues?.arguments?.question;
+
+      const initialPrompt = Array.isArray(rawQuestion)
+        ? rawQuestion.map(String).join(' ').trim()
+        : typeof rawQuestion === 'string'
+          ? rawQuestion.trim()
+          : '';
+
+      adapters.openBtwModal(initialPrompt || null);
 
       return;
     }

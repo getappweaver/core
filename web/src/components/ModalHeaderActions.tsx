@@ -9,6 +9,7 @@ export type ModalHeaderActionsProps = {
   onClose: () => void;
   closeAriaLabel: string;
   closeGlyph: string;
+  extraActions?: JSX.Element;
 };
 
 export function ModalHeaderActions(
@@ -16,6 +17,7 @@ export function ModalHeaderActions(
 ): JSX.Element {
   return (
     <div class="modal-header-actions">
+      {props.extraActions}
       <WebButton
         type="button"
         class="close-btn modal-maximize-btn"

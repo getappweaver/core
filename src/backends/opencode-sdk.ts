@@ -1856,6 +1856,100 @@ export async function summarizeOpencodeSdkSession({
   }
 }
 
+type ForkOpencodeSdkSessionProps = {
+  sessionId: string;
+  cwd: string;
+  messageId: string | null;
+};
+
+async function findUnsettledTurnUserMessageId({
+  client,
+  sessionId,
+  cwd,
+}: {
+  client: ReturnType<typeof createOpencodeClient>;
+  sessionId: string;
+  cwd: string;
+}): Promise<string | null> {
+  const statusResult = await client.session
+    .status({ directory: cwd })
+    .catch(() => null);
+
+  const status = statusResult?.data
+    ? (statusResult.data as Record<string, { type?: string }>)[sessionId]
+    : undefined;
+
+  if (!status || status.type === 'idle') {
+    return null;
+  }
+
+  const messagesResult = await client.session
+    .messages({
+      sessionID: sessionId,
+      directory: cwd,
+      limit: 10,
+    })
+    .catch(() => null);
+
+  if (
+    !messagesResult ||
+    messagesResult.error ||
+    !Array.isArray(messagesResult.data)
+  ) {
+    return null;
+  }
+
+  const entries = messagesResult.data as Array<{
+    info?: Record<string, unknown>;
+  }>;
+
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const info = entries[index]?.info;
+
+    if (
+      info?.role === 'user' &&
+      typeof info.id === 'string' &&
+      info.id.length > 0
+    ) {
+      return info.id;
+    }
+  }
+
+  return null;
+}
+
+export async function forkOpencodeSdkSession({
+  sessionId,
+  cwd,
+  messageId,
+}: ForkOpencodeSdkSessionProps): Promise<string> {
+  const { client } = await getOrInitSdk();
+
+  const cutoffMessageId =
+    messageId ??
+    (await findUnsettledTurnUserMessageId({ client, sessionId, cwd }));
+
+  const result = await client.session.fork({
+    sessionID: sessionId,
+    directory: cwd,
+    ...(cutoffMessageId ? { messageID: cutoffMessageId } : {}),
+  });
+
+  const err = sdkResultError(result);
+
+  if (err) {
+    throw new Error(`opencode-sdk session fork failed: ${errorMessage(err)}`);
+  }
+
+  const forked = result.data as { id?: string } | undefined;
+
+  if (!forked?.id) {
+    throw new Error('opencode-sdk session fork: no session id in response');
+  }
+
+  return forked.id;
+}
+
 export async function getOpencodeSdkContextStats({
   sessionId,
   cwd,

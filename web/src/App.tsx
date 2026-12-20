@@ -21,6 +21,7 @@ import {
   type TimelineFileDiff,
 } from '@src/timeline/types';
 import type { NotificationInbox as Inbox } from '@src/web/notification-types';
+import type { WebNodeRoot } from '@src/web/ui-schema';
 
 import type { ChatRunStatus } from './chat/types';
 import { useChat } from './chat/useChat';
@@ -37,6 +38,7 @@ import type { ComposerAiState } from './commands/types';
 import { useCommandForms } from './commands/useCommandForms';
 import { useCommands } from './commands/useCommands';
 import { AndroidAppModal } from './components/AndroidAppModal';
+import { BtwModal } from './components/BtwModal';
 import { NostrSearchRelaysModal } from './components/NostrSearchRelaysModal';
 import { FipsConnectionCard } from './components/timeline/FipsConnectionCard';
 import { TimelineView } from './components/timeline/TimelineView';
@@ -735,6 +737,33 @@ function AppInner(): JSX.Element {
 
   let closeChromeModalRef: (() => void) | null = null;
 
+  const [btwModal, setBtwModal] = createSignal<{
+    parentSessionId: string;
+    parentSessionTitle: string | null;
+    initialPrompt: string | null;
+  } | null>(null);
+
+  const [agentPermissionsBySession, setAgentPermissionsBySession] =
+    createSignal<
+      Record<string, Array<{ requestId: string; prompt: WebNodeRoot }>>
+    >({});
+
+  function openBtwModal(initialPrompt: string | null): void {
+    const sessionId = timelineId() || composerAiState()?.currentSessionId;
+
+    if (!sessionId) {
+      appendSystemMessage('Start or select a chat session before using btw.');
+
+      return;
+    }
+
+    setBtwModal({
+      parentSessionId: sessionId,
+      parentSessionTitle: composerAiState()?.currentSessionTitle ?? null,
+      initialPrompt,
+    });
+  }
+
   const {
     beginWebEntityPending,
     beginWebUiBusy,
@@ -754,6 +783,12 @@ function AppInner(): JSX.Element {
   } = useSocket({
     auth,
     onNotificationInbox: setNotificationInbox,
+    onAgentPermissions: (message) => {
+      setAgentPermissionsBySession((prev) => ({
+        ...prev,
+        [message.sessionId]: message.permissions,
+      }));
+    },
     setTimeline,
     appendTimelineCatchUp: (update) => {
       appendingTimelineCatchUp = true;
@@ -3244,6 +3279,7 @@ function AppInner(): JSX.Element {
       closePalette,
       runCommand,
       openChromeWidget,
+      openBtwModal,
       resolveWidgetIconUrl,
       saveTimelineForm: saveTimelineFormBridge,
       defaultPayload,
@@ -4169,6 +4205,7 @@ function AppInner(): JSX.Element {
                         sessionDiffAvailable={sessionDiffFiles().length > 0}
                         onShowSessionDiff={showSessionDiff}
                         onCompact={compactCurrentSession}
+                        onOpenBtw={() => openBtwModal(null)}
                         onCreateNewSession={() => {
                           void createNewSessionFromComposerMenu();
                         }}
@@ -4411,6 +4448,37 @@ function AppInner(): JSX.Element {
                 id,
               })
             }
+          />
+        )}
+      </Show>
+      <Show when={btwModal()} keyed>
+        {(modal) => (
+          <BtwModal
+            parentSessionId={modal.parentSessionId}
+            parentSessionTitle={modal.parentSessionTitle}
+            initialPrompt={modal.initialPrompt}
+            wsConnected={wsConnected}
+            touchPrimaryInput={touchPrimaryInput}
+            currentUserPubkey={() => {
+              const state = auth.authState();
+
+              return state.status === 'connected' ? state.pubkey : null;
+            }}
+            dockAvailable={dockVisible}
+            layoutPrefs={layoutPrefs}
+            onUpdateLayoutPrefs={updateLayoutPrefs}
+            isWebUiBusy={isWebUiBusyFor}
+            getWebEntityPending={getWebEntityPendingFor}
+            pendingRequests={pendingRequests}
+            sendSocketMessage={sendSocketMessage}
+            createId={createId}
+            permissionsBySession={agentPermissionsBySession}
+            onRunWebAction={runWebAction}
+            onRunJsonCommand={runJsonCommand}
+            onRunJsonCommandOutput={runJsonCommandOutput}
+            onForkCreated={() => requestComposerAiState()}
+            onOpenSession={(sessionId) => requestComposerAiState({ sessionId })}
+            onClose={() => setBtwModal(null)}
           />
         )}
       </Show>

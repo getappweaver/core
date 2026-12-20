@@ -140,6 +140,7 @@ export type AppWeaverSession = {
   id: string;
   title: string | null;
   updatedAt: number;
+  parentSessionId: string | null;
 };
 
 export function listAppWeaverSessions(
@@ -149,19 +150,47 @@ export function listAppWeaverSessions(
 ): AppWeaverSession[] {
   const rows = db
     .prepare(
-      "SELECT id, title, COALESCE(updated_at, created_at) AS updated_at FROM sessions WHERE workspace = ? AND backend IN ('opencode', 'acp') ORDER BY updated_at DESC, id DESC LIMIT ?",
+      "SELECT id, title, COALESCE(updated_at, created_at) AS updated_at, parent_session_id FROM sessions WHERE workspace = ? AND backend IN ('opencode', 'acp') ORDER BY updated_at DESC, id DESC LIMIT ?",
     )
     .all(workspace, limit) as Array<{
     id: string;
     title: string | null;
     updated_at: number;
+    parent_session_id: string | null;
   }>;
 
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
     updatedAt: row.updated_at,
+    parentSessionId: row.parent_session_id,
   }));
+}
+
+export type InsertForkedOpencodeSessionProps = {
+  db: CoreDb;
+  sessionId: string;
+  parentSessionId: string;
+  workspace: WorkspaceTarget;
+  title: string | null;
+};
+
+export function insertForkedOpencodeSession({
+  db,
+  sessionId,
+  parentSessionId,
+  workspace,
+  title,
+}: InsertForkedOpencodeSessionProps): void {
+  const now = Math.floor(Date.now() / 1000);
+
+  db.run(
+    `INSERT INTO sessions (
+      id, created_at, backend, parent_session_id, workspace, updated_at,
+      title, title_origin, last_read_message_created_at, last_read_message_id
+    ) VALUES (?, ?, 'opencode', ?, ?, ?, ?, 'auto', 0, '')`,
+    [sessionId, now, parentSessionId, workspace, now, title],
+  );
 }
 
 export type RenameAppWeaverSessionProps = {
@@ -178,19 +207,114 @@ type ComposerRecentSessionsProps = {
   limit: number;
 };
 
+type RecentSessionRow = {
+  id: string;
+  title: string | null;
+  updatedAt: number;
+  createdAt: number;
+  parentSessionId: string | null;
+};
+
 export function listComposerRecentSessions({
   db,
   workspace,
   limit,
 }: ComposerRecentSessionsProps): AppWeaverSession[] {
-  return db
-    .prepare<AppWeaverSession, [WorkspaceTarget, number]>(
-      `SELECT id, title, COALESCE(updated_at, created_at) AS updatedAt
+  const rows = db
+    .prepare<RecentSessionRow, [WorkspaceTarget]>(
+      `SELECT id, title, COALESCE(updated_at, created_at) AS updatedAt,
+              created_at AS createdAt, parent_session_id AS parentSessionId
        FROM sessions
-       WHERE workspace = ? AND backend IN ('opencode', 'acp') AND hidden_from_recents_at IS NULL
-       ORDER BY updatedAt DESC, id DESC LIMIT ?`,
+       WHERE workspace = ? AND backend IN ('opencode', 'acp') AND hidden_from_recents_at IS NULL`,
     )
-    .all(workspace, limit);
+    .all(workspace);
+
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const childrenByParent = new Map<string, RecentSessionRow[]>();
+  const roots: RecentSessionRow[] = [];
+
+  for (const row of rows) {
+    const parentId =
+      row.parentSessionId &&
+      row.parentSessionId !== row.id &&
+      byId.has(row.parentSessionId)
+        ? row.parentSessionId
+        : null;
+
+    if (parentId === null) {
+      roots.push(row);
+    } else {
+      const siblings = childrenByParent.get(parentId) ?? [];
+      siblings.push(row);
+      childrenByParent.set(parentId, siblings);
+    }
+  }
+
+  for (const siblings of childrenByParent.values()) {
+    siblings.sort(
+      (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+    );
+  }
+
+  const latestInSubtree = (
+    node: RecentSessionRow,
+    seen: Set<string>,
+  ): number => {
+    if (seen.has(node.id)) {
+      return node.updatedAt;
+    }
+
+    seen.add(node.id);
+    let latest = node.updatedAt;
+
+    for (const child of childrenByParent.get(node.id) ?? []) {
+      latest = Math.max(latest, latestInSubtree(child, seen));
+    }
+
+    return latest;
+  };
+
+  const rootActivity = new Map(
+    roots.map((root) => [root.id, latestInSubtree(root, new Set())]),
+  );
+
+  roots.sort((a, b) => {
+    const diff = (rootActivity.get(b.id) ?? 0) - (rootActivity.get(a.id) ?? 0);
+
+    return diff !== 0 ? diff : b.id.localeCompare(a.id);
+  });
+
+  const selectedRoots = roots.slice(0, Math.max(0, limit));
+  const result: AppWeaverSession[] = [];
+  const emitted = new Set<string>();
+
+  const appendSubtree = (
+    node: RecentSessionRow,
+    effectiveParentId: string | null,
+  ): void => {
+    if (emitted.has(node.id)) {
+      return;
+    }
+
+    emitted.add(node.id);
+
+    result.push({
+      id: node.id,
+      title: node.title,
+      updatedAt: node.updatedAt,
+      parentSessionId: effectiveParentId,
+    });
+
+    for (const child of childrenByParent.get(node.id) ?? []) {
+      appendSubtree(child, node.id);
+    }
+  };
+
+  for (const root of selectedRoots) {
+    appendSubtree(root, null);
+  }
+
+  return result;
 }
 
 type HideSessionFromRecentsProps = {

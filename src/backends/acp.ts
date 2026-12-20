@@ -158,6 +158,7 @@ type OpenAcpSessionProps = {
   workspace: WorkspaceTarget;
   nativeId: string | null;
   cwd: string;
+  mode: 'new' | 'load' | 'fork';
 };
 
 function applySessionConfigOptions(
@@ -187,6 +188,7 @@ async function openAcpSession({
   workspace,
   nativeId,
   cwd,
+  mode,
 }: OpenAcpSessionProps): Promise<LiveSession> {
   let session: LiveSession | null = null;
   let earlyUpdate: z.infer<typeof ConfigUpdate> | null = null;
@@ -286,17 +288,25 @@ async function openAcpSession({
   };
 
   const result =
-    nativeId === null
+    mode === 'new'
       ? await peer.request('session/new', { cwd, mcpServers: [] })
-      : await peer.request('session/load', {
-          sessionId: nativeId,
-          cwd,
-          mcpServers: [],
-        });
+      : mode === 'fork'
+        ? await peer.request('session/fork', {
+            sessionId: nativeId,
+            cwd,
+            mcpServers: [],
+          })
+        : await peer.request('session/load', {
+            sessionId: nativeId,
+            cwd,
+            mcpServers: [],
+          });
 
   const id =
-    nativeId ??
-    z.object({ sessionId: z.string().min(1).max(500) }).parse(result).sessionId;
+    mode === 'load' && nativeId !== null
+      ? nativeId
+      : z.object({ sessionId: z.string().min(1).max(500) }).parse(result)
+          .sessionId;
 
   const pending = earlyUpdate as z.infer<typeof ConfigUpdate> | null;
   const pendingUsage = earlyUsageUpdate as z.infer<typeof UsageUpdate> | null;
@@ -370,7 +380,15 @@ async function openPeer({ providerId, workspace, cwd }: AcpBackendBinding) {
       .object({
         protocolVersion: z.literal(1),
         agentCapabilities: z
-          .object({ loadSession: z.boolean().optional() })
+          .object({
+            loadSession: z.boolean().optional(),
+            sessionCapabilities: z
+              .object({ fork: z.unknown().optional() })
+              .optional(),
+            session_capabilities: z
+              .object({ fork: z.unknown().optional() })
+              .optional(),
+          })
           .optional(),
       })
       .parse(
@@ -382,9 +400,14 @@ async function openPeer({ providerId, workspace, cwd }: AcpBackendBinding) {
         }),
       );
 
+    const caps = initialized.agentCapabilities;
+
     return {
       peer,
-      canLoad: initialized.agentCapabilities?.loadSession === true,
+      canLoad: caps?.loadSession === true,
+      canFork:
+        caps?.sessionCapabilities?.fork !== undefined ||
+        caps?.session_capabilities?.fork !== undefined,
     };
   } catch (error) {
     peer.close();
@@ -445,6 +468,7 @@ export async function startAcpSession(binding: AcpBackendBinding): Promise<{
       workspace: binding.workspace,
       nativeId: null,
       cwd: binding.cwd,
+      mode: 'new',
     });
 
     const id = `acp_${crypto.randomUUID()}`;
@@ -452,6 +476,114 @@ export async function startAcpSession(binding: AcpBackendBinding): Promise<{
     retain(id, session);
 
     return { id, nativeId: session.nativeId };
+  } catch (error) {
+    peer.close();
+    throw error;
+  }
+}
+
+async function syncForkedConfigFromParent(
+  parent: LiveSession,
+  forked: LiveSession,
+): Promise<void> {
+  const applyConfig = async (configId: string, value: string) => {
+    const result = await forked.peer.request('session/set_config_option', {
+      sessionId: forked.nativeId,
+      configId,
+      value,
+    });
+
+    const updated = readAcpSessionConfigOptions(result);
+
+    if (updated !== undefined) {
+      applySessionConfigOptions(forked, updated);
+    }
+  };
+
+  if (
+    parent.modelOptions &&
+    forked.modelOptions &&
+    parent.modelOptions.currentModelId !== forked.modelOptions.currentModelId &&
+    forked.modelOptions.models.some(
+      ({ id }) => id === parent.modelOptions?.currentModelId,
+    )
+  ) {
+    await applyConfig(
+      forked.modelOptions.configId,
+      parent.modelOptions.currentModelId,
+    ).catch(() => undefined);
+  }
+
+  if (
+    parent.thoughtLevel &&
+    forked.thoughtLevel &&
+    parent.thoughtLevel.currentValue !== forked.thoughtLevel.currentValue &&
+    forked.thoughtLevel.options.some(
+      ({ id }) => id === parent.thoughtLevel?.currentValue,
+    )
+  ) {
+    await applyConfig(
+      forked.thoughtLevel.configId,
+      parent.thoughtLevel.currentValue,
+    ).catch(() => undefined);
+  }
+
+  if (
+    parent.mode &&
+    forked.mode &&
+    parent.mode.currentValue !== forked.mode.currentValue &&
+    forked.mode.options.some(({ id }) => id === parent.mode?.currentValue)
+  ) {
+    await applyConfig(forked.mode.configId, parent.mode.currentValue).catch(
+      () => undefined,
+    );
+  }
+}
+
+export async function forkAcpLiveSession(binding: StoredAcpSession): Promise<{
+  id: string;
+  nativeId: string;
+  contextUsage: AcpContextUsage | null;
+}> {
+  if (
+    !listAcpProfiles().some(
+      ({ providerId }) => providerId === binding.providerId,
+    )
+  ) {
+    throw new Error('ACP profile is unavailable.');
+  }
+
+  const { peer, canFork } = await openPeer(binding);
+
+  try {
+    if (!canFork) {
+      throw new Error('This ACP agent does not support session forking.');
+    }
+
+    const session = await openAcpSession({
+      peer,
+      providerId: binding.providerId,
+      workspace: binding.workspace,
+      nativeId: binding.nativeId,
+      cwd: binding.cwd,
+      mode: 'fork',
+    });
+
+    const parentLive = live.get(binding.id);
+
+    if (parentLive && !parentLive.peer.isClosed) {
+      await syncForkedConfigFromParent(parentLive, session);
+    }
+
+    const id = `acp_${crypto.randomUUID()}`;
+
+    retain(id, session);
+
+    return {
+      id,
+      nativeId: session.nativeId,
+      contextUsage: session.contextUsage,
+    };
   } catch (error) {
     peer.close();
     throw error;
@@ -510,6 +642,7 @@ async function reopenAcpSession(
       workspace: binding.workspace,
       nativeId: binding.nativeId,
       cwd: binding.cwd,
+      mode: 'load',
     });
 
     retain(binding.id, session);
@@ -572,6 +705,7 @@ export async function getAcpProfileModelOptions(
         workspace: binding.workspace,
         nativeId: null,
         cwd: binding.cwd,
+        mode: 'new',
       });
 
       return session.modelOptions;

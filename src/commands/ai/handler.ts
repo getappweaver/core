@@ -33,7 +33,11 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
   }
 
   if (!sub) {
-    return `Usage: ${p}ai source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+    return `Usage: ${p}ai btw | source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+  }
+
+  if (sub === 'btw') {
+    return 'Use /ai btw in authenticated AppWeaver web chat to fork the current session into a side modal.';
   }
 
   if (sub === 'source') {
@@ -213,5 +217,5 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
     }, 'OpenCode runtime action failed');
   }
 
-  return `Usage: ${p}ai source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+  return `Usage: ${p}ai btw | source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
 };

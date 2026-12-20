@@ -32,6 +32,7 @@ export function openCoreDb(): CoreDb {
       acp_native_session_id TEXT,
       acp_context_tokens_used INTEGER,
       acp_context_tokens_limit INTEGER,
+      parent_session_id TEXT,
       workspace TEXT,
       updated_at INTEGER,
       title TEXT,
@@ -55,6 +56,7 @@ export function openCoreDb(): CoreDb {
     'acp_native_session_id TEXT',
     'acp_context_tokens_used INTEGER',
     'acp_context_tokens_limit INTEGER',
+    'parent_session_id TEXT',
     'workspace TEXT',
     'updated_at INTEGER',
     'title TEXT',
@@ -69,6 +71,10 @@ export function openCoreDb(): CoreDb {
       /* Column already exists */
     }
   }
+
+  db.run(
+    'CREATE INDEX IF NOT EXISTS sessions_parent_session_idx ON sessions (parent_session_id)',
+  );
 
   const sessionColumns = db
     .query('PRAGMA table_info(sessions)')

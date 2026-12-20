@@ -20,6 +20,7 @@ type ComposerContextMenuButtonProps = {
   currentSessionTitle: string | null;
   recentSessions: AppWeaverSession[];
   onCompact: () => void;
+  onOpenBtw: () => void;
   onCreateNewSession: () => void;
   onShowSessionDiff: () => void;
   onRenameSession: (title: string) => void;
@@ -69,25 +70,80 @@ export function ComposerContextMenuButton(
   const buttonLabel = () =>
     props.compacting ? `Compacting… ${props.label}` : props.label;
 
-  const recentSessions = createMemo(() => {
+  const sessionTree = createMemo(() => {
     const current = props.currentSessionId;
+    const raw = props.recentSessions ?? [];
 
-    return [
-      ...(current
-        ? [{ id: current, title: props.currentSessionTitle, updatedAt: 0 }]
-        : []),
-      ...(props.recentSessions ?? [])
-        .filter((session) => session.id !== current)
-        .slice(0, 4),
-    ];
+    const sessions: AppWeaverSession[] =
+      current && !raw.some((session) => session.id === current)
+        ? [
+            {
+              id: current,
+              title: props.currentSessionTitle,
+              updatedAt: 0,
+              parentSessionId: null,
+            },
+            ...raw,
+          ]
+        : raw;
+
+    const byId = new Map(sessions.map((session) => [session.id, session]));
+    const childrenByParent = new Map<string, AppWeaverSession[]>();
+    const roots: AppWeaverSession[] = [];
+
+    for (const session of sessions) {
+      const parentId =
+        session.parentSessionId &&
+        session.parentSessionId !== session.id &&
+        byId.has(session.parentSessionId)
+          ? session.parentSessionId
+          : null;
+
+      if (parentId === null) {
+        roots.push(session);
+      } else {
+        const list = childrenByParent.get(parentId) ?? [];
+        list.push(session);
+        childrenByParent.set(parentId, list);
+      }
+    }
+
+    const result: Array<{ session: AppWeaverSession; depth: number }> = [];
+    const visited = new Set<string>();
+
+    const walk = (session: AppWeaverSession, depth: number): void => {
+      if (visited.has(session.id)) {
+        return;
+      }
+
+      visited.add(session.id);
+      result.push({ session, depth });
+
+      for (const child of childrenByParent.get(session.id) ?? []) {
+        walk(child, depth + 1);
+      }
+    };
+
+    for (const root of roots) {
+      walk(root, 0);
+    }
+
+    return result;
   });
 
-  const displayTitle = (session: AppWeaverSession) => {
-    const title = session.title || `Session ${session.id.slice(0, 8)}`;
+  const displayTitle = (session: AppWeaverSession, depth: number) => {
+    const title =
+      (session.id === props.currentSessionId
+        ? props.currentSessionTitle
+        : null) ||
+      session.title ||
+      `Session ${session.id.slice(0, 8)}`;
+
+    const maxChars = Math.max(16, 30 - Math.min(depth, 5) * 2);
     const characters = Array.from(title);
 
-    return characters.length > 30
-      ? `${characters.slice(0, 29).join('')}…`
+    return characters.length > maxChars
+      ? `${characters.slice(0, maxChars - 1).join('')}…`
       : title;
   };
 
@@ -117,24 +173,52 @@ export function ComposerContextMenuButton(
       <Show when={open()}>
         <div class="web-overflow-panel is-flip-up" role="menu">
           <div class="composer-session-menu-heading">Sessions</div>
-          <For each={recentSessions()}>
-            {(session) => (
-              <button
-                type="button"
-                role="menuitem"
-                class="web-button composer-session-menu-item"
-                title={session.title ?? undefined}
-                aria-current={
-                  session.id === props.currentSessionId ? 'true' : undefined
-                }
-                onClick={() => {
-                  setOpen(false);
-                  props.onSelectSession(session.id);
-                }}
-              >
-                {session.id === props.currentSessionId ? '✓ ' : ''}
-                {displayTitle(session)}
-              </button>
+          <For each={sessionTree()}>
+            {({ session, depth }) => (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="web-button composer-session-menu-item"
+                  classList={{ 'composer-session-menu-item--child': depth > 0 }}
+                  style={
+                    depth > 0
+                      ? {
+                          'padding-left': `${0.5 + Math.min(depth, 5) * 0.85}rem`,
+                        }
+                      : undefined
+                  }
+                  title={session.title ?? undefined}
+                  aria-current={
+                    session.id === props.currentSessionId ? 'true' : undefined
+                  }
+                  onClick={() => {
+                    setOpen(false);
+                    props.onSelectSession(session.id);
+                  }}
+                >
+                  {depth > 0 ? '└ ' : ''}
+                  {session.id === props.currentSessionId ? '✓ ' : ''}
+                  {displayTitle(session, depth)}
+                </button>
+                <Show when={session.id === props.currentSessionId}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="web-button composer-session-menu-item composer-session-menu-item--child composer-session-menu-item--fork"
+                    style={{
+                      'padding-left': `${0.5 + Math.min(depth + 1, 5) * 0.85}rem`,
+                    }}
+                    onClick={() => {
+                      setRenaming(false);
+                      setOpen(false);
+                      props.onOpenBtw();
+                    }}
+                  >
+                    └ + Fork (btw)…
+                  </button>
+                </Show>
+              </>
             )}
           </For>
           <Show when={renaming()}>

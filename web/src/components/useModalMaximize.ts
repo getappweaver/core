@@ -66,8 +66,8 @@ function sameRect(a: MaximizeRect | null, b: MaximizeRect | null): boolean {
   );
 }
 
-export function useModalMaximize(): ModalMaximizeState {
-  const [maximized, setMaximized] = createSignal(false);
+export function useModalMaximize(initialMaximized = false): ModalMaximizeState {
+  const [maximized, setMaximized] = createSignal(initialMaximized);
   const [rect, setRect] = createSignal<MaximizeRect | null>(null);
 
   const toggleMaximized = (): void => {

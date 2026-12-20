@@ -122,6 +122,9 @@ export type DoneServerMessage = {
   requestId: string;
   instanceId?: string;
   nextSessionId?: string;
+  forkedSessionId?: string;
+  parentSessionId?: string;
+  forkedSessionTitle?: string | null;
 };
 
 export type ErrorServerMessage = {

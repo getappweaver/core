@@ -1443,6 +1443,7 @@ export function useSocket(adapters: SocketAppAdapters) {
             setPaymentStatus: adapters.setPaymentStatus,
             setComposerAiState: adapters.setComposerAiState,
             onNotificationInbox: adapters.onNotificationInbox,
+            onAgentPermissions: adapters.onAgentPermissions,
           },
           onSessionRunState: (sessionId, running) => {
             const wasRunning = lastRunningBySession.get(sessionId) ?? false;

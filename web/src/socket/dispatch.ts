@@ -116,6 +116,7 @@ export function handleServerMessage(params: {
     | 'setPaymentStatus'
     | 'setComposerAiState'
     | 'onNotificationInbox'
+    | 'onAgentPermissions'
   >;
   onSessionRunState?: (sessionId: string, running: boolean) => void;
 }): void {
@@ -132,6 +133,8 @@ export function handleServerMessage(params: {
 
       return;
     case 'agent_permissions':
+      adapters.onAgentPermissions?.(message);
+
       if (message.sessionId !== adapters.timelineId()) {
         return;
       }
@@ -258,6 +261,7 @@ export function handleServerMessage(params: {
       return;
     case 'chat_stream_chunk': {
       const chunk = message.chunk;
+      pending?.onStreamChunk?.(message);
 
       if (message.sessionId !== adapters.timelineId()) {
         return;

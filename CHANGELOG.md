@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.21.0] - 2026-12-20
+
+- feat: add /ai btw session forking modal and nested session tree (cad519fa)
+
 ## [v15.20.0] - 2026-12-20
 
-- feat: add ACP agent backend, permissions, elicitation, and queue support (51542f19)
+- feat: add ACP agent backend, permissions, elicitation, and queue support (e2cff72b)
 
 ## [v15.19.4] - 2026-12-20
 

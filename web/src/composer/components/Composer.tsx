@@ -5,6 +5,9 @@ import { WebButton } from '../../components/WebButton';
 
 type ComposerProps = {
   setInputRef?: (el: HTMLTextAreaElement) => void;
+  inputId?: string;
+  placeholder?: string;
+  hideCommandLauncher?: boolean;
   value: string;
   fillHeight?: boolean;
   showSendButton?: boolean;
@@ -64,18 +67,23 @@ export function Composer(props: ComposerProps) {
   return (
     <div
       class="composer panel"
-      classList={{ 'composer--with-send': props.showSendButton === true }}
+      classList={{
+        'composer--with-send': props.showSendButton === true,
+        'composer--no-launcher': props.hideCommandLauncher === true,
+      }}
     >
-      <WebButton
-        type="button"
-        class="command-launcher"
-        onClick={props.onOpenPalette}
-      >
-        /
-      </WebButton>
+      <Show when={!props.hideCommandLauncher}>
+        <WebButton
+          type="button"
+          class="command-launcher"
+          onClick={props.onOpenPalette}
+        >
+          /
+        </WebButton>
+      </Show>
       <div class="composer-input-wrap">
         <textarea
-          id="composer-input"
+          id={props.inputId ?? 'composer-input'}
           name="message"
           rows={1}
           enterkeyhint={props.showSendButton ? 'enter' : 'send'}
@@ -88,7 +96,9 @@ export function Composer(props: ComposerProps) {
           onPaste={props.onPaste}
           onDrop={props.onDrop}
           onKeyDown={props.onKeyDown}
-          placeholder="Type a message or press / for commands"
+          placeholder={
+            props.placeholder ?? 'Type a message or press / for commands'
+          }
           aria-label="Message"
         />
         <Show when={props.showSendButton}>

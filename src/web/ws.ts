@@ -106,6 +106,7 @@ import {
 import { BACKGROUND_COMMAND_STATUS_MARKER } from './command-status';
 import { getComposerAiState, type ComposerAiState } from './composer-ai-state';
 import { executeBuiltinCommand, executeBuiltinJsonCommand } from './execute';
+import { forkWebSession } from './fork-session';
 import {
   INTERNAL_PUBSUB_PATH,
   publishFragmentInvalidation,
@@ -637,6 +638,17 @@ async function handleDemoWebSocketMessage(params: {
         createErrorMessage({
           requestId: message.requestId,
           message: 'Compaction is not available in demo mode.',
+        }),
+      );
+
+      return;
+
+    case 'fork_session':
+      sendMessage(
+        ws,
+        createErrorMessage({
+          requestId: message.requestId,
+          message: 'Session forking is not available in demo mode.',
         }),
       );
 
@@ -2599,6 +2611,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
           if (
             message.type === 'compact_session' ||
+            message.type === 'fork_session' ||
             message.type === 'session_queue_action' ||
             message.type === 'cancel_chat'
           ) {
@@ -2741,6 +2754,23 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
               });
 
               sendMessage(ws, createDoneMessage(message.requestId));
+
+              return;
+            }
+
+            case 'fork_session': {
+              const forked = await forkWebSession({
+                ctx,
+                parentSessionId: message.sessionId,
+                title: message.title ?? null,
+              });
+
+              sendMessage(ws, {
+                ...createDoneMessage(message.requestId),
+                forkedSessionId: forked.sessionId,
+                parentSessionId: forked.parentSessionId,
+                forkedSessionTitle: forked.title,
+              });
 
               return;
             }

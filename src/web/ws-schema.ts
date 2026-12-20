@@ -83,6 +83,13 @@ export const RenameSessionClientMessageSchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
 
+export const ForkSessionClientMessageSchema = z.object({
+  type: z.literal('fork_session'),
+  requestId: RequestIdSchema,
+  sessionId: z.string().min(1),
+  title: z.string().trim().min(1).max(120).nullable().optional(),
+});
+
 export const MarkSessionReadClientMessageSchema = z.object({
   type: z.literal('mark_session_read'),
   requestId: RequestIdSchema,
@@ -340,6 +347,7 @@ export const WebSocketClientMessageSchema = z.discriminatedUnion('type', [
   RequestComposerAiStateClientMessageSchema,
   CompactSessionClientMessageSchema,
   RenameSessionClientMessageSchema,
+  ForkSessionClientMessageSchema,
   HideSessionFromRecentsClientMessageSchema,
   MarkSessionReadClientMessageSchema,
   LoadTimelineClientMessageSchema,
@@ -587,6 +595,9 @@ export type DoneServerMessage = {
   requestId: string;
   instanceId?: string;
   nextSessionId?: string;
+  forkedSessionId?: string;
+  parentSessionId?: string;
+  forkedSessionTitle?: string | null;
 };
 
 export type ErrorServerMessage = {

@@ -44,6 +44,7 @@ export type PendingRequest = {
   onCapabilityResult?: (message: CapabilityResultServerMessage) => void;
   onCommandResult?: (message: CommandResultServerMessage) => void;
   onPrompt?: (message: PromptServerMessage) => void;
+  onStreamChunk?: (message: ChatStreamChunkServerMessage) => void;
   onChatResult?: (message: ChatResultServerMessage) => void;
   onDone?: (message: DoneServerMessage) => void;
   onError?: (message: ErrorServerMessage) => void;
@@ -86,6 +87,9 @@ export type SocketAppAdapters = {
   setCommands: Setter<CommandDetail[]>;
   onNotificationInbox?: (
     inbox: import('@src/web/notification-types').NotificationInbox,
+  ) => void;
+  onAgentPermissions?: (
+    message: import('@src/web/ws-schema').AgentPermissionsServerMessage,
   ) => void;
   setComposerAiState: Setter<
     import('../commands/types').ComposerAiState | null

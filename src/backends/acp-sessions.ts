@@ -2,6 +2,7 @@ import type { CoreDb, WorkspaceTarget } from '@src/db';
 
 import {
   closeAcpSession,
+  forkAcpLiveSession,
   startAcpSession,
   toAcpContextUsage,
   type AcpBackendBinding,
@@ -32,6 +33,71 @@ export async function createAcpSession({
         last_read_message_id, acp_provider_id, acp_native_session_id
       ) VALUES (?, ?, 'acp', ?, ?, 0, '', ?, ?)`,
       [id, now, workspace, now, providerId, nativeId],
+    );
+  } catch (error) {
+    closeAcpSession(id);
+    throw error;
+  }
+
+  return id;
+}
+
+type ForkAcpSessionProps = {
+  db: CoreDb;
+  parentSessionId: string;
+  providerId: string;
+  nativeId: string;
+  workspace: WorkspaceTarget;
+  cwd: string;
+  title: string | null;
+};
+
+export async function forkAcpSession({
+  db,
+  parentSessionId,
+  providerId,
+  nativeId,
+  workspace,
+  cwd,
+  title,
+}: ForkAcpSessionProps): Promise<string> {
+  const {
+    id,
+    nativeId: forkedNativeId,
+    contextUsage,
+  } = await forkAcpLiveSession({
+    id: parentSessionId,
+    providerId,
+    nativeId,
+    workspace,
+    cwd,
+  });
+
+  const parentUsage =
+    contextUsage ?? getAcpSessionContextUsage({ db, id: parentSessionId });
+
+  const now = Math.floor(Date.now() / 1_000);
+
+  try {
+    db.run(
+      `INSERT INTO sessions (
+        id, created_at, backend, parent_session_id, workspace, updated_at,
+        title, title_origin, last_read_message_created_at, last_read_message_id,
+        acp_provider_id, acp_native_session_id,
+        acp_context_tokens_used, acp_context_tokens_limit
+      ) VALUES (?, ?, 'acp', ?, ?, ?, ?, 'auto', 0, '', ?, ?, ?, ?)`,
+      [
+        id,
+        now,
+        parentSessionId,
+        workspace,
+        now,
+        title,
+        providerId,
+        forkedNativeId,
+        parentUsage?.tokensTotal ?? null,
+        parentUsage?.contextLimit ?? null,
+      ],
     );
   } catch (error) {
     closeAcpSession(id);
