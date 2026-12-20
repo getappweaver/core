@@ -102,6 +102,10 @@ function inventoryRoot(dmBotRoot: string): string {
 }
 
 function activeSkillsRoot(workspaceRoot: string): string {
+  return join(workspaceRoot, '.agents', 'skills');
+}
+
+function legacySkillsRoot(workspaceRoot: string): string {
   return join(workspaceRoot, '.claude', 'skills');
 }
 
@@ -272,7 +276,7 @@ function listManagedEntryNames(root: string): string[] {
 }
 
 function migrateLegacyInventory(dmBotRoot: string): void {
-  const legacyRoot = activeSkillsRoot(dmBotRoot);
+  const legacyRoot = legacySkillsRoot(dmBotRoot);
   const targetRoot = inventoryRoot(dmBotRoot);
 
   mkdirSync(targetRoot, { recursive: true });
@@ -446,6 +450,38 @@ export function createWorkspaceSkillsTable(db: CoreDb): void {
   `);
 }
 
+function cleanupLegacySkills(workspaceRoot: string): void {
+  const legacyRoot = legacySkillsRoot(workspaceRoot);
+
+  if (!existsSync(legacyRoot)) {
+    return;
+  }
+
+  const removableNames = new Set([
+    ...listManagedEntryNames(legacyRoot),
+    SKILL_STATUS_NAME,
+    'session-title',
+  ]);
+
+  for (const name of removableNames) {
+    const entryPath = join(legacyRoot, name);
+
+    if (pathExists(entryPath)) {
+      rmSync(entryPath, { recursive: true, force: true });
+    }
+  }
+
+  if (readdirSync(legacyRoot).length === 0) {
+    rmSync(legacyRoot, { recursive: true, force: true });
+
+    const legacyParent = join(workspaceRoot, '.claude');
+
+    if (existsSync(legacyParent) && readdirSync(legacyParent).length === 0) {
+      rmSync(legacyParent, { recursive: true, force: true });
+    }
+  }
+}
+
 export function initializeWorkspaceSkills({
   db,
   dmBotRoot,
@@ -459,7 +495,10 @@ export function initializeWorkspaceSkills({
   const existingByRoot = new Map(
     roots.map((root) => [
       root,
-      new Set(listSkillNames(activeSkillsRoot(root))),
+      new Set([
+        ...listSkillNames(activeSkillsRoot(root)),
+        ...listSkillNames(legacySkillsRoot(root)),
+      ]),
     ]),
   );
 
@@ -479,6 +518,7 @@ export function initializeWorkspaceSkills({
     reconcileWorkspaceSkills({ db, dmBotRoot, workspaceRoot: root });
     syncSkillStatusSkill({ db, dmBotRoot, workspaceRoot: root });
     syncAlwaysAvailableSessionTitleSkill({ dmBotRoot, workspaceRoot: root });
+    cleanupLegacySkills(root);
   }
 }
 

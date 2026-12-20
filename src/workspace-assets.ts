@@ -44,8 +44,9 @@ function updateParentGitignore({
     'opencode.json',
     '.appweaver/opencode.json',
     '.appweaver/ppq/',
-    '.claude/skills/appweaver-*',
-    '.claude/skills/custom-*',
+    '.agents/skills/appweaver-*',
+    '.agents/skills/custom-*',
+    '.agents/skills/skill-status/',
   ];
 
   const gitignorePath = join(parentOfBotRoot, '.gitignore');

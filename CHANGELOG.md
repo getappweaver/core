@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.19.4] - 2026-12-20
+
+- chore: move skills directory to .agents/skills (0ce5b38d)
+
 ## [v15.19.3] - 2026-12-19
 
-- fix: restore expand/collapse all buttons for paged trees (f442264d)
+- fix: restore expand/collapse all buttons for paged trees (3d4737c3)
 
 ## [v15.19.2] - 2026-12-19
 

@@ -20,12 +20,12 @@ Never retry a mutating tool if it returned a Draft ID.
 
 ## Skills
 
-Task-specific workflows live under `.claude/skills/`. Load a skill when its
+Task-specific workflows live under `.agents/skills/`. Load a skill when its
 description matches the task; do not read unrelated skills or recursively load
 documentation inventories. Core and local working instructions live in
 `AGENTS.md`; feature context lives in the nearest README and relevant local docs.
 
-Each skill is a folder: `.claude/skills/<skill_name>/SKILL.md` (OpenCode-compatible YAML frontmatter with `name` matching `<skill_name>`).
+Each skill is a folder: `.agents/skills/<skill_name>/SKILL.md` (OpenCode- and Antigravity-compatible YAML frontmatter with `name` matching `<skill_name>`).
 
 ### Managed skills and the disabled-skill check
 

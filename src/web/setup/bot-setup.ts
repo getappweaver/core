@@ -46,8 +46,9 @@ const PARENT_GITIGNORE_ENTRIES = [
   'opencode.json',
   '.appweaver/opencode.json',
   '.appweaver/ppq/',
-  '.claude/skills/appweaver-*',
-  '.claude/skills/custom-*',
+  '.agents/skills/appweaver-*',
+  '.agents/skills/custom-*',
+  '.agents/skills/skill-status/',
 ];
 
 function removeLegacyParentAgentsSymlink(): boolean {

@@ -16,9 +16,9 @@ generated/*
 generated/plugins/*
 !generated/plugins/index.ts
 TOOLS.md
-.claude/skills/appweaver*
-.claude/skills/custom*
-.claude/skills/skill-status/
+.agents/skills/appweaver*
+.agents/skills/custom*
+.agents/skills/skill-status/
 .appweaver/skills/appweaver*
 .logs/
 .logs/system/
