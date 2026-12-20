@@ -1797,13 +1797,17 @@ body.modal-dragging * {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 8px var(--composer-shell-height, auto);
+  grid-template-rows: minmax(0, 1fr) auto 8px var(--composer-shell-height, auto);
   padding: 0 0.5rem 0 0;
   overflow: hidden;
 }
 
 .chat-shell--connection-card {
-  grid-template-rows: minmax(0, 1fr) auto 8px var(--composer-shell-height, auto);
+  grid-template-rows: minmax(0, 1fr) auto auto 8px var(--composer-shell-height, auto);
+}
+
+.composer-queue-slot {
+  min-width: 0;
 }
 
 .composer-resizer {
@@ -3826,6 +3830,8 @@ button.composer-meta-text--context.is-compacting {
 
 .composer-working-btn-wrap.is-working ~ .composer-meta-dropdown--context,
 .composer-working-btn-wrap.is-interrupted ~ .composer-meta-dropdown--context,
+.composer-working-btn-wrap.is-working ~ .composer-meta-text--context,
+.composer-working-btn-wrap.is-interrupted ~ .composer-meta-text--context,
 .composer-session-diff:not(:disabled) ~ .composer-meta-dropdown--context {
   margin-left: 0;
 }
@@ -3836,7 +3842,9 @@ button.composer-meta-text--context.is-compacting {
   }
 
   .composer-working-btn-wrap.is-working ~ .composer-meta-dropdown--context,
-  .composer-working-btn-wrap.is-interrupted ~ .composer-meta-dropdown--context {
+  .composer-working-btn-wrap.is-interrupted ~ .composer-meta-dropdown--context,
+  .composer-working-btn-wrap.is-working ~ .composer-meta-text--context,
+  .composer-working-btn-wrap.is-interrupted ~ .composer-meta-text--context {
     margin-left: 0;
   }
 }

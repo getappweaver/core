@@ -835,9 +835,10 @@ export function WebChoiceFieldNode(props: WebTextFieldNodeProps): JSX.Element {
   const choices = () => props.element.props?.choices ?? [];
   const customChoice = () => props.element.props?.customChoice ?? 'custom';
   const multiple = () => props.element.props?.multiple === true;
+  const allowEmpty = () => props.element.props?.allowEmpty === true;
 
   const [selected, setSelected] = createSignal(
-    props.element.props?.value ?? choices()[0] ?? '',
+    props.element.props?.value ?? (allowEmpty() ? '' : (choices()[0] ?? '')),
   );
 
   const [selectedValues, setSelectedValues] = createSignal<Set<string>>(
@@ -861,24 +862,35 @@ export function WebChoiceFieldNode(props: WebTextFieldNodeProps): JSX.Element {
           [...current].filter((choice) => available.has(choice)),
         );
 
-        return retained.size > 0
-          ? retained
-          : choices()[0]
-            ? new Set<string>([choices()[0]!])
-            : new Set<string>();
+        if (retained.size > 0 || allowEmpty()) {
+          return retained;
+        }
+
+        return choices()[0]
+          ? new Set<string>([choices()[0]!])
+          : new Set<string>();
       });
 
       return;
     }
 
+    if (selected() === '' && allowEmpty()) {
+      return;
+    }
+
     if (!available.has(selected())) {
-      setSelected(props.element.props?.value ?? choices()[0] ?? '');
+      setSelected(
+        props.element.props?.value ??
+          (allowEmpty() ? '' : (choices()[0] ?? '')),
+      );
     }
   });
 
   const toggleChoice = (choice: string) => {
     if (!multiple()) {
-      setSelected(choice);
+      setSelected((current) =>
+        allowEmpty() && current === choice ? '' : choice,
+      );
 
       return;
     }
@@ -892,7 +904,7 @@ export function WebChoiceFieldNode(props: WebTextFieldNodeProps): JSX.Element {
         next.add(choice);
       }
 
-      return next.size === 0 ? current : next;
+      return !allowEmpty() && next.size === 0 ? current : next;
     });
   };
 
@@ -913,7 +925,7 @@ export function WebChoiceFieldNode(props: WebTextFieldNodeProps): JSX.Element {
       <Show
         when={multiple()}
         fallback={
-          <Show when={selected() !== customChoice()}>
+          <Show when={selected().length > 0 && selected() !== customChoice()}>
             <input type="hidden" name={name()} value={selected()} />
           </Show>
         }

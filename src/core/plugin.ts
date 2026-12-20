@@ -221,23 +221,41 @@ export type PluginSessionDirectory = {
   find: (id: string) => { id: string; title: string | null } | null;
 };
 
+export type PluginSessionBackendOption = {
+  id: string;
+  label: string;
+  backend: AgentBackendName | 'acp';
+  acpProviderId: string | null;
+  supportsModelSource: boolean;
+};
+
 export type PluginSessionModelQuery = {
-  backend: AgentBackendName | null;
+  backend: AgentBackendName | 'acp' | null;
+  acpProviderId: string | null;
   modelSourceId: string | null;
 };
 
 type PluginSessionLaunchProps = PluginSessionModelQuery & {
-  modelId: string;
+  modelId: string | null;
   prompt: string;
   bindSession: (sessionId: string) => void;
 };
 
+export type PluginSessionPromptProps = {
+  sessionId: string;
+  prompt: string;
+};
+
 /** Available to interactive web commands. Bind succeeds before the first turn is queued. */
 export type PluginSessionLauncher = {
+  listBackends: () => PluginSessionBackendOption[];
+  getActiveBackendId: () => string;
   listModels: (
     props: PluginSessionModelQuery,
   ) => Promise<Array<{ id: string; label: string }>>;
   launch: (props: PluginSessionLaunchProps) => Promise<string>;
+  /** Queue a prompt turn in an existing session of the active workspace, keeping its model selection. */
+  promptExistingSession: (props: PluginSessionPromptProps) => Promise<void>;
 };
 
 /** Core-owned context before a plugin-scoped capability client is attached. */

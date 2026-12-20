@@ -70,11 +70,37 @@ export function ComposerModelOverrideButton(props: Props) {
       return `${props.state.modelSource.state.title} unavailable`;
     }
 
+    if (props.state.backend === 'acp') {
+      const { models, state } = props.state.modelSource;
+
+      const base =
+        models.find(({ id }) => id === state.selectedModelId)?.label ??
+        (state.selectedModelId || 'Default model');
+
+      const extras: string[] = [];
+      const thought = props.state.acpOptions?.thoughtLevel;
+      const mode = props.state.acpOptions?.mode;
+
+      if (thought?.currentLabel) {
+        extras.push(thought.currentLabel);
+      }
+
+      if (
+        mode?.currentLabel &&
+        mode.currentValue.toLowerCase() !== 'default' &&
+        mode.currentLabel.toLowerCase() !== 'default'
+      ) {
+        extras.push(mode.currentLabel);
+      }
+
+      return extras.length > 0 ? `${base} · ${extras.join(' · ')}` : base;
+    }
+
     return props.state.modelSource.state.effectiveModelId || 'Choose model';
   };
 
   const displayModelLabel = () => {
-    if (!props.compactModelLabel) {
+    if (!props.compactModelLabel || props.state?.backend === 'acp') {
       return modelLabel();
     }
 
@@ -139,29 +165,89 @@ export function ComposerModelOverrideButton(props: Props) {
                 type: 'element',
                 tag: 'row',
                 props: { gap: 'sm' },
-                children: props.state.modelSources.map((source) => ({
-                  type: 'element' as const,
-                  tag: 'button' as const,
-                  props: {
-                    label: `${source.title} (${source.alias})${source.active ? ' ✓' : ''}`,
-                    disabled: changingTo() !== null,
-                    title:
-                      source.health.status === 'healthy'
-                        ? `Use ${source.title}`
-                        : source.health.message,
-                    className: `model-picker__source${source.active ? ' is-selected' : ''}`,
-                    action: {
-                      type: 'command' as const,
-                      command: 'ai',
-                      subcommand: 'source',
-                      arguments: { source: source.providerId },
-                      options: {},
-                      recordInTimeline: false,
-                    },
-                  },
-                })),
+                children:
+                  props.state.backend === 'acp'
+                    ? [
+                        {
+                          type: 'text',
+                          value: props.state.modelSource.state.title,
+                        },
+                      ]
+                    : props.state.modelSources.map((source) => ({
+                        type: 'element' as const,
+                        tag: 'button' as const,
+                        props: {
+                          label: `${source.title} (${source.alias})${source.active ? ' ✓' : ''}`,
+                          disabled: changingTo() !== null,
+                          title:
+                            source.health.status === 'healthy'
+                              ? `Use ${source.title}`
+                              : source.health.message,
+                          className: `model-picker__source${source.active ? ' is-selected' : ''}`,
+                          action: {
+                            type: 'command' as const,
+                            command: 'ai',
+                            subcommand: 'source',
+                            arguments: { source: source.providerId },
+                            options: {},
+                            recordInTimeline: false,
+                          },
+                        },
+                      })),
               },
-              buildModelPickerTree(props.state.modelSource),
+              ...(props.state.backend === 'acp'
+                ? [
+                    props.state.acpOptions?.thoughtLevel ?? null,
+                    props.state.acpOptions?.mode ?? null,
+                  ]
+                    .filter(
+                      (
+                        opt,
+                      ): opt is NonNullable<
+                        NonNullable<
+                          ComposerAiState['acpOptions']
+                        >['thoughtLevel']
+                      > => opt !== null && opt.options.length > 0,
+                    )
+                    .flatMap((opt) => [
+                      {
+                        type: 'element' as const,
+                        tag: 'text' as const,
+                        props: { weight: 'semibold' as const },
+                        children: [{ type: 'text' as const, value: opt.label }],
+                      },
+                      {
+                        type: 'element' as const,
+                        tag: 'row' as const,
+                        props: { gap: 'xs' as const },
+                        children: opt.options.map((choice) => ({
+                          type: 'element' as const,
+                          tag: 'button' as const,
+                          props: {
+                            label: `${choice.label}${choice.id === opt.currentValue ? ' ✓' : ''}`,
+                            disabled: changingTo() !== null,
+                            title: choice.description ?? choice.label,
+                            className: `model-picker__source${choice.id === opt.currentValue ? ' is-selected' : ''}`,
+                            action: {
+                              type: 'command' as const,
+                              command: 'ai',
+                              subcommand: 'option',
+                              arguments: {
+                                option: opt.configId,
+                                value: choice.id,
+                              },
+                              options: {},
+                              recordInTimeline: false,
+                            },
+                          },
+                        })),
+                      },
+                    ])
+                : []),
+              buildModelPickerTree(
+                props.state.modelSource,
+                props.state.backend !== 'acp',
+              ),
             ],
           },
         }
@@ -266,7 +352,7 @@ export function ComposerModelOverrideButton(props: Props) {
           >
             <WebNodeShadowRoot
               root={tree()!}
-              stateScopeId={`composer-models:${props.state!.modelSource.providerId}`}
+              stateScopeId={`composer-models:${props.state!.modelSource.providerId}:${props.state!.currentSessionId ?? ''}`}
               onRunAction={(action, params) => {
                 const switchingSource =
                   action.type === 'command' &&
@@ -277,6 +363,11 @@ export function ComposerModelOverrideButton(props: Props) {
                   action.type === 'command' &&
                   action.command === 'ai' &&
                   action.subcommand === 'model';
+
+                const switchingOption =
+                  action.type === 'command' &&
+                  action.command === 'ai' &&
+                  action.subcommand === 'option';
 
                 if (switchingSource) {
                   const source = props.state?.modelSources.find(
@@ -294,7 +385,15 @@ export function ComposerModelOverrideButton(props: Props) {
                   );
                 }
 
-                if (switchingSource || switchingModel) {
+                if (switchingOption) {
+                  const optionValue = action.arguments?.value;
+
+                  setChangingTo(
+                    typeof optionValue === 'string' ? optionValue : 'option',
+                  );
+                }
+
+                if (switchingSource || switchingModel || switchingOption) {
                   setOpen(false);
                 }
 
@@ -302,12 +401,13 @@ export function ComposerModelOverrideButton(props: Props) {
                   action.type === 'command' &&
                   action.command === 'ai' &&
                   (action.subcommand === 'models' ||
+                    action.subcommand === 'option' ||
                     action.subcommand === 'favorite' ||
                     action.subcommand === 'unfavorite');
 
                 props.onRunWebAction(action, {
                   ...params,
-                  ...(switchingSource || switchingModel
+                  ...(switchingSource || switchingModel || switchingOption
                     ? { onCommandSettled: () => setChangingTo(null) }
                     : {}),
                   uiExecutionPolicy: {

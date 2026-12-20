@@ -27,7 +27,11 @@ export type ChatHook = {
   appendUserMessage: (text: string) => void;
   cancelChat: () => void;
   clearRequest: (requestId: string) => void;
-  handleChatResult: (requestId: string, output: string) => void;
+  handleChatResult: (props: {
+    requestId: string;
+    output: string;
+    cancelled?: boolean;
+  }) => void;
   handleStreamReasoningDelta: (requestId: string, deltaText: string) => void;
   handleStreamSummary: (requestId: string, id: string, text: string) => void;
   handleStreamDiff: (requestId: string, files: TimelineFileDiff[]) => void;

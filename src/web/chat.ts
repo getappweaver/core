@@ -1,3 +1,8 @@
+import { runAcpTurn } from '@src/backends/acp';
+import {
+  getAcpSession,
+  saveAcpSessionContextUsage,
+} from '@src/backends/acp-sessions';
 import { buildActiveRuntimeContext } from '@src/backends/agent-runtime-context';
 import type { AgentStreamChunk } from '@src/backends/agent-stream-chunk';
 import { createBackend } from '@src/backends/factory';
@@ -39,6 +44,60 @@ export async function runWebChat(
   } = props;
 
   const workspace = getWorkspaceTarget(ctx.seenDb);
+  const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
+  const acp = getAcpSession({ db: ctx.seenDb, id: sessionId, workspace });
+
+  const buildRunContext = (
+    activeBackendName: 'opencode' | 'acp',
+  ): {
+    runtimeContext: string;
+    workspaceInstructions: string;
+    agentsInstructions: string | null;
+    extraInstructions: null;
+  } => ({
+    runtimeContext: buildActiveRuntimeContext({
+      backendName: activeBackendName,
+      dmBotRoot: ctx.dmBotRoot,
+      cwd,
+      sessionId,
+      sessionTitle: getAppWeaverSessionTitle(ctx.seenDb, sessionId),
+    }),
+    workspaceInstructions: getWorkspaceInstructions(ctx.seenDb, workspace)
+      .instructions,
+    agentsInstructions:
+      workspace === 'appweaver'
+        ? readAgentsInstructions({
+            workspaceTarget: workspace,
+            dmBotRoot: ctx.dmBotRoot,
+            parentOfBotRoot: ctx.parentOfBotRoot,
+          })
+        : null,
+    extraInstructions: null,
+  });
+
+  if (acp) {
+    const result = await runAcpTurn({
+      binding: {
+        ...acp,
+        cwd,
+      },
+      content,
+      context: buildRunContext('acp'),
+      signal: streamAbortSignal,
+      onChunk: onStreamChunk,
+      onContextUsage: (usage) => {
+        saveAcpSessionContextUsage({
+          db: ctx.seenDb,
+          id: sessionId,
+          used: usage.tokensTotal,
+          size: usage.contextLimit,
+        });
+      },
+    });
+
+    return { output: getOutputString(result), sessionId };
+  }
+
   const backendName = getAgentBackend(ctx.seenDb);
   const coordinator = createModelSourceCoordinator(ctx.seenDb);
 
@@ -55,8 +114,6 @@ export async function runWebChat(
       backendName,
       dmBotRoot: ctx.dmBotRoot,
     });
-
-    const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
 
     onSessionReady?.(sessionId);
 
@@ -79,26 +136,7 @@ export async function runWebChat(
       sessionId,
       content,
       cwd,
-      context: {
-        runtimeContext: buildActiveRuntimeContext({
-          backendName,
-          dmBotRoot: ctx.dmBotRoot,
-          cwd,
-          sessionId,
-          sessionTitle: getAppWeaverSessionTitle(ctx.seenDb, sessionId),
-        }),
-        workspaceInstructions: getWorkspaceInstructions(ctx.seenDb, workspace)
-          .instructions,
-        agentsInstructions:
-          workspace === 'appweaver'
-            ? readAgentsInstructions({
-                workspaceTarget: workspace,
-                dmBotRoot: ctx.dmBotRoot,
-                parentOfBotRoot: ctx.parentOfBotRoot,
-              })
-            : null,
-        extraInstructions: null,
-      },
+      context: buildRunContext(backendName),
       modelOverride,
       onAgentStreamChunk: useStream ? onStreamChunk : null,
       streamAbortSignal: useStream ? streamAbortSignal : null,

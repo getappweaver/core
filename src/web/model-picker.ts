@@ -14,12 +14,21 @@ function command(subcommand: string, modelId: string): WebAction {
   };
 }
 
-function modelLeaf(
-  sourceId: string,
-  section: string,
-  model: AiModelSourceModel,
-  selectedModelId: string | null,
-): WebNode {
+type ModelLeafProps = {
+  sourceId: string;
+  section: string;
+  model: AiModelSourceModel;
+  selectedModelId: string | null;
+  showFavorites: boolean;
+};
+
+function modelLeaf({
+  sourceId,
+  section,
+  model,
+  selectedModelId,
+  showFavorites,
+}: ModelLeafProps): WebNode {
   const available = model.availability.status === 'available';
 
   const unavailableReason =
@@ -79,25 +88,29 @@ function modelLeaf(
                 : (unavailableReason ?? 'Unavailable'),
             },
           },
-          {
-            type: 'element',
-            tag: 'button',
-            props: {
-              className: `model-picker__favourite${model.favorite ? ' is-favourite' : ''}`,
-              ariaLabel: model.favorite
-                ? `Remove ${model.label} from favourites`
-                : `Add ${model.label} to favourites`,
-              title: model.favorite
-                ? 'Remove from favourites'
-                : 'Add to favourites',
-              action: command(
-                model.favorite ? 'unfavorite' : 'favorite',
-                model.id,
-              ),
-              disabled: !available,
-              buttonVariant: 'icon',
-            },
-          },
+          ...(showFavorites
+            ? [
+                {
+                  type: 'element' as const,
+                  tag: 'button' as const,
+                  props: {
+                    className: `model-picker__favourite${model.favorite ? ' is-favourite' : ''}`,
+                    ariaLabel: model.favorite
+                      ? `Remove ${model.label} from favourites`
+                      : `Add ${model.label} to favourites`,
+                    title: model.favorite
+                      ? 'Remove from favourites'
+                      : 'Add to favourites',
+                    action: command(
+                      model.favorite ? 'unfavorite' : 'favorite',
+                      model.id,
+                    ),
+                    disabled: !available,
+                    buttonVariant: 'icon' as const,
+                  },
+                },
+              ]
+            : []),
         ],
       },
       ...(details.length
@@ -140,8 +153,18 @@ function branch(id: string, label: string, children: WebNode[]): WebNode {
   };
 }
 
-export function buildModelPickerTree(snapshot: ModelSourceSnapshot): WebNode {
-  const selected = snapshot.state.selectedModelId;
+export function buildModelPickerTree(
+  snapshot: ModelSourceSnapshot,
+  showFavoritesAndRecents = true,
+): WebNode {
+  const leaf = (section: string, model: AiModelSourceModel) =>
+    modelLeaf({
+      sourceId: snapshot.providerId,
+      section,
+      model,
+      selectedModelId: snapshot.state.selectedModelId,
+      showFavorites: showFavoritesAndRecents,
+    });
 
   const recent = snapshot.models
     .filter((model) => model.lastUsedAt !== null)
@@ -154,6 +177,23 @@ export function buildModelPickerTree(snapshot: ModelSourceSnapshot): WebNode {
     groups.set(model.group, [...(groups.get(model.group) ?? []), model]);
   }
 
+  if (!showFavoritesAndRecents && snapshot.models.length === 0) {
+    return {
+      type: 'element',
+      tag: 'text',
+      props: { tone: 'muted' },
+      children: [
+        {
+          type: 'text',
+          value:
+            snapshot.state.health.status === 'healthy'
+              ? 'This agent did not advertise model choices.'
+              : snapshot.state.health.message,
+        },
+      ],
+    };
+  }
+
   return {
     type: 'element',
     tag: 'tree',
@@ -164,33 +204,35 @@ export function buildModelPickerTree(snapshot: ModelSourceSnapshot): WebNode {
       gap: 'xs',
     },
     children: [
-      branch(
-        `model-source:${snapshot.providerId}:recent`,
-        'Last used',
-        recent.map((model) =>
-          modelLeaf(snapshot.providerId, 'recent', model, selected),
-        ),
-      ),
-      branch(
-        `model-source:${snapshot.providerId}:favorites`,
-        'Favourites',
-        favorites.map((model) =>
-          modelLeaf(snapshot.providerId, 'favorites', model, selected),
-        ),
-      ),
-      branch(
-        `model-source:${snapshot.providerId}:all`,
-        'All',
-        [...groups].map(([group, models]) =>
-          branch(
-            `model-source:${snapshot.providerId}:all:${group}`,
-            group,
-            models.map((model) =>
-              modelLeaf(snapshot.providerId, `all:${group}`, model, selected),
+      ...(showFavoritesAndRecents
+        ? [
+            branch(
+              `model-source:${snapshot.providerId}:recent`,
+              'Last used',
+              recent.map((model) => leaf('recent', model)),
             ),
-          ),
-        ),
-      ),
+            branch(
+              `model-source:${snapshot.providerId}:favorites`,
+              'Favourites',
+              favorites.map((model) => leaf('favorites', model)),
+            ),
+          ]
+        : []),
+      ...(showFavoritesAndRecents
+        ? [
+            branch(
+              `model-source:${snapshot.providerId}:all`,
+              'All',
+              [...groups].map(([group, models]) =>
+                branch(
+                  `model-source:${snapshot.providerId}:all:${group}`,
+                  group,
+                  models.map((model) => leaf(`all:${group}`, model)),
+                ),
+              ),
+            ),
+          ]
+        : snapshot.models.map((model) => leaf('all', model))),
     ],
   };
 }

@@ -76,14 +76,19 @@ function shouldRefreshComposerAiState(
 ): boolean {
   return (
     (command === 'ai' &&
-      ['favorite', 'model', 'recent-limit', 'source', 'unfavorite'].includes(
-        subcommand,
-      )) ||
+      [
+        'favorite',
+        'model',
+        'option',
+        'recent-limit',
+        'source',
+        'unfavorite',
+      ].includes(subcommand)) ||
     (command === 'session' &&
       ['new', 'rename', 'attach', 'adopt', 'resume', 'resume-last'].includes(
         subcommand,
       )) ||
-    (command === 'bot' && subcommand === 'workspace')
+    (command === 'bot' && ['workspace', 'backend'].includes(subcommand))
   );
 }
 
@@ -2631,7 +2636,7 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
           },
         ]);
       },
-      onDone: () => {
+      onDone: ({ nextSessionId }) => {
         untrackRootRequest(requestId);
 
         if (commandAction.refreshFragmentKey) {
@@ -2713,7 +2718,9 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
           subcommand: commandAction.subcommand,
         });
 
-        if (shouldRefreshComposerAiStateAfterDone) {
+        if (nextSessionId) {
+          adapters.requestComposerAiState({ sessionId: nextSessionId });
+        } else if (shouldRefreshComposerAiStateAfterDone) {
           adapters.requestComposerAiState(
             (commandAction.command === 'session' &&
               commandAction.subcommand !== 'rename') ||
@@ -3054,12 +3061,14 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
           ]);
         }
       },
-      onDone: () => {
+      onDone: ({ nextSessionId }) => {
         if (!resultReceived) {
           finishTrace('ok');
         }
 
-        if (shouldRefreshComposerAiState(command, subcommand.name)) {
+        if (nextSessionId) {
+          adapters.requestComposerAiState({ sessionId: nextSessionId });
+        } else if (shouldRefreshComposerAiState(command, subcommand.name)) {
           adapters.requestComposerAiState(
             (command === 'session' && subcommand.name !== 'rename') ||
               (command === 'bot' && subcommand.name === 'workspace')

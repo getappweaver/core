@@ -127,9 +127,9 @@ export function assertWebSession(
 ): void {
   const row = db
     .prepare(
-      'SELECT 1 FROM sessions WHERE id = ? AND workspace = ? AND backend = ?',
+      "SELECT 1 FROM sessions WHERE id = ? AND workspace = ? AND backend IN ('opencode', 'acp')",
     )
-    .get(sessionId, workspace, 'opencode');
+    .get(sessionId, workspace);
 
   if (!row) {
     throw new Error('Session does not belong to the active workspace.');
@@ -149,9 +149,9 @@ export function listAppWeaverSessions(
 ): AppWeaverSession[] {
   const rows = db
     .prepare(
-      'SELECT id, title, COALESCE(updated_at, created_at) AS updated_at FROM sessions WHERE workspace = ? AND backend = ? ORDER BY updated_at DESC, id DESC LIMIT ?',
+      "SELECT id, title, COALESCE(updated_at, created_at) AS updated_at FROM sessions WHERE workspace = ? AND backend IN ('opencode', 'acp') ORDER BY updated_at DESC, id DESC LIMIT ?",
     )
-    .all(workspace, 'opencode', limit) as Array<{
+    .all(workspace, limit) as Array<{
     id: string;
     title: string | null;
     updated_at: number;
@@ -187,7 +187,7 @@ export function listComposerRecentSessions({
     .prepare<AppWeaverSession, [WorkspaceTarget, number]>(
       `SELECT id, title, COALESCE(updated_at, created_at) AS updatedAt
        FROM sessions
-       WHERE workspace = ? AND backend = 'opencode' AND hidden_from_recents_at IS NULL
+       WHERE workspace = ? AND backend IN ('opencode', 'acp') AND hidden_from_recents_at IS NULL
        ORDER BY updatedAt DESC, id DESC LIMIT ?`,
     )
     .all(workspace, limit);
@@ -243,8 +243,10 @@ export function getAppWeaverSessionWorkspace(
   sessionId: string,
 ): WorkspaceTarget {
   const row = db
-    .prepare('SELECT workspace FROM sessions WHERE id = ? AND backend = ?')
-    .get(sessionId, 'opencode') as { workspace: string | null } | undefined;
+    .prepare(
+      "SELECT workspace FROM sessions WHERE id = ? AND backend IN ('opencode', 'acp')",
+    )
+    .get(sessionId) as { workspace: string | null } | undefined;
 
   const workspace = WorkspaceTargetSchema.safeParse(row?.workspace);
 

@@ -18,6 +18,7 @@ export function statusPropsFromContext(ctx: RouteCommandContext) {
     dmBotRoot: ctx.dmBotRoot,
     parentOfBotRoot: ctx.parentOfBotRoot,
     attachUrl: ctx.attachUrl,
+    sessionId: ctx.sessionId,
   };
 }
 

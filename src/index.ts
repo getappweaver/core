@@ -35,6 +35,7 @@ import { SimplePool } from 'nostr-tools/pool';
 import { getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from 'nostr-tools/utils';
 
+import { disposeAcpSessions } from './backends/acp';
 import { createBackend } from './backends/factory';
 import { initializeManagedOpencodeConfigs } from './backends/opencode-managed-config';
 import {
@@ -416,6 +417,7 @@ async function main() {
     }
 
     shuttingDown = true;
+    disposeAcpSessions();
     disposeAllOpencodeSdks();
     disposeNativePiperService();
     await stopRegisteredPlugins();
@@ -668,6 +670,7 @@ async function main() {
     dmBotRoot,
     parentOfBotRoot,
     attachUrl: opencodeServeUrl,
+    sessionId: null,
   });
 
   const statusLines = renderBotStatusText(statusRep, { prefix });
@@ -885,6 +888,7 @@ async function main() {
 
 main().catch(async (err) => {
   console.error(err);
+  disposeAcpSessions();
   disposeAllOpencodeSdks();
   disposeNativePiperService();
   await stopRegisteredPlugins();

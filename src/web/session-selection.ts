@@ -11,9 +11,9 @@ export function getSelectedWebSessionId(
 
   const session = db
     .prepare(
-      'SELECT id FROM sessions WHERE id = ? AND workspace = ? AND backend = ?',
+      "SELECT id FROM sessions WHERE id = ? AND workspace = ? AND backend IN ('opencode', 'acp')",
     )
-    .get(requestedSessionId, workspace, 'opencode');
+    .get(requestedSessionId, workspace);
 
   return session ? requestedSessionId : null;
 }

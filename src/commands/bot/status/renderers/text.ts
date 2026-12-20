@@ -26,6 +26,7 @@ export function renderBotStatusText(
 
   const lines = [
     `${label('Workspace')} ${d.workspace}`,
+    `${label('Backend')} ${d.backendLabel}`,
     `${label('Session')} ${d.sessionId ?? '(none)'}`,
     `${label('Linting')} ${d.linting}`,
     `${label('Version')} ${version}`,

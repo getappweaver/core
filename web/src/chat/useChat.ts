@@ -272,7 +272,7 @@ export function useChat(adapters: ChatAdapters): ChatHook {
       let found = false;
 
       const next = prev.map((item) => {
-        if (item.type !== 'tool' || item.tool.callId !== tool.callId) {
+        if (item.type !== 'tool' || item.id !== itemId) {
           return item;
         }
 
@@ -296,7 +296,15 @@ export function useChat(adapters: ChatAdapters): ChatHook {
     });
   }
 
-  function handleChatResult(requestId: string, output: string): void {
+  function handleChatResult({
+    requestId,
+    output,
+    cancelled,
+  }: {
+    requestId: string;
+    output: string;
+    cancelled?: boolean;
+  }): void {
     if (!isVisibleRequest(requestId)) {
       return;
     }
@@ -325,7 +333,7 @@ export function useChat(adapters: ChatAdapters): ChatHook {
     logChatDebug('chat.result.cleanup', { requestId, hasStreamedAssistant });
 
     adapters.setTimeline((prev) => {
-      if (hasStreamedAssistant) {
+      if (hasStreamedAssistant || (cancelled && !output.trim())) {
         return prev;
       }
 
@@ -438,11 +446,9 @@ export function useChat(adapters: ChatAdapters): ChatHook {
 
         adapters.setAgentWorking(false);
 
-        if (adapters.chatRunStatus() !== 'interrupted') {
-          adapters.setChatRunStatus('idle');
-        }
+        adapters.setChatRunStatus(message.cancelled ? 'interrupted' : 'idle');
 
-        handleChatResult(requestId, message.output);
+        handleChatResult(message);
         adapters.onChatResult();
       },
       onError: (message) => {

@@ -5,6 +5,7 @@
 import { handleError, type BuiltinHandler } from '../dispatch';
 import { renderBuiltinHelpText } from '../help/renderers/text';
 
+import { handleBotBackend } from './backend';
 import { handleBotIdentity } from './identity/handler';
 import { handleBotInferenceKey } from './inference-key/handler';
 import { handleBotLint } from './lint/handler';
@@ -38,12 +39,16 @@ export const handleBotRoot: BuiltinHandler = (ctx) => {
 
   if (!sub) {
     return Promise.resolve(
-      `Usage: ${p}bot status | update-check | update | version | ping | identity | inference-key | workspace | lint | log | ready | push | restart — or ${p}bot help`,
+      `Usage: ${p}bot status | backend | update-check | update | version | ping | identity | inference-key | workspace | lint | log | ready | push | restart — or ${p}bot help`,
     );
   }
 
   if (sub === 'status') {
     return handleBotStatus(ctx);
+  }
+
+  if (sub === 'backend') {
+    return handleError(() => handleBotBackend(ctx), 'Backend selection failed');
   }
 
   if (sub === 'update-check' || sub === 'updates') {

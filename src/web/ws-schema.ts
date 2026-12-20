@@ -540,6 +540,7 @@ export type ChatResultServerMessage = {
   requestId: string;
   sessionId: string;
   eventId: string | null;
+  cancelled?: boolean;
   output: string;
 };
 
@@ -762,6 +763,7 @@ export function createChatResultMessage(params: {
   sessionId: string;
   eventId: string | null;
   output: string;
+  cancelled?: boolean;
 }): ChatResultServerMessage {
   return {
     type: 'chat_result',
@@ -769,6 +771,7 @@ export function createChatResultMessage(params: {
     sessionId: params.sessionId,
     eventId: params.eventId,
     output: params.output,
+    ...(params.cancelled ? { cancelled: true } : {}),
   };
 }
 

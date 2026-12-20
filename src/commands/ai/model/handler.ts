@@ -1,3 +1,5 @@
+import { getAcpModelOptions, selectAcpModel } from '@src/backends/acp';
+import { getAcpSession } from '@src/backends/acp-sessions';
 import { createModelSourceCoordinator } from '@src/core/model-source';
 import { getWorkspaceTarget } from '@src/db';
 import type { WebHandlerResult } from '@src/web/ui-schema';
@@ -13,11 +15,34 @@ export async function handleAiModel(
 ): Promise<WebHandlerResult> {
   return handleError(async () => {
     const backendName = 'opencode' as const;
-    const coordinator = createModelSourceCoordinator(ctx.seenDb);
     const workspace = getWorkspaceTarget(ctx.seenDb);
 
     const sessionId = ctx.sessionId;
     const selected = ctx.args[1] ?? null;
+
+    const acp = sessionId
+      ? getAcpSession({ db: ctx.seenDb, id: sessionId, workspace })
+      : null;
+
+    if (acp) {
+      const binding = { ...acp, cwd: ctx.cwd };
+
+      if (!selected) {
+        const options = await getAcpModelOptions(binding);
+
+        return options
+          ? `ACP model: ${options.currentModelId}`
+          : 'The ACP agent did not advertise model choices.';
+      }
+
+      const modelId = ctx.args.slice(1).join(' ');
+
+      await selectAcpModel(binding, modelId);
+
+      return `Selected ACP model: ${modelId}`;
+    }
+
+    const coordinator = createModelSourceCoordinator(ctx.seenDb);
 
     const currentOverride = selected
       ? null

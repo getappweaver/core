@@ -1,3 +1,10 @@
+import { getAcpSessionState, listAcpProfiles } from '@src/backends/acp';
+import type { AcpConfigSelectOption } from '@src/backends/acp-models';
+import {
+  getAcpSession,
+  getAcpSessionContextUsage,
+  saveAcpSessionContextUsage,
+} from '@src/backends/acp-sessions';
 import { createBackend } from '@src/backends/factory';
 import { opencodeRuntimeController } from '@src/backends/opencode-runtime-controller';
 import type { AiModelSourceContextUsage } from '@src/capabilities/ai-model-source.v1';
@@ -9,11 +16,14 @@ import { createModelSourceCoordinator } from '@src/core/model-source';
 import {
   getAgentBackend,
   getInterventionMode,
+  getState,
   getWorkspaceTarget,
+  webSessionStateKey,
   type AgentBackendName,
   type WorkspaceTarget,
 } from '@src/db';
 import {
+  getAppWeaverSessionTitle,
   getOrCreateCurrentSession,
   listComposerRecentSessions,
   type AppWeaverSession,
@@ -28,7 +38,7 @@ import {
 import { getSelectedWebSessionId } from './session-selection';
 
 export type ComposerAiState = {
-  backend: AgentBackendName;
+  backend: AgentBackendName | 'acp';
   interventionAvailable: boolean;
   interventionEnabled: boolean;
   currentSessionId: string | null;
@@ -39,6 +49,10 @@ export type ComposerAiState = {
   recentSessions: AppWeaverSession[];
   modelSource: ModelSourceSnapshot;
   modelSources: ModelSourceOption[];
+  acpOptions?: {
+    thoughtLevel: AcpConfigSelectOption | null;
+    mode: AcpConfigSelectOption | null;
+  } | null;
   contextStats: AiModelSourceContextUsage | null;
 };
 
@@ -63,7 +77,7 @@ export function getComposerAiState(
 
     const selected = getSelectedWebSessionId(
       ctx.seenDb,
-      selectedSessionId,
+      selectedSessionId ?? getState(ctx.seenDb, webSessionStateKey(workspace)),
       workspace,
     );
 
@@ -79,6 +93,115 @@ export function getComposerAiState(
           workspace,
           selection: 'web',
         });
+
+    const acp = getAcpSession({
+      db: ctx.seenDb,
+      id: currentSessionId,
+      workspace,
+    });
+
+    if (acp) {
+      const profile = listAcpProfiles().find(
+        ({ providerId }) => providerId === acp.providerId,
+      );
+
+      const sessionState = await getAcpSessionState({ ...acp, cwd })
+        .then((state) => ({
+          options: state.modelOptions,
+          thoughtLevel: state.thoughtLevel,
+          mode: state.mode,
+          contextUsage: state.contextUsage,
+          error: null,
+        }))
+        .catch((error: unknown) => ({
+          options: null,
+          thoughtLevel: null,
+          mode: null,
+          contextUsage: null,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'ACP model choices are unavailable.',
+        }));
+
+      const { options, thoughtLevel, mode, contextUsage, error } = sessionState;
+
+      if (contextUsage) {
+        saveAcpSessionContextUsage({
+          db: ctx.seenDb,
+          id: currentSessionId,
+          used: contextUsage.tokensTotal,
+          size: contextUsage.contextLimit,
+        });
+      }
+
+      const contextStats =
+        contextUsage ??
+        getAcpSessionContextUsage({
+          db: ctx.seenDb,
+          id: currentSessionId,
+        });
+
+      return {
+        backend: 'acp',
+        interventionAvailable: false,
+        interventionEnabled: false,
+        currentSessionId,
+        workspace,
+        sessionRunning: isSessionRunning(currentSessionId),
+        runControl: getSessionRunView(currentSessionId),
+        currentSessionTitle: getAppWeaverSessionTitle(
+          ctx.seenDb,
+          currentSessionId,
+        ),
+        recentSessions: listComposerRecentSessions({
+          db: ctx.seenDb,
+          workspace,
+          limit: 5,
+        }),
+        modelSource: {
+          providerId: acp.providerId,
+          state: {
+            sourceId: acp.providerId,
+            title: profile?.source.title ?? 'ACP profile unavailable',
+            active: true,
+            transitionState: 'stable',
+            health: profile
+              ? error
+                ? { status: 'degraded', message: error }
+                : { status: 'healthy' }
+              : {
+                  status: 'unavailable',
+                  message: 'ACP profile is unavailable.',
+                },
+            selectedModelId: options?.currentModelId ?? null,
+            effectiveModelId: options?.currentModelId ?? 'default',
+            fallbackReason: options ? 'selected' : 'backend-default',
+            catalogRevision: Bun.hash(
+              JSON.stringify(options?.models ?? []),
+            ).toString(),
+          },
+          models: (options?.models ?? []).map((model) => ({
+            ...model,
+            contextWindowTokens: null,
+            inputModalities: [],
+            outputModalities: [],
+            features: [],
+            price: null,
+            privacy: null,
+            favorite: false,
+            lastUsedAt: null,
+            availability: { status: 'available' },
+          })),
+        },
+        modelSources: [],
+        acpOptions: {
+          thoughtLevel,
+          mode,
+        },
+        contextStats,
+      };
+    }
 
     let runtimeRunning = true;
 

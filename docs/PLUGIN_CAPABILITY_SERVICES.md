@@ -257,6 +257,7 @@ Capability contracts live in a dedicated, easy-to-discover core directory:
 ```text
 src/capabilities/
   types.ts
+  acp-profile.v1.ts
   scheduler.v1.ts
   scheduler.v2.ts
   translation.v1.ts
@@ -280,6 +281,9 @@ This gives plugin authors a direct answer to two questions:
 2. Which minimum AppWeaver core version can be declared safely?
 
 Contracts contain only shared types, schemas, operation names, canonical operation IDs, and behavior documentation. They do not import provider plugins or contain provider-specific logic.
+
+See [ACP backend and Antigravity profile](ANTIGRAVITY_ACP_DESIGN.md#profile-capability)
+for the `acp-profile:v1` provider contract and launch descriptor.
 
 ### Multi-Operation Contract Shape
 

@@ -20,7 +20,7 @@ import type {
 } from '../types';
 
 export type ComposerAiState = {
-  backend: 'opencode';
+  backend: 'opencode' | 'acp';
   interventionAvailable: boolean;
   interventionEnabled: boolean;
   currentSessionId: string | null;
@@ -74,6 +74,32 @@ export type ComposerAiState = {
       | { status: 'healthy' }
       | { status: 'degraded' | 'unavailable'; message: string };
   }>;
+  acpOptions?: {
+    thoughtLevel: {
+      configId: string;
+      category: string | null;
+      label: string;
+      currentValue: string;
+      currentLabel: string;
+      options: Array<{
+        id: string;
+        label: string;
+        description: string | null;
+      }>;
+    } | null;
+    mode: {
+      configId: string;
+      category: string | null;
+      label: string;
+      currentValue: string;
+      currentLabel: string;
+      options: Array<{
+        id: string;
+        label: string;
+        description: string | null;
+      }>;
+    } | null;
+  } | null;
   contextStats: AiModelSourceContextUsage | null;
 };
 

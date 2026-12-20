@@ -1763,6 +1763,10 @@ function parseEditToolFiles(tool: TimelineTool): TimelineFileDiff[] {
 }
 
 function parseToolPatchFiles(tool: TimelineTool): TimelineFileDiff[] {
+  if (tool.files?.length) {
+    return tool.files;
+  }
+
   if (isApplyPatchTool(tool)) {
     return parseApplyPatchFiles(tool);
   }
@@ -1782,7 +1786,10 @@ function TimelinePreparingPatchToolCard(props: { tool: TimelineTool }) {
 }
 
 function TimelineGenericToolCard(props: { tool: TimelineTool }) {
-  const output = () => props.tool.error ?? props.tool.output;
+  const output = () =>
+    [...new Set([props.tool.error, props.tool.output].filter(Boolean))].join(
+      '\n\n',
+    );
 
   const summary = () => (
     <>
@@ -1896,7 +1903,9 @@ export function TimelineToolCard(props: TimelineToolCardProps) {
                 type: 'diff',
                 files: [file],
                 meta: {
-                  title: 'Patch',
+                  title: tool().files?.length
+                    ? (tool().title ?? 'Patch')
+                    : 'Patch',
                   subtitle: null,
                   origin: 'agent_patch',
                 },

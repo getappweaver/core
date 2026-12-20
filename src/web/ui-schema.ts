@@ -716,6 +716,8 @@ export const WebBasePropsSchema = z.object({
   values: z.array(z.string()).optional(),
   /** `choiceField`: allow selecting multiple choices; submits one form value per selection. */
   multiple: z.literal(true).optional(),
+  /** `choiceField`: allow empty selection (no forced initial choice; clicking the selected choice deselects it). */
+  allowEmpty: z.literal(true).optional(),
   /** `choiceField`: option value that opens a freeform numeric/text input. */
   customChoice: z.string().optional(),
   /** `textArea`: maximum auto-grown visible rows before internal scrolling. */

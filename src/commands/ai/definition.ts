@@ -30,8 +30,8 @@ export function getAiCommandDefinition({
     subcommands: [
       createHelpSubcommandDefinition(prefix, 'ai', {
         topicArgSummary:
-          'Optional: source, model, models, usages, favorite, unfavorite, recent-limit.',
-        exampleTopics: ['source', 'model', 'models', 'usages'],
+          'Optional: source, model, models, option, usages, favorite, unfavorite, recent-limit.',
+        exampleTopics: ['source', 'model', 'models', 'option', 'usages'],
       }),
       {
         name: 'source',
@@ -52,6 +52,34 @@ export function getAiCommandDefinition({
       },
       getAiModelSubcommandDefinition(p),
       getAiModelsSubcommandDefinition(p),
+      {
+        name: 'option',
+        summary:
+          'Inspect or set an ACP session option such as thinking effort or mode.',
+        aliases: [],
+        arguments: [
+          {
+            name: 'option',
+            summary: 'Option ID or category (e.g. thought_level, mode)',
+            kind: 'string',
+            required: false,
+            variadic: false,
+          },
+          {
+            name: 'value',
+            summary: 'Option value to select',
+            kind: 'string',
+            required: false,
+            variadic: false,
+          },
+        ],
+        options: [],
+        examples: [
+          `${p}ai option`,
+          `${p}ai option thought_level high`,
+          `${p}ai option mode plan`,
+        ],
+      },
       getAiUsagesSubcommandDefinition(p),
       getAiFavoriteSubcommandDefinition(),
       getAiUnfavoriteSubcommandDefinition(),

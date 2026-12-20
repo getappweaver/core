@@ -2,17 +2,24 @@
 
 ## Behavior
 
-Web chat prompts submitted to a busy session queue in arrival order and request
-a cooperative pause. Pause waits for the next foreground model-request hook;
+Web chat prompts submitted to a busy session queue in arrival order. Managed
+OpenCode also requests a cooperative pause. Pause waits for the next foreground
+model-request hook;
 it does not abort a stream or running tools. Continue resumes the current run
 and allows queued turns after the entire AppWeaver run (including lint/fixes).
 Don't pause cancels the pause request without discarding the queue. Stop aborts
 the current run and holds the queue. Send now aborts, waits for run cleanup,
-then runs the selected item before the remaining queue. Editing/removing items
-never resumes the AI. Pausing without a queue is supported.
+then runs the selected item before the remaining queue. ACP drains queued turns
+without an automatic pause and does not support pausing an active turn. After
+Send now, remaining ACP prompts resume in FIFO order; OpenCode holds them until
+Continue. For either backend, user cancellation preserves streamed reply text
+and tool activity without saving a cancellation message as an assistant reply.
+Editing/removing items never resumes the AI.
 
 The compact queue panel and status menu share session-scoped server state.
-The panel is visible only when the queue contains a prompt. Empty-queue pause,
+The panel is visible only when the queue contains a prompt. It occupies a row
+above the composer resize handle so it takes space from the timeline rather
+than the resized input and footer. Empty-queue pause,
 resume, and stop controls remain in the AI status menu. Queue rows are keyed by
 prompt ID so state refreshes preserve editor focus, selection, and unsaved text.
 Queued text is recorded in the conversation only when execution starts.
@@ -43,6 +50,10 @@ See [managed runtimes](MODEL_SOURCES_AND_RUNTIME.md).
   held queue state to establish the intermittent delivery issue's exact cause.
 - [ ] User acceptance in an authenticated browser after restarting the host and
   managed OpenCode server.
+- [x] Check that ACP Send now waits for cancellation cleanup and that the
+  remaining queue resumes in FIFO order, using the local queue controller.
+- [ ] Verify #551 in authenticated ACP chat: FIFO, Send now with multiple queued
+  prompts, no cancellation reply, and no overlap with a resized composer.
 
 Authenticated browser verification is left to the user unless an authenticated
 browser context is explicitly provided. No automated tests are added or run.

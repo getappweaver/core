@@ -1,6 +1,19 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import {
+  closeAcpSession,
+  getAcpProfileModelOptions,
+  listAcpProfiles,
+  selectAcpModel,
+} from '@src/backends/acp';
+import {
+  listAcpPermissionPrompts,
+  replyAcpPermission,
+  replyAcpQuestion,
+  watchAcpPermissions,
+} from '@src/backends/acp-permissions';
+import { createAcpSession, getAcpSession } from '@src/backends/acp-sessions';
 import { createBackend } from '@src/backends/factory';
 import {
   clearOpencodeInterventionsForBridge,
@@ -29,15 +42,18 @@ import {
 import { NOTIFICATION_INBOX_REFRESH_KEY } from '@src/core/notifications';
 import {
   createWebPrompt,
+  type PluginSessionBackendOption,
   type PluginSessionLauncher,
   type PluginSessionModelQuery,
 } from '@src/core/plugin';
 import { listPluginLoadFailures } from '@src/core/plugin-loading';
 import {
   getAgentBackend,
+  getState,
   getWorkspaceTarget,
   setInterventionMode,
   setSessionModelSelection,
+  webSessionStateKey,
 } from '@src/db';
 import {
   dismissNotification,
@@ -184,7 +200,10 @@ function sendPermissionPrompts(
     type: 'agent_permissions',
     requestId: 'agent-permissions',
     sessionId,
-    permissions: listOpenCodePermissionPrompts(sessionId),
+    permissions: [
+      ...listOpenCodePermissionPrompts(sessionId),
+      ...listAcpPermissionPrompts(sessionId),
+    ],
   });
 }
 
@@ -1039,25 +1058,82 @@ function createSessionLauncher(
   ws: Bun.ServerWebSocket<WebSocketData>,
 ): PluginSessionLauncher {
   const workspace = getWorkspaceTarget(ctx.seenDb);
+  const cwd = workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot;
   const models = createModelSourceCoordinator(ctx.seenDb);
 
   const available = (model: { availability: { status: string } }) =>
     model.availability.status === 'available';
 
-  const snapshot = ({ backend, modelSourceId }: PluginSessionModelQuery) =>
-    models.getSnapshot(
+  const snapshot = ({ modelSourceId }: PluginSessionModelQuery) =>
+    models.getSnapshot(workspace, 'opencode', modelSourceId ?? undefined);
+
+  const listBackends = (): PluginSessionBackendOption[] => [
+    {
+      id: 'opencode',
+      label: 'OpenCode',
+      backend: 'opencode',
+      acpProviderId: null,
+      supportsModelSource: true,
+    },
+    ...listAcpProfiles().map(({ providerId, source }) => ({
+      id: `acp:${providerId}`,
+      label: `ACP · ${source.title}`,
+      backend: 'acp' as const,
+      acpProviderId: providerId,
+      supportsModelSource: false,
+    })),
+  ];
+
+  const getActiveBackendId = (): string => {
+    const activeSessionId = getState(ctx.seenDb, webSessionStateKey(workspace));
+
+    if (!activeSessionId) {
+      return 'opencode';
+    }
+
+    const activeAcp = getAcpSession({
+      db: ctx.seenDb,
+      id: activeSessionId,
       workspace,
-      backend ?? 'opencode',
-      modelSourceId ?? undefined,
-    );
+    });
+
+    if (
+      activeAcp &&
+      listAcpProfiles().some(
+        ({ providerId }) => providerId === activeAcp.providerId,
+      )
+    ) {
+      return `acp:${activeAcp.providerId}`;
+    }
+
+    return 'opencode';
+  };
 
   return {
-    listModels: async (query) =>
-      (await snapshot(query)).models
+    listBackends,
+    getActiveBackendId,
+    listModels: async (query) => {
+      if (query.backend === 'acp') {
+        if (!query.acpProviderId) {
+          throw new Error('ACP profile is unavailable.');
+        }
+
+        const options = await getAcpProfileModelOptions({
+          providerId: query.acpProviderId,
+          workspace,
+          cwd,
+        });
+
+        return (options?.models ?? []).map(({ id, label }) => ({ id, label }));
+      }
+
+      return (await snapshot(query)).models
         .filter(available)
-        .map(({ id, label }) => ({ id, label })),
+        .map(({ id, label }) => ({ id, label }));
+    },
     launch: async ({
       backend,
+      acpProviderId,
       modelSourceId,
       modelId,
       prompt,
@@ -1069,9 +1145,82 @@ function createSessionLauncher(
         throw new Error('Enter an initial prompt.');
       }
 
-      const catalog = await snapshot({ backend, modelSourceId });
+      const assertWorkspace = () => {
+        if (workspace !== getWorkspaceTarget(ctx.seenDb)) {
+          throw new Error('The active workspace changed. Reopen the dialog.');
+        }
+      };
+
+      if (backend === 'acp') {
+        if (
+          !acpProviderId ||
+          !listAcpProfiles().some(
+            ({ providerId }) => providerId === acpProviderId,
+          )
+        ) {
+          throw new Error('ACP profile is unavailable.');
+        }
+
+        const normalizedModelId = modelId?.trim() || null;
+
+        assertWorkspace();
+
+        const sessionId = await createAcpSession({
+          db: ctx.seenDb,
+          providerId: acpProviderId,
+          workspace,
+          cwd,
+        });
+
+        const stored = getAcpSession({
+          db: ctx.seenDb,
+          id: sessionId,
+          workspace,
+        });
+
+        if (!stored) {
+          closeAcpSession(sessionId);
+          throw new Error('ACP session could not be loaded.');
+        }
+
+        if (normalizedModelId) {
+          try {
+            await selectAcpModel({ ...stored, cwd }, normalizedModelId);
+          } catch (error) {
+            closeAcpSession(sessionId);
+            ctx.seenDb.run('DELETE FROM sessions WHERE id = ?', [sessionId]);
+            throw error;
+          }
+        }
+
+        assertWorkspace();
+
+        bindSession(sessionId);
+        notifySessionTitleUpdated(ctx.seenDb);
+
+        await handleChat({
+          ws,
+          ctx,
+          message: {
+            type: 'chat',
+            requestId: crypto.randomUUID(),
+            timelineId: sessionId,
+            sessionId,
+            content,
+          },
+        });
+
+        return sessionId;
+      }
+
+      const catalog = await snapshot({
+        backend: 'opencode',
+        acpProviderId: null,
+        modelSourceId,
+      });
 
       if (
+        !modelId ||
         !catalog.models.some(
           (model) => model.id === modelId && available(model),
         )
@@ -1079,21 +1228,15 @@ function createSessionLauncher(
         throw new Error('Choose a model that is available in this workspace.');
       }
 
-      const assertWorkspace = () => {
-        if (workspace !== getWorkspaceTarget(ctx.seenDb)) {
-          throw new Error('The active workspace changed. Reopen the dialog.');
-        }
-      };
-
       assertWorkspace();
 
       const sessionId = await createNewSession({
         db: ctx.seenDb,
         backend: createBackend({
-          backendName: backend ?? 'opencode',
+          backendName: 'opencode',
           dmBotRoot: ctx.dmBotRoot,
         }),
-        cwd: workspace === 'appweaver' ? ctx.dmBotRoot : ctx.parentOfBotRoot,
+        cwd,
         workspace,
         selection: null,
       });
@@ -1124,6 +1267,31 @@ function createSessionLauncher(
       });
 
       return sessionId;
+    },
+    promptExistingSession: async ({ sessionId, prompt }) => {
+      const content = prompt.trim();
+
+      if (!content) {
+        throw new Error('Enter a prompt.');
+      }
+
+      if (workspace !== getWorkspaceTarget(ctx.seenDb)) {
+        throw new Error('The active workspace changed. Reopen the dialog.');
+      }
+
+      assertWebSession(ctx.seenDb, sessionId, workspace);
+
+      await handleChat({
+        ws,
+        ctx,
+        message: {
+          type: 'chat',
+          requestId: crypto.randomUUID(),
+          timelineId: sessionId,
+          sessionId,
+          content,
+        },
+      });
     },
   };
 }
@@ -1271,6 +1439,15 @@ async function handleRunCommand(params: {
     });
   }
 
+  const backendSelectionKey =
+    command.name === 'bot' && subcommand.name === 'backend'
+      ? webSessionStateKey(getWorkspaceTarget(ctx.seenDb))
+      : null;
+
+  const previousSessionId = backendSelectionKey
+    ? getState(ctx.seenDb, backendSelectionKey)
+    : null;
+
   const result = await executeBuiltinCommand({
     ctx,
     sessionId: message.timelineId,
@@ -1381,7 +1558,16 @@ async function handleRunCommand(params: {
     timelineEventId,
   });
 
-  sendMessage(ws, createDoneMessage(message.requestId));
+  const nextSessionId = backendSelectionKey
+    ? getState(ctx.seenDb, backendSelectionKey)
+    : null;
+
+  sendMessage(ws, {
+    ...createDoneMessage(message.requestId),
+    ...(nextSessionId && nextSessionId !== previousSessionId
+      ? { nextSessionId }
+      : {}),
+  });
 }
 
 async function handleJsonCommand(params: {
@@ -1585,9 +1771,13 @@ async function handleChat(params: {
   const { sessionId, requestId } = params.message;
   const view = getSessionRunView(sessionId);
   const workspace = getWorkspaceTarget(params.ctx.seenDb);
+
+  const isAcp =
+    getAcpSession({ db: params.ctx.seenDb, id: sessionId, workspace }) !== null;
+
   sessionChatConnections.set(sessionId, params.ws);
 
-  if (params.ctx.attachUrl !== null && view.running) {
+  if (!isAcp && params.ctx.attachUrl !== null && view.running) {
     throw new Error(
       'Queue with automatic pause requires a managed OpenCode server.',
     );
@@ -1595,7 +1785,7 @@ async function handleChat(params: {
 
   enqueueSessionChat({
     sessionId,
-    pause: view.running || view.phase === 'paused',
+    pause: !isAcp && (view.running || view.phase === 'paused'),
     item: {
       id: requestId,
       content: params.message.content,
@@ -1695,6 +1885,7 @@ async function runChatInSession(
 
   let result: { output: string; sessionId: string };
   let hasStreamedTextDelta = false;
+  const streamedText: string[] = [];
   let streamedReasoning = '';
   let reasoningSegmentIndex = 0;
   let currentReasoningSegmentId: string | null = null;
@@ -1780,17 +1971,26 @@ async function runChatInSession(
               });
 
               void promptFn(createWebPrompt(chunk.prompt))
-                .then((answer) =>
-                  replyOpencodeSdkQuestion({
+                .then((answer) => {
+                  if (chunk.requestId.startsWith('acp-question:')) {
+                    replyAcpQuestion({
+                      requestId: chunk.requestId,
+                      answer,
+                    });
+
+                    return;
+                  }
+
+                  return replyOpencodeSdkQuestion({
                     requestId: chunk.requestId,
                     sessionId: chunk.sessionId,
                     cwd,
                     answer,
-                  }),
-                )
+                  });
+                })
                 .catch((err) => {
                   log.warn(
-                    `OpenCode question reply failed: ${err instanceof Error ? err.message : String(err)}`,
+                    `Agent question reply failed: ${err instanceof Error ? err.message : String(err)}`,
                   );
                 })
                 .finally(() =>
@@ -1800,7 +2000,10 @@ async function runChatInSession(
               return;
             }
 
-            if (chunk.kind === 'error' && !hasStreamedTextDelta) {
+            if (
+              chunk.kind === 'error' &&
+              (chatAbort.signal.aborted || !hasStreamedTextDelta)
+            ) {
               closeCurrentReasoningSegment();
 
               return;
@@ -1817,6 +2020,7 @@ async function runChatInSession(
 
             if (chunk.kind === 'text_delta') {
               hasStreamedTextDelta = true;
+              streamedText.push(chunk.text);
               closeCurrentReasoningSegment();
             }
 
@@ -1939,37 +2143,42 @@ async function runChatInSession(
     });
   }
 
-  const output = result.output;
+  const cancelled = chatAbort.signal.aborted;
+  const output = cancelled ? streamedText.join('') : result.output;
 
   log.info(
     `[websocket] inserting assistant chat ${message.requestId} (${output.length} chars)`,
   );
 
-  const assistantEvent = insertTimelineEvent(ctx.seenDb, {
-    timelineId: message.timelineId,
-    sessionId: message.sessionId,
-    source: 'web',
-    kind: 'chat',
-    role: 'assistant',
-    command: null,
-    subcommand: null,
-    subcommandTag: null,
-    values: null,
-    form: null,
-    text: output,
-    web: null,
-    clientView: null,
-    prompt: null,
-    requestId: null,
-  });
+  const assistantEvent =
+    cancelled && !output.trim()
+      ? null
+      : insertTimelineEvent(ctx.seenDb, {
+          timelineId: message.timelineId,
+          sessionId: message.sessionId,
+          source: 'web',
+          kind: 'chat',
+          role: 'assistant',
+          command: null,
+          subcommand: null,
+          subcommandTag: null,
+          values: null,
+          form: null,
+          text: output,
+          web: null,
+          clientView: null,
+          prompt: null,
+          requestId: null,
+        });
 
   sendMessage(
     ws,
     createChatResultMessage({
       requestId: message.requestId,
       sessionId: message.sessionId,
-      eventId: assistantEvent.id,
+      eventId: assistantEvent?.id ?? null,
       output,
+      cancelled,
     }),
   );
 
@@ -2048,11 +2257,24 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
       }
 
       if (!stopWatchingPermissions && !isDemoMode()) {
-        stopWatchingPermissions = watchOpenCodePermissions((sessionId) => {
+        const stopOpenCodePermissions = watchOpenCodePermissions(
+          (sessionId) => {
+            for (const connection of connections) {
+              sendPermissionPrompts(connection, sessionId);
+            }
+          },
+        );
+
+        const stopAcpPermissions = watchAcpPermissions((sessionId) => {
           for (const connection of connections) {
             sendPermissionPrompts(connection, sessionId);
           }
         });
+
+        stopWatchingPermissions = () => {
+          stopOpenCodePermissions();
+          stopAcpPermissions();
+        };
       }
 
       if (!stopWatchingRuns && !isDemoMode()) {
@@ -2396,12 +2618,26 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
           switch (message.type) {
             case 'session_queue_action': {
-              if (message.action === 'pause' && ctx.attachUrl !== null) {
+              const isAcp =
+                getAcpSession({
+                  db: ctx.seenDb,
+                  id: message.sessionId,
+                  workspace: getWorkspaceTarget(ctx.seenDb),
+                }) !== null;
+
+              if (
+                message.action === 'pause' &&
+                (isAcp || ctx.attachUrl !== null)
+              ) {
                 throw new Error('Pause requires a managed OpenCode server.');
               }
 
               sessionChatConnections.set(message.sessionId, ws);
-              controlSessionQueue(message);
+
+              controlSessionQueue({
+                ...message,
+                holdRemainingOnSendNow: !isAcp,
+              });
 
               if (message.action === 'send_now') {
                 clearOpencodeInterventionsForSession(message.sessionId);
@@ -2473,6 +2709,18 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
             }
 
             case 'compact_session': {
+              if (
+                getAcpSession({
+                  db: ctx.seenDb,
+                  id: message.sessionId,
+                  workspace: getWorkspaceTarget(ctx.seenDb),
+                })
+              ) {
+                throw new Error(
+                  'Compaction is not available for this backend.',
+                );
+              }
+
               await handleCompactSession({
                 ws,
                 ctx,
@@ -2640,6 +2888,12 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
                   message.requestId,
                   message.answer,
                 );
+
+                return;
+              }
+
+              if (message.requestId.startsWith('acp-permission:')) {
+                await replyAcpPermission(message.requestId, message.answer);
 
                 return;
               }

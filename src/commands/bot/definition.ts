@@ -5,6 +5,7 @@
 import { createHelpSubcommandDefinition } from '@src/commands/help/command';
 import type { CommandDefinition } from '@src/system/command-definition';
 
+import { getBotBackendSubcommandDefinition } from './backend-definition';
 import { getBotIdentitySubcommandDefinition } from './identity/definition';
 import { getBotInferenceKeySubcommandDefinition } from './inference-key/definition';
 import { getBotLintSubcommandDefinition } from './lint/definition';
@@ -40,6 +41,7 @@ export function getBotCommandDefinition({
         exampleTopics: ['workspace', 'lint', 'restart'],
       }),
       getBotStatusSubcommandDefinition(p),
+      getBotBackendSubcommandDefinition(p),
       getBotUpdateCheckSubcommandDefinition(p),
       getBotUpdateSubcommandDefinition(p),
       getBotVersionSubcommandDefinition(p),

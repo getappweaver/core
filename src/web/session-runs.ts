@@ -144,6 +144,7 @@ export function controlSessionQueue(props: {
   action: 'pause' | 'continue' | 'dont_pause' | 'send_now' | 'edit' | 'remove';
   itemId: string | null;
   content: string | null;
+  holdRemainingOnSendNow?: boolean;
 }): void {
   const queue = queueFor(props.sessionId);
 
@@ -182,8 +183,10 @@ export function controlSessionQueue(props: {
     } else {
       stopSessionRun(props.sessionId);
       queue.urgent = item.id;
-      // Keep other items held until the user chooses Continue.
-      queue.held = queue.items.length > 1;
+
+      queue.held =
+        props.holdRemainingOnSendNow !== false && queue.items.length > 1;
+
       drain(props.sessionId);
     }
   }

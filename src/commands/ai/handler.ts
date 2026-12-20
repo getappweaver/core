@@ -2,6 +2,8 @@
 // src/commands/ai/handler.ts — ai mode, backend, model, models, provider
 // ---------------------------------------------------------------------------
 
+import { getAcpSessionState, selectAcpConfigOption } from '@src/backends/acp';
+import { getAcpSession } from '@src/backends/acp-sessions';
 import { opencodeRuntimeController } from '@src/backends/opencode-runtime-controller';
 import { createModelSourceCoordinator } from '@src/core/model-source';
 import { getWorkspaceTarget, setRecentModelLimit } from '@src/db';
@@ -31,7 +33,7 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
   }
 
   if (!sub) {
-    return `Usage: ${p}ai source | model | models | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+    return `Usage: ${p}ai source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
   }
 
   if (sub === 'source') {
@@ -75,6 +77,55 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
 
   if (sub === 'model') {
     return handleAiModel(ctx);
+  }
+
+  if (sub === 'option') {
+    return handleError(async () => {
+      const workspace = getWorkspaceTarget(ctx.seenDb);
+
+      const acp = ctx.sessionId
+        ? getAcpSession({ db: ctx.seenDb, id: ctx.sessionId, workspace })
+        : null;
+
+      if (!acp) {
+        return 'Session options are only available in an ACP chat session.';
+      }
+
+      const binding = { ...acp, cwd: ctx.cwd };
+      const optionId = args[1]?.trim() ?? '';
+      const value = args.slice(2).join(' ').trim();
+
+      if (!optionId) {
+        const state = await getAcpSessionState(binding);
+
+        const options = [state.thoughtLevel, state.mode].filter(
+          (entry): entry is NonNullable<typeof entry> => entry !== null,
+        );
+
+        if (options.length === 0) {
+          return 'This ACP session did not advertise thinking or mode options.';
+        }
+
+        return options
+          .map(
+            (opt) =>
+              `${opt.label} (${opt.configId}): ${opt.currentLabel} [${opt.options.map((choice) => choice.id).join(', ')}]`,
+          )
+          .join('\n');
+      }
+
+      if (!value) {
+        return `Usage: ${p}ai option <option> <value>`;
+      }
+
+      const updated = await selectAcpConfigOption({
+        binding,
+        configId: optionId,
+        value,
+      });
+
+      return `Selected ACP ${updated.label}: ${updated.currentLabel}`;
+    }, 'Failed to update ACP session option');
   }
 
   if (sub === 'models') {
@@ -162,5 +213,5 @@ export const handleAiRoot: BuiltinHandler = async (ctx) => {
     }, 'OpenCode runtime action failed');
   }
 
-  return `Usage: ${p}ai source | model | models | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
+  return `Usage: ${p}ai source | model | models | option | usages | favorite | unfavorite | recent-limit | runtime — or ${p}ai help`;
 };

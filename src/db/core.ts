@@ -28,6 +28,10 @@ export function openCoreDb(): CoreDb {
       id TEXT PRIMARY KEY,
       created_at INTEGER NOT NULL,
       backend TEXT NOT NULL DEFAULT 'opencode',
+      acp_provider_id TEXT,
+      acp_native_session_id TEXT,
+      acp_context_tokens_used INTEGER,
+      acp_context_tokens_limit INTEGER,
       workspace TEXT,
       updated_at INTEGER,
       title TEXT,
@@ -47,6 +51,10 @@ export function openCoreDb(): CoreDb {
   }
 
   for (const column of [
+    'acp_provider_id TEXT',
+    'acp_native_session_id TEXT',
+    'acp_context_tokens_used INTEGER',
+    'acp_context_tokens_limit INTEGER',
     'workspace TEXT',
     'updated_at INTEGER',
     'title TEXT',

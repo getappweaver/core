@@ -116,7 +116,14 @@ export function ComposerWorkingButton(props: ComposerWorkingButtonProps) {
       <button
         type="button"
         class="composer-working-bar"
-        aria-label={props.working ? 'AI controls' : 'AI interrupted'}
+        aria-label={
+          props.working ? 'AI working — open controls' : 'AI interrupted'
+        }
+        title={
+          props.working && props.phase === 'working'
+            ? 'Waiting for the agent…'
+            : undefined
+        }
         aria-expanded={open()}
         aria-haspopup="menu"
         onClick={() => {

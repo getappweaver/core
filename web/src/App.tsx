@@ -4035,6 +4035,17 @@ function AppInner(): JSX.Element {
             <Show when={fipsCardOpen()}>
               <FipsConnectionCard onDismiss={() => setFipsCardOpen(false)} />
             </Show>
+            <div class="composer-queue-slot">
+              <ComposerQueuePanel
+                view={composerAiState()?.runControl}
+                disabled={!wsConnected()}
+                pauseAvailable={
+                  composerAiState()?.interventionAvailable === true
+                }
+                onAction={controlQueue}
+                onStop={() => chat.cancelChat()}
+              />
+            </div>
             <div
               class="composer-resizer"
               role="separator"
@@ -4052,15 +4063,6 @@ function AppInner(): JSX.Element {
                 composerShellEl = el;
               }}
             >
-              <ComposerQueuePanel
-                view={composerAiState()?.runControl}
-                disabled={!wsConnected()}
-                pauseAvailable={
-                  composerAiState()?.interventionAvailable === true
-                }
-                onAction={controlQueue}
-                onStop={() => chat.cancelChat()}
-              />
               <Composer
                 setInputRef={(el) => {
                   composerInputEl = el;

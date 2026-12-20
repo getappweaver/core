@@ -8,7 +8,7 @@ type BuildAgentRuntimeContentProps = {
 };
 
 type BuildActiveRuntimeContextProps = {
-  backendName: AgentBackendName;
+  backendName: AgentBackendName | 'acp';
   dmBotRoot: string;
   cwd: string;
   sessionId: string | null;

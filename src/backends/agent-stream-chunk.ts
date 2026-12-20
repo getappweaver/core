@@ -33,6 +33,7 @@ export type AgentToolCall = {
   raw: string | null;
   output: string | null;
   error: string | null;
+  files?: AgentFileDiff[];
 };
 
 export type AgentStreamChunk =

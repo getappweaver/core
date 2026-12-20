@@ -87,6 +87,7 @@ export type ChatResultServerMessage = {
   requestId: string;
   sessionId: string;
   eventId: string | null;
+  cancelled?: boolean;
   output: string;
 };
 

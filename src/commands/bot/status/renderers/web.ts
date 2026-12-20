@@ -174,8 +174,32 @@ export function renderBotStatusWeb(
       : []),
   ];
 
+  const backendItems: StatusMenuItem[] = [
+    {
+      label: data.backend === 'opencode' ? 'OpenCode ✓' : 'OpenCode',
+      action: commandAction({
+        command: 'bot',
+        subcommand: 'backend',
+        arguments: { backend: 'opencode' },
+        refreshStatus: true,
+      }),
+    },
+    ...data.acpProfiles.map((profile) => ({
+      label: profile.active
+        ? `ACP · ${profile.title} ✓`
+        : `ACP · ${profile.title}`,
+      action: commandAction({
+        command: 'bot',
+        subcommand: 'backend',
+        arguments: { backend: 'acp', profile: profile.alias },
+        refreshStatus: true,
+      }),
+    })),
+  ];
+
   const rows = [
     statusRow('Workspace', data.workspace, 'info', workspaceItems),
+    statusRow('Backend', data.backendLabel, 'info', backendItems),
     statusRow(
       'Session',
       data.sessionId ?? '(none)',
