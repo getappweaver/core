@@ -4,10 +4,13 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -134,11 +137,78 @@ internal class CompanionView(
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            settings.setSupportMultipleWindows(true)
             ViewCompat.setOnReceiveContentListener(this, PASTE_MIME_TYPES) { _, payload ->
                 handleReceivedContent(payload)
             }
+            webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?,
+                ): Boolean {
+                    if (!isUserGesture || resultMsg == null) return false
+                    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                    val popup = WebView(view.context).apply {
+                        settings.javaScriptEnabled = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                    }
+                    var finished = false
+                    val cleanup = Runnable {
+                        if (finished) return@Runnable
+                        finished = true
+                        runCatching {
+                            popup.stopLoading()
+                            popup.destroy()
+                        }
+                    }
+                    fun finish(uri: Uri?) {
+                        if (finished) return
+                        finished = true
+                        handler.removeCallbacks(cleanup)
+                        openExternalUrl(uri)
+                        handler.post {
+                            runCatching {
+                                popup.stopLoading()
+                                popup.destroy()
+                            }
+                        }
+                    }
+                    popup.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(popupView: WebView, request: WebResourceRequest): Boolean {
+                            val url = request.url
+                            if (url.toString() != "about:blank") {
+                                finish(url)
+                            }
+                            return true
+                        }
+
+                        override fun onPageStarted(popupView: WebView, url: String?, favicon: Bitmap?) {
+                            if (url != null && url != "about:blank") {
+                                finish(Uri.parse(url))
+                            }
+                        }
+
+                        override fun shouldInterceptRequest(popupView: WebView, request: WebResourceRequest): WebResourceResponse =
+                            missing()
+                    }
+                    handler.postDelayed(cleanup, 5_000)
+                    transport.webView = popup
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.isForMainFrame && request.hasGesture()) {
+                        openExternalUrl(request.url)
+                    }
+                    return true
+                }
 
                 override fun onPageFinished(view: WebView, url: String) {
                     if (view === web && url == page && port == null) attach()
@@ -514,6 +584,25 @@ internal class CompanionView(
                 Uri.parse("https://getappweaver.com/install/")))
         } catch (_: android.content.ActivityNotFoundException) {
             android.widget.Toast.makeText(activity, "Open getappweaver.com/install/ on your computer.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openExternalUrl(uri: Uri?) {
+        if (uri == null || activity.isDestroyed || activity.isFinishing) return
+        val scheme = uri.scheme?.lowercase() ?: return
+        if (scheme == "http" || scheme == "https") {
+            val host = uri.host?.lowercase().orEmpty()
+            if (host.isEmpty() || host == HOST || host.endsWith(".$HOST")) return
+        } else if (scheme != "mailto") {
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        try {
+            activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(activity, "No app available to open this link.", Toast.LENGTH_SHORT).show()
         }
     }
 

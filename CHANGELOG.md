@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.23.1] - 2026-12-21
+
+- fix: open external links in system browser from Android Companion (37bb7b32)
+
 ## [v15.23.0] - 2026-12-21
 
-- feat: add web file transfer layer, composer attachments, and Android Companion transfer bridge (3b19ae89)
+- feat: add web file transfer layer, composer attachments, and Android Companion transfer bridge (48904f57)
 
 ## [v15.22.1] - 2026-12-21
 
