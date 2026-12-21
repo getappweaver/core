@@ -30,6 +30,8 @@
 - [ ] Verify the new backend, model-source, and autocomplete model inputs in an authenticated client, including switching sources and retaining entries after a validation error.
 - [x] #519: Wrap the new-session initial prompt with attachment instructions (Todo ID/title/description, mode rules, and a direction to use the todo skill) at the **Create and start session** launch. Targeted lint passed.
 - [x] Auto-detach a session when its attached Todo is marked done, freeing the session and subtree for reuse. Also remove the unused `cancelled` status (zero rows in the live DB; no UI path set it). Targeted lint passed.
+- [x] #554: Add **Review completion and deletion** with review-only root edits, direct subtask work, and non-blocking drafts. An in-memory check verified migration of existing attachments, overlap protection, and direct-versus-draft routing.
+- [x] Verify the new mode in the authenticated dialog and live Todo tools: user selected the mode, subtask #558 was created directly, and requesting Done returned review draft #20. A subsequent list showed #558 as Done.
 - [ ] Record immutable draft origin and linked item, separately from the legacy draft-review grouping ID.
 - [ ] Wire **Wait for review**, **Keep working**, and **Allow status updates** across agent mutations. Add a safe representation for references to proposed subtasks. Enforce that direct writes are limited to attributed status-only updates within the approved assignment subtree.
 - [ ] Give session-linked mutations strict, operation-specific schemas. Verify a combined rename/status payload is rejected, separate calls follow their own review rules, and a subtree create remains one proposal.
@@ -42,7 +44,16 @@
 - [x] Show a short, selectable confirmation after approval in the review dialog. A one-off in-memory check validated the web response for an accepted update.
 - [x] Render a clickable link icon for directly attached Todos; the indicator can render a count when draft counts are available. Targeted lint passed.
 - [ ] Verify the Todo attachment icon in the browser: it appears beside directly attached items, opens the attachment dialog, and disappears on detach.
+- [x] #547: Add the Todo-owned card-header shortcut for focusing the active session's attachments regardless of list scope, filters, or collapsed branches. Targeted lint, type checking, and an in-memory check of the toolbar action and focus response passed.
+- [x] #547: Change the shortcut to reveal in place and preserve board scope and filters. Targeted lint, core/web type checks, and the Companion UI build passed.
+- [x] #547: User confirmed the reveal shortcut works in an authenticated client.
+- [ ] #547: Verify reveal with collapsed, paged, filtered and flat views, and multiple attachments.
 - [ ] Add the pending-draft count and shared review entry point. Show the session title and **Open session** above draft previews and review controls. Use the shared dialog structure and generic session navigation rather than adding Todo branches to the core renderer.
+- [x] Surface live agent questions in the authenticated inbox and on attached Todo rows. Reuse the same form and clear notices when answering, withdrawing, or stopping. Include question-tool guidance in the attachment's initial prompt. Targeted lint and core/web type checks passed; an in-memory check covered opening the resource, owner/session scope, retry after a failed answer, and cleanup.
+- [x] User confirmed the question UI check, including cross-session submission from the Android Companion inbox.
+- [ ] Verify a simultaneous Todo draft remains actionable when answering a question.
+- [x] Route structured answers by question ID and acknowledge submissions separately from the chat run. Show sending, accepted, and inline error states in the form. Targeted lint and core/web type checks passed.
+- [ ] Verify authenticated submissions from both the timeline and the notification modal, including inline failure feedback and the confirmation after the backend accepts an answer.
 - [x] Add an in-memory host controller for scoped invalidations over the authenticated WebSocket and wire the Todo status-control pilot to host commits. Targeted lint and web type checking passed; an in-memory Todo write published the expected key and the fragment reader returned the new status under the same render key.
 - [x] Confirm automatic update in the second tab for the [Todo pilot](../plugins/todo/README.md#live-status-refresh) (user verified).
 - [ ] Confirm the exact request count and absence of a whole-list refresh in the two-tab pilot.

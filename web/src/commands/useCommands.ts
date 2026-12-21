@@ -781,10 +781,54 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
   ): void {
     if (action.type === 'prompt_answer') {
       const promptRequestId =
-        params?.promptRequestId ?? adapters.pendingPromptRequestId();
+        action.requestId ??
+        params?.promptRequestId ??
+        adapters.pendingPromptRequestId();
 
       if (!promptRequestId) {
         adapters.appendSystemMessage('No pending prompt to answer.');
+
+        return;
+      }
+
+      if (action.requestId) {
+        const submissionId = adapters.createId();
+
+        const settle = (error: string | null) => {
+          clearTimeout(timeout);
+          adapters.pendingRequests.delete(submissionId);
+
+          if (params?.onPromptAnswerSettled) {
+            params.onPromptAnswerSettled(error);
+          } else if (error) {
+            adapters.appendSystemMessage(error);
+          }
+        };
+
+        const timeout = setTimeout(
+          () =>
+            settle(
+              'No confirmation received. Check whether the question is still pending before retrying.',
+            ),
+          15000,
+        );
+
+        adapters.pendingRequests.set(submissionId, {
+          suppressErrorUi: true,
+          onDone: () => settle(null),
+          onError: ({ message }) => settle(message),
+        });
+
+        try {
+          adapters.sendSocketMessage({
+            type: 'prompt_answer',
+            requestId: promptRequestId,
+            submissionId,
+            answer: action.value,
+          });
+        } catch (err) {
+          settle(err instanceof Error ? err.message : String(err));
+        }
 
         return;
       }

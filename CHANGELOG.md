@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.22.0] - 2026-12-21
+
+- feat: notify about agent questions and reveal widget targets (3149f24c)
+
 ## [v15.21.0] - 2026-12-20
 
-- feat: add /ai btw session forking modal and nested session tree (cad519fa)
+- feat: add /ai btw session forking modal and nested session tree (0f202466)
 
 ## [v15.20.0] - 2026-12-20
 

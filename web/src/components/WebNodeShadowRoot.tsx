@@ -36,6 +36,7 @@ import {
 import { watchWebFragmentRefresh } from './web-node/fragment-refresh';
 import { applyOptimisticMutationsToRoot } from './web-node/optimistic';
 import { reconcileWebNodeRoot } from './web-node/reconcile';
+import { focusAndScrollWebElement } from './web-node/speech';
 import { setTreeItemsExpanded } from './web-node/tree-state';
 import { WebShadowUiBusyContext } from './web-shadow-ui-busy-context';
 import {
@@ -146,6 +147,74 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
   const treeItemExpandedById = getTreeItemExpandedStateForScope(
     props.stateScopeId,
   );
+
+  const [locateNotice, setLocateNotice] = createSignal('');
+  let lastLocatedId: string | null = null;
+  let locateJob: AbortController | undefined;
+  let locateNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onCleanup(() => {
+    locateJob?.abort();
+    clearTimeout(locateNoticeTimer);
+  });
+
+  function locateTarget(
+    action: Extract<WebAction, { type: 'locate' }>,
+    expandTreeItems: RunWebActionParams['expandTreeItems'],
+  ): void {
+    locateJob?.abort();
+    clearTimeout(locateNoticeTimer);
+    setLocateNotice('');
+
+    const previous = action.targets.findIndex(({ id }) => id === lastLocatedId);
+    const target = action.targets[(previous + 1) % action.targets.length];
+
+    if (!target) {
+      return;
+    }
+
+    lastLocatedId = target.id;
+
+    function reportUnavailable(): void {
+      setLocateNotice(target!.unavailableMessage);
+      locateNoticeTimer = setTimeout(() => setLocateNotice(''), 4500);
+    }
+
+    if (!target.visibleInView) {
+      reportUnavailable();
+
+      return;
+    }
+
+    for (const id of target.expandTreeItemIds) {
+      treeItemExpandedById.set(id, true);
+    }
+
+    expandTreeItems?.(target.expandTreeItemIds);
+
+    const job = new AbortController();
+    locateJob = job;
+    const deadline = performance.now() + 2500;
+    const selector = `[data-web-target="${CSS.escape(target.id)}"]`;
+
+    function findTarget(): void {
+      if (job.signal.aborted) {
+        return;
+      }
+
+      const row = ctx()?.shadow.querySelector<HTMLElement>(selector);
+
+      if (row && row.getClientRects().length > 0) {
+        focusAndScrollWebElement(row);
+      } else if (performance.now() < deadline) {
+        requestAnimationFrame(findTarget);
+      } else {
+        reportUnavailable();
+      }
+    }
+
+    requestAnimationFrame(findTarget);
+  }
 
   const [widgetBulkExpand, setWidgetBulkExpand] =
     createSignal<TreeBulkExpandState>({ epoch: 0, expanded: true });
@@ -631,6 +700,12 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
         showRefresh,
         actions,
         runAction: (action) => {
+          if (action.type === 'locate') {
+            locateTarget(action, undefined);
+
+            return;
+          }
+
           if (
             runLocalWebAction({
               action,
@@ -748,6 +823,9 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
     const dispose = render(
       () => (
         <WebShadowUiBusyContext.Provider value={busyAccessor}>
+          <div role="status" class="web-locate-status" hidden={!locateNotice()}>
+            {locateNotice()}
+          </div>
           <TreeItemExpandedStateContext.Provider value={treeItemExpandedById}>
             <WebRenderMetaContext.Provider value={() => currentRoot.meta}>
               <WebRenderSurfaceContext.Provider
@@ -804,7 +882,16 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
                                         onSpeechSentenceClick={
                                           onSpeechSentenceClick
                                         }
-                                        onRunAction={(action, params) =>
+                                        onRunAction={(action, params) => {
+                                          if (action.type === 'locate') {
+                                            locateTarget(
+                                              action,
+                                              params?.expandTreeItems,
+                                            );
+
+                                            return;
+                                          }
+
                                           props.onRunAction?.(action, {
                                             ...params,
                                             revealTarget:
@@ -818,8 +905,8 @@ export function WebNodeShadowRoot(props: WebNodeShadowRootProps): JSX.Element {
                                             webTargetRoot: c.shadow,
                                             renderSurface:
                                               props.renderSurface ?? null,
-                                          })
-                                        }
+                                          });
+                                        }}
                                       />
                                     </WebRootUpdateEpochContext.Provider>
                                   </TreeWidgetBulkExpandContext.Provider>

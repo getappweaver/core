@@ -416,7 +416,7 @@ export function BtwModal(props: BtwModalProps): JSX.Element {
         appendItem({
           id: message.timelineEventId ?? props.createId(),
           type: 'prompt',
-          requestId: message.requestId,
+          requestId: message.promptRequestId ?? message.requestId,
           text: split.text,
           web: split.web,
         });
@@ -619,7 +619,11 @@ export function BtwModal(props: BtwModalProps): JSX.Element {
     action: WebAction,
     params?: RunWebActionParams,
   ): void {
-    if (action.type === 'prompt_answer' && params?.promptRequestId) {
+    if (
+      action.type === 'prompt_answer' &&
+      !action.requestId &&
+      params?.promptRequestId
+    ) {
       const promptRequestId = params.promptRequestId;
 
       setItems((prev) =>

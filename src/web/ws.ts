@@ -69,6 +69,7 @@ import { watchProcessRestarts } from '@src/process-restart-notifications';
 import {
   assertWebSession,
   createNewSession,
+  getAppWeaverSessionTitle,
   hideSessionFromRecents,
   listComposerRecentSessions,
   renameAppWeaverSession,
@@ -114,6 +115,13 @@ import {
 } from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
 import type { WebRouteContext } from './routes';
+import {
+  answerSessionQuestion,
+  closeSessionQuestion,
+  isSessionQuestionRequest,
+  openSessionQuestion,
+  withSessionQuestionNotices,
+} from './session-questions';
 import {
   controlSessionQueue,
   enqueueSessionChat,
@@ -1902,6 +1910,21 @@ async function runChatInSession(
   let reasoningSegmentIndex = 0;
   let currentReasoningSegmentId: string | null = null;
   let registeredSessionId: string | null = null;
+  const openQuestions = new Map<string, string>();
+
+  function releaseQuestion(requestId: string): void {
+    const id = openQuestions.get(requestId);
+
+    if (id) {
+      openQuestions.delete(requestId);
+      closeSessionQuestion(id);
+    }
+
+    if (openQuestions.size === 0) {
+      ws.data.questionSessions.delete(message.sessionId);
+    }
+  }
+
   const sessionBridge = ensureInterventionBridge(ws, ctx.seenDb);
 
   function closeCurrentReasoningSegment(): void {
@@ -1933,9 +1956,13 @@ async function runChatInSession(
       },
       onStreamChunk: useStream
         ? (chunk) => {
-            if (chunk.kind === 'question') {
-              ws.data.questionSessions.add(message.sessionId);
+            if (chunk.kind === 'question_closed') {
+              releaseQuestion(chunk.requestId);
 
+              return;
+            }
+
+            if (chunk.kind === 'question') {
               if (ws.readyState !== 1) {
                 stopSessionRun(message.sessionId);
 
@@ -1946,68 +1973,65 @@ async function runChatInSession(
                 `[websocket] presenting OpenCode question ${chunk.requestId}`,
               );
 
-              const promptFn = ws.data.promptSession.createPromptFn({
-                requestId: message.requestId,
-                timelineId: message.timelineId,
-                recordInTimeline: false,
-                send: (serverMessage) => {
-                  if (serverMessage.type === 'prompt') {
-                    const event = insertTimelineEvent(ctx.seenDb, {
-                      timelineId: message.timelineId,
-                      sessionId: message.sessionId,
-                      source: 'web',
-                      kind: 'prompt',
-                      role: null,
-                      command: null,
-                      subcommand: null,
-                      subcommandTag: null,
-                      values: null,
-                      form: null,
-                      text: null,
-                      web: null,
-                      clientView: null,
-                      prompt: serverMessage.prompt,
-                      requestId: serverMessage.requestId,
-                    });
+              if (openQuestions.has(chunk.requestId)) {
+                return;
+              }
 
-                    sendMessage(ws, {
-                      ...serverMessage,
-                      timelineEventId: event.id,
-                    });
+              ws.data.questionSessions.add(message.sessionId);
 
-                    return;
+              const question = openSessionQuestion({
+                owner: ctx.config.masterPubkey,
+                sessionId: message.sessionId,
+                sessionTitle: getAppWeaverSessionTitle(
+                  ctx.seenDb,
+                  message.sessionId,
+                ),
+                prompt: chunk.prompt,
+                reply: async (answer) => {
+                  if (chunk.requestId.startsWith('acp-question:')) {
+                    replyAcpQuestion({ requestId: chunk.requestId, answer });
+                  } else {
+                    await replyOpencodeSdkQuestion({
+                      requestId: chunk.requestId,
+                      sessionId: chunk.sessionId,
+                      cwd,
+                      answer,
+                    });
                   }
 
-                  sendMessage(ws, serverMessage);
+                  releaseQuestion(chunk.requestId);
                 },
               });
 
-              void promptFn(createWebPrompt(chunk.prompt))
-                .then((answer) => {
-                  if (chunk.requestId.startsWith('acp-question:')) {
-                    replyAcpQuestion({
-                      requestId: chunk.requestId,
-                      answer,
-                    });
+              openQuestions.set(chunk.requestId, question.id);
 
-                    return;
-                  }
+              const prompt = createWebPrompt(question.prompt);
 
-                  return replyOpencodeSdkQuestion({
-                    requestId: chunk.requestId,
-                    sessionId: chunk.sessionId,
-                    cwd,
-                    answer,
-                  });
-                })
-                .catch((err) => {
-                  log.warn(
-                    `Agent question reply failed: ${err instanceof Error ? err.message : String(err)}`,
-                  );
-                })
-                .finally(() =>
-                  ws.data.questionSessions.delete(message.sessionId),
-                );
+              const event = insertTimelineEvent(ctx.seenDb, {
+                timelineId: message.timelineId,
+                sessionId: message.sessionId,
+                source: 'web',
+                kind: 'prompt',
+                role: null,
+                command: null,
+                subcommand: null,
+                subcommandTag: null,
+                values: null,
+                form: null,
+                text: null,
+                web: null,
+                clientView: null,
+                prompt,
+                requestId: question.id,
+              });
+
+              sendMessage(ws, {
+                type: 'prompt',
+                requestId: message.requestId,
+                promptRequestId: question.id,
+                timelineEventId: event.id,
+                prompt,
+              });
 
               return;
             }
@@ -2140,6 +2164,10 @@ async function runChatInSession(
 
     throw err;
   } finally {
+    for (const id of openQuestions.values()) {
+      closeSessionQuestion(id);
+    }
+
     ws.data.questionSessions.delete(message.sessionId);
 
     if (registeredSessionId) {
@@ -2204,6 +2232,12 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
   const connections = new Set<Bun.ServerWebSocket<WebSocketData>>();
   const inboxScope = { db: ctx.seenDb, recipient: ctx.config.masterPubkey };
 
+  const readInbox = () =>
+    withSessionQuestionNotices(
+      inboxScope.recipient,
+      readNotificationInbox(inboxScope),
+    );
+
   function canReceiveInbox(ws: Bun.ServerWebSocket<WebSocketData>): boolean {
     return Boolean(
       ws.data.nip98Authenticated &&
@@ -2215,7 +2249,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
   function sendInbox(
     ws: Bun.ServerWebSocket<WebSocketData>,
-    inbox = readNotificationInbox(inboxScope),
+    inbox = readInbox(),
   ): void {
     sendMessage(ws, {
       type: 'notification_inbox',
@@ -2246,10 +2280,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
             for (const connection of connections) {
               if (canReceiveInbox(connection)) {
-                sendInbox(
-                  connection,
-                  (inbox ??= readNotificationInbox(inboxScope)),
-                );
+                sendInbox(connection, (inbox ??= readInbox()));
               }
             }
 
@@ -2913,6 +2944,24 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
             }
 
             case 'prompt_answer': {
+              if (isSessionQuestionRequest(message.requestId)) {
+                if (!ws.data.nip98Authenticated || ws.data.demoAuthenticated) {
+                  throw new Error('Sign in to answer this question.');
+                }
+
+                await answerSessionQuestion({
+                  owner: ctx.config.masterPubkey,
+                  id: message.requestId,
+                  answer: message.answer,
+                });
+
+                if (message.submissionId) {
+                  sendMessage(ws, createDoneMessage(message.submissionId));
+                }
+
+                return;
+              }
+
               if (message.requestId.startsWith('opencode-permission:')) {
                 await replyOpenCodePermission(
                   message.requestId,
@@ -3026,7 +3075,10 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
           sendMessage(
             ws,
             createErrorMessage({
-              requestId: message.requestId,
+              requestId:
+                message.type === 'prompt_answer'
+                  ? (message.submissionId ?? message.requestId)
+                  : message.requestId,
               message: err instanceof Error ? err.message : String(err),
             }),
           );

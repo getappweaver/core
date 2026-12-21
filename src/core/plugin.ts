@@ -219,6 +219,12 @@ export type PluginContext = {
 export type PluginSessionDirectory = {
   list: () => Array<{ id: string; title: string | null }>;
   find: (id: string) => { id: string; title: string | null } | null;
+  pendingQuestions?: (id: string) => {
+    refreshKey: string;
+    actions: NonNullable<
+      import('@src/web/notification-types').InboxNotification['action']
+    >[];
+  };
 };
 
 export type PluginSessionBackendOption = {

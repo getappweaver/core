@@ -589,6 +589,29 @@ function parseQuestionAskedEvent(
   return questions.length > 0 ? { id: value.id, sessionId, questions } : null;
 }
 
+function parseClosedQuestionId(raw: unknown, sessionId: string): string | null {
+  const event = unwrapOpenCodeEventRecord(raw);
+
+  if (
+    event?.type !== 'question.replied' &&
+    event?.type !== 'question.rejected'
+  ) {
+    return null;
+  }
+
+  const properties = event.properties ?? event.data;
+
+  if (!properties || typeof properties !== 'object') {
+    return null;
+  }
+
+  const value = properties as Record<string, unknown>;
+
+  return value.sessionID === sessionId && typeof value.requestID === 'string'
+    ? value.requestID
+    : null;
+}
+
 export async function replyOpencodeSdkQuestion({
   requestId,
   sessionId,
@@ -2758,6 +2781,17 @@ export function createOpencodeSDKBackend({
                 requestId: questionRequest.id,
                 sessionId,
                 prompt: buildQuestionPrompt(questionRequest),
+              });
+
+              continue;
+            }
+
+            const closedQuestionId = parseClosedQuestionId(evt, sessionId);
+
+            if (closedQuestionId) {
+              emitStreamChunk({
+                kind: 'question_closed',
+                requestId: closedQuestionId,
               });
 
               continue;

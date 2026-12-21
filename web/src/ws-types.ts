@@ -77,6 +77,7 @@ export type CapabilityResultServerMessage = {
 
 export type PromptServerMessage = {
   type: 'prompt';
+  promptRequestId?: string;
   requestId: string;
   prompt: PromptPayload;
   timelineEventId?: string;

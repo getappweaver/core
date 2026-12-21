@@ -2,6 +2,8 @@
 
 AppWeaver renders command results as structured `WebNodeRoot` JSON payloads inside Shadow DOM islands (`web/src/components/WebNodeShadowRoot.tsx`) while keeping text command flows working. Core (`src/web/ui-schema.ts`, `web/`) remains plugin-agnostic; plugins supply renderers (`renderers/web.ts`) that map web UI actions into standard command invocations or generic `WebAction`s.
 
+Toolbar actions can use `locate` to cycle through targets in the current widget. Each target names a rendered `storyTargetId`, ancestor tree item IDs to expand, and the hint to display if the row cannot be shown. The client scrolls and briefly highlights the target in its own Shadow DOM without running a command or clearing the current filter.
+
 ## WebNode primitives and form behavior
 
 Reusable local date/time display: `timestamp` elements accept `timestampMs`

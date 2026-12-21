@@ -425,6 +425,7 @@ type WebTreeElementProps = {
   onRunAction?: (
     action: WebAction,
     params?: {
+      expandTreeItems?: (ids: string[]) => void;
       onReplaceRoot?: (root: WebNodeRoot) => void;
       promptRequestId?: string;
       uiExecutionPolicy?: {
@@ -701,6 +702,14 @@ export function WebTreeElement(props: WebTreeElementProps) {
   };
 
   const runTreeAction = (action: WebAction) => {
+    if (action.type === 'locate') {
+      props.onRunAction?.(action, {
+        expandTreeItems: requestTreeItemExpansion,
+      });
+
+      return;
+    }
+
     if (
       runLocalWebAction({
         action,

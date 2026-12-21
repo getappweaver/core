@@ -156,6 +156,7 @@ type WebElementRefProps = {
 
 export function setupWebElementRef({ element, el }: WebElementRefProps): void {
   if (element.props?.storyTargetId) {
+    el.dataset.webTarget = element.props.storyTargetId;
     registerStoryDomTarget(element.props.storyTargetId, el);
   }
 

@@ -70,6 +70,48 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
   const filterState = useContext(TreeFilterStateContext);
   let formEl: HTMLFormElement | undefined;
 
+  const [answerState, setAnswerState] = createSignal<
+    'idle' | 'sending' | 'submitted'
+  >('idle');
+
+  const [answerError, setAnswerError] = createSignal<string | null>(null);
+
+  const isBoundQuestion = () => {
+    const action = props.element.props?.action;
+
+    return action?.type === 'prompt_answer' && Boolean(action.requestId);
+  };
+
+  function submitPromptAnswer(
+    action: Extract<WebAction, { type: 'prompt_answer' }>,
+    form: HTMLFormElement,
+  ): void {
+    if (!props.onRunAction || answerState() !== 'idle') {
+      return;
+    }
+
+    const params: RunWebActionParams = {
+      onReplaceRoot: props.onReplaceRoot,
+      promptRequestId: props.promptRequestId,
+    };
+
+    if (action.requestId) {
+      setAnswerError(null);
+      setAnswerState('sending');
+
+      params.onPromptAnswerSettled = (error) => {
+        setAnswerError(error);
+        setAnswerState(error ? 'idle' : 'submitted');
+      };
+    }
+
+    props.onRunAction(action, params);
+
+    if (!action.requestId) {
+      hideRevealedFormIfNeeded(form);
+    }
+  }
+
   function hideRevealedFormIfNeeded(form: HTMLFormElement): void {
     const revealId = props.element.props?.revealId;
 
@@ -260,19 +302,10 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
             .filter((value) => value.length > 0);
         });
 
-        props.onRunAction?.(
-          {
-            ...action,
-            type: 'prompt_answer',
-            value: JSON.stringify(values),
-          },
-          {
-            onReplaceRoot: props.onReplaceRoot,
-            promptRequestId: props.promptRequestId,
-          },
+        submitPromptAnswer(
+          { ...action, value: JSON.stringify(values) },
+          formEl,
         );
-
-        hideRevealedFormIfNeeded(formEl);
 
         return;
       }
@@ -284,22 +317,16 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
 
       const suffix = typeof fieldValue === 'string' ? fieldValue.trim() : '';
 
-      props.onRunAction?.(
+      submitPromptAnswer(
         {
           ...action,
-          type: 'prompt_answer',
           value:
             suffix.length > 0
               ? `${action.value} ${suffix}`.trim()
               : action.value,
         },
-        {
-          onReplaceRoot: props.onReplaceRoot,
-          promptRequestId: props.promptRequestId,
-        },
+        formEl,
       );
-
-      hideRevealedFormIfNeeded(formEl);
 
       return;
     }
@@ -428,6 +455,12 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
     hideRevealedFormIfNeeded(formEl);
   };
 
+  const renderFields = () => (
+    <For each={props.element.children ?? []}>
+      {(child) => props.renderChild(child)}
+    </For>
+  );
+
   return (
     <form
       ref={(el) => {
@@ -439,9 +472,26 @@ export function WebFormElement(props: WebFormElementProps): JSX.Element {
       onSubmit={onSubmit}
       novalidate
     >
-      <For each={props.element.children ?? []}>
-        {(child) => props.renderChild(child)}
-      </For>
+      <Show when={isBoundQuestion()} fallback={renderFields()}>
+        <Show when={answerState() !== 'submitted'}>
+          <fieldset
+            class="web-question-fields"
+            disabled={answerState() === 'sending'}
+          >
+            {renderFields()}
+          </fieldset>
+        </Show>
+        <div role="status">
+          {answerState() === 'sending'
+            ? 'Sending…'
+            : answerState() === 'submitted'
+              ? 'Answer submitted.'
+              : ''}
+        </div>
+        <Show when={answerError()}>
+          {(error) => <div role="alert">{error()}</div>}
+        </Show>
+      </Show>
     </form>
   );
 }

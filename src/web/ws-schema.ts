@@ -174,6 +174,7 @@ export const RunCapabilityClientMessageSchema = z.object({
 export const PromptAnswerClientMessageSchema = z.object({
   type: z.literal('prompt_answer'),
   requestId: RequestIdSchema,
+  submissionId: RequestIdSchema.optional(),
   answer: z.string(),
   eventId: z.string().min(1).optional(),
 });
@@ -538,6 +539,7 @@ export type CommandResultServerMessage = {
 
 export type PromptServerMessage = {
   type: 'prompt';
+  promptRequestId?: string;
   requestId: string;
   prompt: PromptPayload;
   timelineEventId?: string;

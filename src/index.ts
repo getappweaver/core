@@ -141,6 +141,11 @@ import {
 import { publishWidgetIcons } from './web/publish-widget-icons';
 import { notifyAllWebPushSubscriptions } from './web/push-send';
 import { resolveHost, resolvePort, startLocalWebServer } from './web/server';
+import {
+  listSessionQuestionActions,
+  registerSessionQuestionProvider,
+  sessionQuestionRefreshKey,
+} from './web/session-questions';
 import { createSetupSecret } from './web/setup/secret';
 import { ensureOpencodeParentWorkspaceAssets } from './workspace-assets';
 
@@ -541,6 +546,8 @@ async function main() {
   }
 
   // --- Plugins ---
+  registerSessionQuestionProvider(masterPubkey);
+
   const pluginAgent = createPluginAgentService({
     db: seenDb,
     dmBotRoot,
@@ -560,6 +567,10 @@ async function main() {
         flush: null,
       }),
     sessions: {
+      pendingQuestions: (id) => ({
+        refreshKey: sessionQuestionRefreshKey(id),
+        actions: listSessionQuestionActions(masterPubkey, id),
+      }),
       list: () =>
         listAppWeaverSessions(seenDb, getWorkspaceTarget(seenDb), 100),
       find: (id) => {

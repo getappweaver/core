@@ -1616,6 +1616,18 @@ a.web-button:focus-visible {
   display: block;
 }
 
+.web-locate-status {
+  color: var(--color-warning);
+  font-size: 0.875em;
+}
+
+.web-question-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .web-form--stacked {
   display: grid;
   gap: 0.55rem;

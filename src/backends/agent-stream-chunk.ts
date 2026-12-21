@@ -48,6 +48,7 @@ export type AgentStreamChunk =
       sessionId: string;
       prompt: WebNodeRoot;
     }
+  | { kind: 'question_closed'; requestId: string }
   | { kind: 'status'; phase: 'started' | 'completed'; message: string | null }
   | { kind: 'error'; message: string };
 

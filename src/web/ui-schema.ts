@@ -162,6 +162,19 @@ export type WebArgumentFieldChoice = z.infer<
 
 export const WebActionSchema = z.discriminatedUnion('type', [
   z.object({
+    type: z.literal('locate'),
+    targets: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          expandTreeItemIds: z.array(z.string().min(1)),
+          visibleInView: z.boolean(),
+          unavailableMessage: z.string().min(1),
+        }),
+      )
+      .min(1),
+  }),
+  z.object({
     type: z.literal('reveal'),
     targetId: z.string().min(1),
     form: z
@@ -281,6 +294,8 @@ export const WebActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('prompt_answer'),
     value: z.string(),
+    /** Address a specific active prompt when opened away from its timeline. */
+    requestId: z.string().min(1).optional(),
     /** Optional form field whose value is appended to `value` with a space. */
     valueFromField: z.string().min(1).optional(),
     /** Optional form fields serialized as an array of string arrays. */

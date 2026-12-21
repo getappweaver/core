@@ -413,7 +413,9 @@ export function useChat(adapters: ChatAdapters): ChatHook {
 
     adapters.pendingRequests.set(requestId, {
       onPrompt: (message) => {
-        adapters.setPromptForSession(sessionId, message.requestId);
+        if (!message.promptRequestId) {
+          adapters.setPromptForSession(sessionId, message.requestId);
+        }
 
         if (!isVisibleRequest(requestId)) {
           return;
@@ -426,9 +428,9 @@ export function useChat(adapters: ChatAdapters): ChatHook {
         adapters.setTimeline((prev) => [
           ...prev,
           {
-            id: adapters.createId(),
+            id: message.timelineEventId ?? adapters.createId(),
             type: 'prompt',
-            requestId: message.requestId,
+            requestId: message.promptRequestId ?? message.requestId,
             text: prompt.text,
             web: prompt.web,
           },
