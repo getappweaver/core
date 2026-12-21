@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.22.1] - 2026-12-21
+
+- fix: danger hover for remove session button (9e5fd2a4)
+
 ## [v15.22.0] - 2026-12-21
 
-- feat: notify about agent questions and reveal widget targets (3149f24c)
+- feat: notify about agent questions and reveal widget targets (ca49e901)
 
 ## [v15.21.0] - 2026-12-20
 

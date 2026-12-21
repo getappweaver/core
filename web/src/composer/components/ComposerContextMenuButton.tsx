@@ -263,7 +263,7 @@ export function ComposerContextMenuButton(
           <button
             type="button"
             role="menuitem"
-            class="web-button"
+            class="web-button tone-danger"
             disabled={!props.currentSessionId || props.removingSession}
             onClick={() => {
               const sessionId = props.currentSessionId;
