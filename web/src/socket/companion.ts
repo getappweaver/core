@@ -12,6 +12,11 @@ const [companionFragmentBridge, setCompanionFragmentBridge] =
   createSignal(false);
 
 export { companionFragmentBridge };
+
+const [companionTransferBridge, setCompanionTransferBridge] =
+  createSignal(false);
+
+export { companionTransferBridge };
 const [companionIconRevision, setCompanionIconRevision] = createSignal('');
 export { companionIconRevision };
 export const isAndroidCompanion = Boolean(
@@ -36,6 +41,9 @@ const [connectionCopied, setConnectionCopied] = createSignal(false);
 export { connection, connectionControlsReady, connectionCopied };
 let port: MessagePort | null = null;
 let backHandler: (() => void) | null = null;
+let pastedFilesHandler:
+  | ((payload: { pickId: string; files: CompanionPickedFileInfo[] }) => void)
+  | null = null;
 let nextId = 0;
 let uiRendered = false;
 
@@ -122,6 +130,21 @@ export function onCompanionBack(handler: () => void): () => void {
   };
 }
 
+export function onCompanionPastedFiles(
+  handler: (payload: {
+    pickId: string;
+    files: CompanionPickedFileInfo[];
+  }) => void,
+): () => void {
+  pastedFilesHandler = handler;
+
+  return () => {
+    if (pastedFilesHandler === handler) {
+      pastedFilesHandler = null;
+    }
+  };
+}
+
 if (isAndroidCompanion) {
   window.addEventListener('message', (event) => {
     if (
@@ -150,6 +173,32 @@ if (isAndroidCompanion) {
 
       if (type === 'fragment_bridge') {
         setCompanionFragmentBridge(data === '1');
+      }
+
+      if (type === 'transfer_bridge') {
+        setCompanionTransferBridge(data === '1');
+      }
+
+      if (type === 'transfer_pasted') {
+        const parsed = JSON.parse(data) as {
+          pickId?: string;
+          files?: CompanionPickedFileInfo[];
+        };
+
+        if (
+          parsed.pickId &&
+          Array.isArray(parsed.files) &&
+          parsed.files.length > 0
+        ) {
+          if (pastedFilesHandler) {
+            pastedFilesHandler({
+              pickId: parsed.pickId,
+              files: parsed.files,
+            });
+          } else {
+            releaseCompanionPick(parsed.pickId);
+          }
+        }
       }
 
       if (type === 'icon_revision') {
@@ -289,6 +338,205 @@ export async function readCompanionFragment(
   }
 
   return readNativeApi({ type: 'fragment_get', fragmentId }, signal);
+}
+
+export type CompanionPickedFileInfo = {
+  name: string;
+  size: number;
+  mimeType: string;
+};
+
+export type CompanionPickFilesResult =
+  | { cancelled: true }
+  | { cancelled: false; pickId: string; files: CompanionPickedFileInfo[] };
+
+type CompanionDownloadTransferProps = {
+  transferId: string;
+  filename: string;
+  mimeType: string;
+};
+
+export async function downloadCompanionTransfer({
+  transferId,
+  filename,
+  mimeType,
+}: CompanionDownloadTransferProps): Promise<
+  { cancelled: true } | { cancelled: false; savedName: string }
+> {
+  if (!companionTransferBridge()) {
+    throw new Error(
+      'A newer Android Companion APK is required for file downloads.',
+    );
+  }
+
+  const data = await callCompanionBridge<{
+    ok?: boolean;
+    cancelled?: boolean;
+    savedName?: string;
+    error?: string;
+  }>({
+    request: {
+      type: 'transfer_download',
+      transferId,
+      filename,
+      mimeType,
+    },
+    timeoutMs: 600_000,
+  });
+
+  if (data.cancelled === true) {
+    return { cancelled: true };
+  }
+
+  if (data.error || data.ok !== true) {
+    throw new Error(data.error ?? 'File download failed.');
+  }
+
+  return { cancelled: false, savedName: data.savedName ?? filename };
+}
+
+type CompanionPickFilesProps = {
+  multiple: boolean;
+  accept: string | null;
+};
+
+export async function pickCompanionFiles({
+  multiple,
+  accept,
+}: CompanionPickFilesProps): Promise<CompanionPickFilesResult> {
+  if (!companionTransferBridge()) {
+    throw new Error(
+      'A newer Android Companion APK is required for file uploads.',
+    );
+  }
+
+  const data = await callCompanionBridge<{
+    cancelled?: boolean;
+    pickId?: string;
+    files?: CompanionPickedFileInfo[];
+    error?: string;
+  }>({
+    request: {
+      type: 'transfer_pick_files',
+      multiple,
+      accept: accept ?? '',
+    },
+    timeoutMs: 600_000,
+  });
+
+  if (data.error) {
+    throw new Error(data.error);
+  }
+
+  if (data.cancelled === true || !data.pickId || !Array.isArray(data.files)) {
+    return { cancelled: true };
+  }
+
+  return {
+    cancelled: false,
+    pickId: data.pickId,
+    files: data.files,
+  };
+}
+
+export function releaseCompanionPick(pickId: string): void {
+  port?.postMessage(
+    JSON.stringify({ type: 'transfer_pick_release', id: 0, pickId }),
+  );
+}
+
+type CompanionUploadTransferProps = {
+  pickId: string;
+  transferId: string;
+};
+
+export async function uploadCompanionTransfer({
+  pickId,
+  transferId,
+}: CompanionUploadTransferProps): Promise<Response> {
+  if (!companionTransferBridge()) {
+    throw new Error(
+      'A newer Android Companion APK is required for file uploads.',
+    );
+  }
+
+  const result = await callCompanionBridge<{
+    status?: number;
+    body?: string;
+    error?: string;
+  }>({
+    request: {
+      type: 'transfer_upload',
+      pickId,
+      transferId,
+    },
+    timeoutMs: 130_000,
+  });
+
+  if (result.error || result.status == null) {
+    throw new Error(result.error ?? 'File upload failed.');
+  }
+
+  return new Response(
+    [204, 205, 304].includes(result.status) ? null : (result.body ?? ''),
+    {
+      status: result.status,
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
+}
+
+type CallCompanionBridgeProps = {
+  request: Record<string, unknown>;
+  timeoutMs: number;
+};
+
+function callCompanionBridge<T>({
+  request,
+  timeoutMs,
+}: CallCompanionBridgeProps): Promise<T> {
+  const channel = port;
+
+  if (!channel) {
+    return Promise.reject(new Error('Android companion is not linked'));
+  }
+
+  const id = ++nextId;
+
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      window.clearTimeout(timeout);
+      channel?.removeEventListener('message', receive);
+    }
+
+    function receive(event: MessageEvent<string>) {
+      const message = JSON.parse(event.data) as {
+        id: number;
+        type: string;
+        data: string;
+      };
+
+      if (message.id !== id || message.type !== 'response') {
+        return;
+      }
+
+      cleanup();
+
+      try {
+        resolve(JSON.parse(message.data) as T);
+      } catch {
+        reject(new Error('Invalid companion response'));
+      }
+    }
+
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('Companion request timed out'));
+    }, timeoutMs);
+
+    channel.addEventListener('message', receive);
+    channel.postMessage(JSON.stringify({ ...request, id }));
+  });
 }
 
 type BridgeRead =

@@ -423,7 +423,7 @@ export function setAuthTokenProvider(
   _getToken = fn;
 }
 
-async function buildAuthHeaders(
+export async function buildAuthHeaders(
   url: string,
   method: string,
 ): Promise<Record<string, string>> {

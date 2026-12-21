@@ -85,6 +85,11 @@ import {
 } from './setup/actions';
 import { createSetupSessionToken, isSetupSecretValid } from './setup/secret';
 import { createSetupStatus } from './setup/status';
+import {
+  webDownloadTransferId,
+  webUploadTransferId,
+} from './transfer-protocol';
+import { serveWebDownload, serveWebUpload } from './transfers';
 import { isWebDistUsable, serveWebDistGet } from './web-dist';
 
 export type WebRouteContext = {
@@ -1242,6 +1247,18 @@ export function createWebFetchHandler(
 
     if (req.method === 'GET' && fragmentId) {
       return serveWebFragment(fragmentId, req.signal);
+    }
+
+    const downloadTransferId = webDownloadTransferId(path + url.search);
+
+    if (req.method === 'GET' && downloadTransferId) {
+      return serveWebDownload(downloadTransferId, req.signal);
+    }
+
+    const uploadTransferId = webUploadTransferId(path + url.search);
+
+    if (req.method === 'POST' && uploadTransferId) {
+      return serveWebUpload(uploadTransferId, req);
     }
 
     if (req.method === 'POST' && path === '/api/nostr/profile-posts') {

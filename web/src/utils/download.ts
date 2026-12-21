@@ -20,12 +20,16 @@ export function parseCommandDownload(text: string): WebCommandDownload {
   return parsed.data;
 }
 
-export function downloadTextFile({
+type DownloadBlobFileProps = {
+  blob: Blob;
+  filename: string;
+};
+
+export function downloadBlobFile({
+  blob,
   filename,
-  mimeType,
-  content,
-}: WebCommandDownload): void {
-  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+}: DownloadBlobFileProps): void {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
@@ -34,6 +38,17 @@ export function downloadTextFile({
     anchor.click();
   } finally {
     anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 15_000);
   }
+}
+
+export function downloadTextFile({
+  filename,
+  mimeType,
+  content,
+}: WebCommandDownload): void {
+  downloadBlobFile({
+    blob: new Blob([content], { type: mimeType }),
+    filename,
+  });
 }

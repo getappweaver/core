@@ -376,6 +376,14 @@ class MainActivity : Activity() {
             if (enrollment && scanned.contents == null) connectionEvent("Scan canceled", busy = false)
             return
         }
+        if (requestCode == CompanionView.REQUEST_PICK_FILES) {
+            companionView?.onFilesPicked(resultCode, data)
+            return
+        }
+        if (requestCode == CompanionView.REQUEST_SAVE_FILE) {
+            companionView?.onSaveDestinationPicked(resultCode, data)
+            return
+        }
         if (requestCode == 1) {
             if (resultCode == RESULT_OK) {
                 companion?.deadline = SystemClock.elapsedRealtime() + 12_000

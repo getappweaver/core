@@ -40,10 +40,71 @@ import {
 import { webFragmentId } from './fragment-protocol';
 import { serveWebFragment } from './fragments';
 import { verifyNip98Authorization } from './nip98-verify';
+import {
+  WEB_TRANSFER_DEFAULT_MAX_UPLOAD_BYTES,
+  webDownloadTransferId,
+  webUploadTransferId,
+} from './transfer-protocol';
+import { serveWebDownload, serveWebUpload } from './transfers';
 import type { WebSocketData } from './ws';
 
 const KEY = 'web_companion_device_v1';
 const ROOT = '/api/companion/';
+const MAX_SMALL_COMPANION_BODY_BYTES = 4096;
+
+const MAX_COMPANION_UPLOAD_BODY_BYTES =
+  WEB_TRANSFER_DEFAULT_MAX_UPLOAD_BYTES + 1024 * 1024;
+
+async function readSmallJsonBody(
+  req: Request,
+  maxBytes: number,
+): Promise<unknown> {
+  const declared = Number.parseInt(req.headers.get('Content-Length') ?? '', 10);
+
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return null;
+  }
+
+  if (!req.body) {
+    return null;
+  }
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      break;
+    }
+
+    total += value.byteLength;
+
+    if (total > maxBytes) {
+      await reader.cancel();
+
+      return null;
+    }
+
+    chunks.push(value);
+  }
+
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return JSON.parse(new TextDecoder().decode(buffer)) as unknown;
+  } catch {
+    return null;
+  }
+}
 
 const DEFAULT_TRANSIT = {
   enabled: true,
@@ -380,11 +441,17 @@ export function startCompanion({
       hostname: config.host,
       port,
       tls: config.tls,
-      maxRequestBodySize: 4096,
+      maxRequestBodySize: MAX_COMPANION_UPLOAD_BODY_BYTES,
       fetch: async (req, server) => {
         const url = new URL(req.url);
         const target = url.pathname + url.search;
         const fragmentId = webFragmentId(target);
+
+        const downloadTransferId =
+          req.method === 'GET' ? webDownloadTransferId(target) : null;
+
+        const uploadTransferId =
+          req.method === 'POST' ? webUploadTransferId(target) : null;
 
         const uiRequest =
           target === COMPANION_UI_MANIFEST || target === COMPANION_UI_BUNDLE;
@@ -396,7 +463,10 @@ export function startCompanion({
         }
 
         if (target === `${ROOT}enroll` && req.method === 'POST') {
-          const body: unknown = await req.json().catch(() => null);
+          const body = await readSmallJsonBody(
+            req,
+            MAX_SMALL_COMPANION_BODY_BYTES,
+          );
 
           if (
             !body ||
@@ -506,12 +576,14 @@ export function startCompanion({
           !phoneStatus &&
           !phoneBuild &&
           !phoneRestart &&
+          !uploadTransferId &&
           (req.method !== 'GET' ||
             (target !== '/ws' &&
               !HTTP.has(target) &&
               !icon &&
               !archive &&
-              !fragmentId))
+              !fragmentId &&
+              !downloadTransferId))
         ) {
           return response(404, { error: 'not_found' });
         }
@@ -564,6 +636,18 @@ export function startCompanion({
 
         if (fragmentId) {
           return serveWebFragment(fragmentId, req.signal);
+        }
+
+        if (downloadTransferId) {
+          server.timeout(req, 120);
+
+          return serveWebDownload(downloadTransferId, req.signal);
+        }
+
+        if (uploadTransferId) {
+          server.timeout(req, 120);
+
+          return serveWebUpload(uploadTransferId, req);
         }
 
         if (archive) {

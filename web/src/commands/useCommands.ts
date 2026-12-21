@@ -52,11 +52,22 @@ import {
   handleRoadmapMarkIssue,
   handleRoadmapTrackIssue,
 } from '../roadmap/markIssue';
+import { isAndroidCompanion } from '../socket/companion';
 import { splitCommandOutput, splitPromptPayload } from '../socket/dispatch';
 import { emitStoryCommandCompleted } from '../story/events';
 import type { TimelineItem } from '../types';
 import { getResultSubcommandTag, summarizeInvocation } from '../utils';
 import { downloadTextFile, parseCommandDownload } from '../utils/download';
+import {
+  downloadWebTransfer,
+  parseTransferDownloadHandle,
+  parseTransferUploadHandle,
+  pickCompanionFiles,
+  pickLocalFiles,
+  releaseCompanionPick,
+  uploadCompanionPickedFiles,
+  uploadWebTransfer,
+} from '../utils/transfer';
 
 import {
   backgroundCommandStatus,
@@ -1184,7 +1195,173 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
               },
             });
 
-            downloadTextFile(parseCommandDownload(output.text ?? ''));
+            const rawText = output.text ?? '';
+            const transferHandle = parseTransferDownloadHandle(rawText);
+
+            if (transferHandle !== null) {
+              await downloadWebTransfer(transferHandle);
+            } else {
+              downloadTextFile(parseCommandDownload(rawText));
+            }
+          } catch (error) {
+            adapters.appendSystemMessage(
+              error instanceof Error ? error.message : String(error),
+            );
+          } finally {
+            if (sourceId) {
+              adapters.endWebUiBusy(sourceId);
+            }
+          }
+        })();
+      } else if (clientActionName === 'web.uploadCommand') {
+        const { command, subcommand } = action.payload;
+
+        if (typeof command !== 'string' || typeof subcommand !== 'string') {
+          adapters.appendSystemMessage('Invalid upload command.');
+
+          return;
+        }
+
+        const multiple =
+          typeof action.payload.multiple === 'boolean'
+            ? action.payload.multiple
+            : true;
+
+        const accept =
+          typeof action.payload.accept === 'string' &&
+          action.payload.accept.trim().length > 0
+            ? action.payload.accept
+            : null;
+
+        const runUploadRefresh = (revealPath: string | null) => {
+          const refresh = recordValue(action.payload.refresh);
+
+          if (
+            refresh !== null &&
+            typeof refresh.command === 'string' &&
+            typeof refresh.subcommand === 'string'
+          ) {
+            const revealPathOption =
+              typeof refresh.revealPathOption === 'string' &&
+              refresh.revealPathOption.trim().length > 0
+                ? refresh.revealPathOption
+                : null;
+
+            const refreshOptions: Record<string, unknown> = {
+              ...stringRecordValue(refresh.options),
+              ...(revealPathOption !== null && revealPath !== null
+                ? { [revealPathOption]: revealPath }
+                : {}),
+            };
+
+            runWebAction(
+              {
+                type: 'command',
+                command: refresh.command,
+                subcommand: refresh.subcommand,
+                arguments: stringRecordValue(refresh.arguments),
+                options: refreshOptions,
+                recordInTimeline: false,
+              },
+              {
+                ...params,
+                uiExecutionPolicy: {
+                  ...params?.uiExecutionPolicy,
+                  recordInTimeline: false,
+                  suppressSystemMessage: true,
+                },
+              },
+            );
+          }
+        };
+
+        if (isAndroidCompanion) {
+          void (async () => {
+            let pickIdToRelease: string | null = null;
+            const sourceId = params?.webCommandSourceId;
+            let busyStarted = false;
+
+            try {
+              const picked = await pickCompanionFiles({ multiple, accept });
+
+              if (picked.cancelled || picked.files.length === 0) {
+                return;
+              }
+
+              pickIdToRelease = picked.pickId;
+
+              if (sourceId) {
+                adapters.beginWebUiBusy(sourceId);
+                busyStarted = true;
+              }
+
+              const output = await runJsonCommandOutput({
+                command,
+                subcommand,
+                payload: {
+                  arguments: stringRecordValue(action.payload.arguments),
+                  options: stringRecordValue(action.payload.options),
+                },
+              });
+
+              const handle = parseTransferUploadHandle(output.text ?? '');
+              pickIdToRelease = null;
+
+              const result = await uploadCompanionPickedFiles({
+                handle,
+                pickId: picked.pickId,
+                files: picked.files,
+              });
+
+              runUploadRefresh(result.revealPath);
+            } catch (error) {
+              if (pickIdToRelease !== null) {
+                releaseCompanionPick(pickIdToRelease);
+              }
+
+              adapters.appendSystemMessage(
+                error instanceof Error ? error.message : String(error),
+              );
+            } finally {
+              if (busyStarted && sourceId) {
+                adapters.endWebUiBusy(sourceId);
+              }
+            }
+          })();
+
+          return;
+        }
+
+        // Open the native picker synchronously inside the user gesture.
+        const filesPromise = pickLocalFiles({ multiple, accept });
+
+        void (async () => {
+          const files = await filesPromise;
+
+          if (files.length === 0) {
+            return;
+          }
+
+          const sourceId = params?.webCommandSourceId;
+
+          if (sourceId) {
+            adapters.beginWebUiBusy(sourceId);
+          }
+
+          try {
+            const output = await runJsonCommandOutput({
+              command,
+              subcommand,
+              payload: {
+                arguments: stringRecordValue(action.payload.arguments),
+                options: stringRecordValue(action.payload.options),
+              },
+            });
+
+            const handle = parseTransferUploadHandle(output.text ?? '');
+            const result = await uploadWebTransfer({ handle, files });
+
+            runUploadRefresh(result.revealPath);
           } catch (error) {
             adapters.appendSystemMessage(
               error instanceof Error ? error.message : String(error),

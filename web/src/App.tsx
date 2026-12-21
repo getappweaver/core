@@ -58,6 +58,7 @@ import {
 import { ComposerSkillsButton } from './composer/components/ComposerSkillsButton';
 import { ComposerWorkingButton } from './composer/components/ComposerWorkingButton';
 import { useComposer } from './composer/useComposer';
+import { useComposerUpload } from './composer/useComposerUpload';
 import { ConnectOverlays } from './connect/ConnectOverlays';
 import { useConnect } from './connect/useConnect';
 import { NostrAuthProvider, useNostrAuth } from './contexts/NostrAuthContext';
@@ -3322,6 +3323,18 @@ function AppInner(): JSX.Element {
     payloadFromPathTokens,
   });
 
+  const composerUpload = useComposerUpload({
+    textareaRef: () => composerInputEl,
+    composerText,
+    setComposerText,
+    wsConnected,
+    pendingRequests,
+    sendSocketMessage,
+    createId,
+    timelineId,
+    appendSystemMessage,
+  });
+
   useComposerFocus({
     blocked: () =>
       isWebDemoMode() ||
@@ -4105,7 +4118,14 @@ function AppInner(): JSX.Element {
                 }}
                 value={composerText()}
                 fillHeight={layoutPrefs().composerHeightPx !== null}
-                showSendButton={touchPrimaryInput()}
+                showSendButton={true}
+                enterKeyHint={touchPrimaryInput() ? 'enter' : 'send'}
+                showAttachButton={composerUpload.uploadEnabled()}
+                attaching={composerUpload.uploading()}
+                onAttach={composerUpload.uploadFromPicker}
+                onDropFiles={(files) => {
+                  void composerUpload.uploadFiles(files);
+                }}
                 footer={
                   <div class="composer-meta">
                     <ComposerSkillsButton
@@ -4225,9 +4245,33 @@ function AppInner(): JSX.Element {
                     void submitComposer();
                   }
 
-                  composerInputEl?.blur();
+                  if (touchPrimaryInput()) {
+                    composerInputEl?.blur();
+                  }
                 }}
-                onPaste={() => {
+                onPaste={(event) => {
+                  const clipboard = event.clipboardData;
+
+                  const filesFromList = Array.from(clipboard?.files ?? []);
+
+                  const filesFromItems = Array.from(clipboard?.items ?? [])
+                    .filter((item) => item.kind === 'file')
+                    .map((item) => item.getAsFile())
+                    .filter((file): file is File => file !== null);
+
+                  const pastedFiles =
+                    filesFromList.length > 0 ? filesFromList : filesFromItems;
+
+                  if (
+                    pastedFiles.length > 0 &&
+                    composerUpload.uploadEnabled()
+                  ) {
+                    event.preventDefault();
+                    void composerUpload.uploadFiles(pastedFiles);
+
+                    return;
+                  }
+
                   composerPasteAwaitingInput = true;
                 }}
                 onDrop={() => {

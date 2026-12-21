@@ -3480,14 +3480,31 @@ button.composer-file-picker__show-all:focus-visible {
   min-width: 0;
 }
 
-.composer--with-send textarea {
+.composer--with-send textarea,
+.composer--with-attach textarea {
   padding-right: 2.45rem;
 }
 
-.composer-send-button {
+.composer--with-send.composer--with-attach textarea {
+  padding-right: 4.5rem;
+}
+
+.composer--drag-over .composer-input-wrap textarea {
+  outline: 2px dashed var(--color-warning);
+  outline-offset: -2px;
+}
+
+.composer-input-actions {
   position: absolute;
   right: 4px;
   bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.composer-send-button,
+.composer-attach-button {
   width: 28px;
   height: 28px;
   padding: 0;
@@ -3498,28 +3515,47 @@ button.composer-file-picker__show-all:focus-visible {
   justify-content: center;
   background: var(--color-warning);
   color: #000;
+  opacity: 0.55;
   cursor: pointer;
+  transition: opacity 120ms ease;
 }
 
-.composer-send-button:disabled {
+.composer-send-button:hover:not(:disabled),
+.composer-attach-button:hover:not(:disabled),
+.composer-send-button:focus-visible,
+.composer-attach-button:focus-visible {
+  opacity: 1;
+}
+
+.composer-send-button:disabled,
+.composer-attach-button:disabled {
   background: var(--color-panel-border);
   color: #000;
-  opacity: 0.45;
+  opacity: 0.28;
   cursor: default;
 }
 
-.composer-input-wrap:focus-within .composer-send-button {
+.composer-input-wrap:focus-within .composer-send-button,
+.composer-input-wrap:focus-within .composer-attach-button {
   background: #000;
   color: var(--color-warning);
+  opacity: 1;
 }
 
-.composer-input-wrap:focus-within .composer-send-button:disabled {
+.composer-input-wrap:focus-within .composer-send-button:disabled,
+.composer-input-wrap:focus-within .composer-attach-button:disabled {
   background: rgba(0, 0, 0, 0.25);
   color: #000;
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
-.composer-send-button__icon {
+.composer-attach-button--busy {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.composer-send-button__icon,
+.composer-attach-button__icon {
   width: 14px;
   height: 14px;
   display: block;
@@ -3871,9 +3907,12 @@ button.composer-meta-text--context.is-compacting {
 }
 
 .composer-session-menu-heading {
+  background: var(--color-panel);
+  box-shadow: 6px 6px 0 var(--color-panel-shadow);
   color: var(--color-text);
   font-size: 0.75rem;
   font-weight: 700;
+  padding: 1px 10px;
 }
 
 .composer-session-menu-item {

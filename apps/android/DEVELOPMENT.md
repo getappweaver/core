@@ -120,6 +120,19 @@ add this capability to an older APK. Rebuild the Companion UI and restart the
 host manually for host/UI changes, and install a signed APK containing the
 bridge to qualify the Android path.
 
+### File transfer bridge
+
+The native transfer bridge (`transfer_bridge = "1"`) adds paired file downloads
+and uploads over the existing HTTPS listener (`GET /api/web-transfers/v1/download/<id>`
+and `POST /api/web-transfers/v1/upload/<id>`). The WebView passes only opaque
+transfer IDs and picker metadata; native code signs the transfer requests,
+prompts for a save destination via `ACTION_CREATE_DOCUMENT` and streams
+downloads directly into the chosen document URI, streams `ACTION_OPEN_DOCUMENT`
+picks as `multipart/form-data`, and accepts rich `image/*` pastes from Gboard
+and Android's clipboard (`InputConnectionCompat` + `OnReceiveContentListener`)
+without routing binary payloads through the WebView. Older APKs without
+`transfer_bridge` report that a newer APK is required.
+
 ### Publish a GitHub release APK
 
 The **Android release APK** workflow (`.github/workflows/android-release.yml`)

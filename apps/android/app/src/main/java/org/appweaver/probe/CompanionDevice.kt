@@ -9,6 +9,7 @@ import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.Proxy
@@ -53,6 +54,12 @@ internal class CompanionDevice(private val settings: JSONObject) {
         .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS).build()
+
+    val transferClient: OkHttpClient = client.newBuilder()
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(150, TimeUnit.SECONDS)
+        .build()
 
     private fun sign(payload: String): String = Base64.encodeToString(Signature.getInstance("SHA256withECDSA").run {
         initSign((store.getEntry(alias, null) as KeyStore.PrivateKeyEntry).privateKey)
@@ -105,6 +112,20 @@ internal class CompanionDevice(private val settings: JSONObject) {
         return signGet("/api/web-fragments/v1/$id", newCall)
     }
 
+    fun authorizeDownloadTransfer(id: String, newCall: (Request) -> Call = transferClient::newCall): Request {
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        return signRequest("/api/web-transfers/v1/download/$id", "GET", newCall)
+    }
+
+    fun authorizeUploadTransfer(
+        id: String,
+        body: RequestBody,
+        newCall: (Request) -> Call = transferClient::newCall,
+    ): Request {
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        return signRequest("/api/web-transfers/v1/upload/$id", "POST", newCall, body)
+    }
+
     fun authorizeUi(manifest: Boolean): Request = signGet(
         if (manifest) "/api/companion/ui/v1/manifest" else "/api/companion/ui/v1/bundle",
     )
@@ -126,7 +147,12 @@ internal class CompanionDevice(private val settings: JSONObject) {
     private fun signGet(target: String, newCall: (Request) -> Call = client::newCall): Request =
         signRequest(target, "GET", newCall)
 
-    private fun signRequest(target: String, method: String, newCall: (Request) -> Call): Request {
+    private fun signRequest(
+        target: String,
+        method: String,
+        newCall: (Request) -> Call,
+        body: RequestBody? = null,
+    ): Request {
         val req = Request.Builder().url("$base/api/companion/challenge")
             .header("X-AppWeaver-Device", publicKey).post(ByteArray(0).toRequestBody()).build()
         val nonce = newCall(req).execute().use {
@@ -134,9 +160,10 @@ internal class CompanionDevice(private val settings: JSONObject) {
             JSONObject(it.peekBody(1024).string()).getString("nonce")
         }
         require(nonce.matches(Regex("[a-f0-9]{64}")))
+        val requestBody = body ?: if (method == "POST") ByteArray(0).toRequestBody() else null
         return Request.Builder().url(base + target).header("X-AppWeaver-Nonce", nonce)
             .header("X-AppWeaver-Proof", sign("aw-request-v1\n$pin\n$nonce\n$method\n$target"))
-            .method(method, if (method == "POST") ByteArray(0).toRequestBody() else null).build()
+            .method(method, requestBody).build()
     }
 
     /** Wait for the selected path without submitting the one-use enrollment ticket. */

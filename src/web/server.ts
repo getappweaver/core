@@ -33,6 +33,10 @@ import {
 } from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
 import { createWebFetchHandler, type WebRouteContext } from './routes';
+import {
+  WEB_TRANSFER_DOWNLOAD_PREFIX,
+  WEB_TRANSFER_UPLOAD_PREFIX,
+} from './transfer-protocol';
 import { createWebSocketHandler } from './ws';
 import { WebSocketPromptSession } from './ws-prompt-session';
 
@@ -370,6 +374,13 @@ export function startLocalWebServer(options: StartLocalWebServerOptions): void {
           }
 
           return new Response('WebSocket upgrade failed', { status: 500 });
+        }
+
+        if (
+          url.pathname.startsWith(WEB_TRANSFER_DOWNLOAD_PREFIX) ||
+          url.pathname.startsWith(WEB_TRANSFER_UPLOAD_PREFIX)
+        ) {
+          server.timeout(req, 120);
         }
 
         return fetch(req);

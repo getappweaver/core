@@ -1,7 +1,9 @@
 package org.appweaver.probe
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,17 +16,28 @@ import android.webkit.WebMessagePort
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.core.view.ContentInfoCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
+import java.io.InputStream
 import android.net.Uri
+import android.provider.OpenableColumns
 import okhttp3.Call
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -52,6 +65,18 @@ internal class CompanionView(
     private val iconIo = Executors.newSingleThreadExecutor()
     private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
     private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
+    private val transferIo = Executors.newFixedThreadPool(2)
+    private val pickedFiles = LinkedHashMap<String, List<CompanionTransfers.PickedFile>>()
+    private var pendingPick: Pair<WebMessagePort, Long>? = null
+    private var pendingDownload: PendingDownload? = null
+
+    private data class PendingDownload(
+        val channel: WebMessagePort,
+        val id: Long,
+        val transferId: String,
+        val filename: String,
+        val device: CompanionDevice,
+    )
     private val updater = CompanionUi(activity)
     private val onboarding = activity.getSharedPreferences("companion-onboarding", Context.MODE_PRIVATE)
     private val icons = CompanionIcons(activity)
@@ -93,14 +118,25 @@ internal class CompanionView(
         load(savedPeer?.let(updater::preferred))
     }
 
+    private class CompanionWebView(context: Context) : WebView(context) {
+        override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+            val base = super.onCreateInputConnection(outAttrs) ?: return null
+            EditorInfoCompat.setContentMimeTypes(outAttrs, PASTE_MIME_TYPES)
+            return InputConnectionCompat.createWrapper(this, base, outAttrs)
+        }
+    }
+
     private fun createWebView() {
-        web = WebView(activity).apply {
+        web = CompanionWebView(activity).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            ViewCompat.setOnReceiveContentListener(this, PASTE_MIME_TYPES) { _, payload ->
+                handleReceivedContent(payload)
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
@@ -149,6 +185,9 @@ internal class CompanionView(
         setBackHandler(false)
         startup?.let(handler::removeCallbacks)
         fragmentReads.values.forEach { it.cancel() }
+        clearPickedFiles()
+        pendingPick = null
+        pendingDownload = null
         port?.close()
         port = null
         pageReady = false
@@ -195,6 +234,7 @@ internal class CompanionView(
         emit("connection", 0, snapshot)
         emit("icon_revision", 0, iconRevision)
         emit("fragment_bridge", 0, "1")
+        emit("transfer_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
         emitHostInstallHint()
         emitUpdate()
@@ -498,6 +538,7 @@ internal class CompanionView(
                     "connection_state" -> {
                         emit("connection", 0, snapshot)
                         emit("fragment_bridge", 0, "1")
+                        emit("transfer_bridge", 0, "1")
                         emit("ready", 0, (current != null).toString())
                         emitHostInstallHint()
                     }
@@ -534,6 +575,30 @@ internal class CompanionView(
                     "send" -> if (id == generation) socket?.send(body.optString("data"))
                     "fragment_get" -> readFragment(port to id, body.optString("fragmentId"), current)
                     "fragment_cancel" -> fragmentReads[port to id]?.cancel()
+                    "transfer_download" -> downloadTransfer(
+                        channel = port,
+                        id = id,
+                        transferId = body.optString("transferId"),
+                        filename = body.optString("filename"),
+                        mimeType = body.optString("mimeType"),
+                        current = current,
+                    )
+                    "transfer_pick_files" -> startFilePicker(
+                        channel = port,
+                        id = id,
+                        multiple = body.optBoolean("multiple", true),
+                        accept = body.optString("accept", ""),
+                    )
+                    "transfer_pick_release" -> {
+                        CompanionTransfers.cleanupPickedFiles(pickedFiles.remove(body.optString("pickId")))
+                    }
+                    "transfer_upload" -> uploadTransfer(
+                        channel = port,
+                        id = id,
+                        pickId = body.optString("pickId"),
+                        transferId = body.optString("transferId"),
+                        current = current,
+                    )
                     "get" -> io.execute {
                         val result = runCatching {
                             val request = checkNotNull(current).authorize(body.optString("path"))
@@ -586,6 +651,314 @@ internal class CompanionView(
             }.getOrElse { JSONObject().put("error", "Widget fragment request failed") }
             activity.runOnUiThread {
                 fragmentReads.remove(key)
+                if (channel === port) {
+                    val body = if (device === current) result else JSONObject().put("error", "Paired connection changed")
+                    emit("response", id, body.toString())
+                }
+            }
+        }
+    }
+
+    private fun downloadTransfer(
+        channel: WebMessagePort,
+        id: Long,
+        transferId: String,
+        filename: String,
+        mimeType: String,
+        current: CompanionDevice?,
+    ) {
+        if (current == null) {
+            emit("response", id, JSONObject().put("error", "Android companion is not linked").toString())
+            return
+        }
+        if (pendingDownload != null) {
+            emit("response", id, JSONObject().put("error", "A save dialog is already open").toString())
+            return
+        }
+        val safeName = CompanionTransfers.sanitizeFilename(filename)
+        val safeMime = CompanionTransfers.sanitizeMimeType(mimeType)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = safeMime
+            putExtra(Intent.EXTRA_TITLE, safeName)
+        }
+        pendingDownload = PendingDownload(
+            channel = channel,
+            id = id,
+            transferId = transferId,
+            filename = safeName,
+            device = current,
+        )
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_SAVE_FILE)
+        } catch (_: ActivityNotFoundException) {
+            pendingDownload = null
+            emit("response", id, JSONObject().put("error", "No file manager app available to save files").toString())
+        }
+    }
+
+    fun onSaveDestinationPicked(resultCode: Int, data: Intent?) {
+        val pending = pendingDownload ?: return
+        pendingDownload = null
+        val destinationUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (destinationUri == null) {
+            if (pending.channel === port) {
+                emit("response", pending.id, JSONObject().put("cancelled", true).toString())
+            }
+            return
+        }
+        transferIo.execute {
+            val result = runCatching {
+                val request = pending.device.authorizeDownloadTransfer(pending.transferId)
+                pending.device.transferClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val rawError = runCatching { response.peekBody(4096).string() }.getOrNull()
+                        val parsedError = rawError?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() }
+                            ?.takeIf { it.isNotBlank() }
+                        runCatching { android.provider.DocumentsContract.deleteDocument(activity.contentResolver, destinationUri) }
+                        throw IllegalStateException(parsedError ?: "File download failed (${response.code})")
+                    }
+                    val body = response.body ?: throw IllegalStateException("Empty download response")
+                    val savedName = CompanionTransfers.writeToDocumentUri(
+                        context = activity,
+                        destinationUri = destinationUri,
+                        fallbackFilename = pending.filename,
+                        stream = body.byteStream(),
+                    )
+                    JSONObject().put("ok", true).put("savedName", savedName)
+                }
+            }.getOrElse { failure ->
+                JSONObject().put("error", failure.message?.takeIf { it.isNotBlank() } ?: "File download failed")
+            }
+            activity.runOnUiThread {
+                if (result.optBoolean("ok")) {
+                    val savedName = result.optString("savedName", pending.filename)
+                    Toast.makeText(activity, "Saved: $savedName", Toast.LENGTH_SHORT).show()
+                }
+                if (pending.channel === port) {
+                    val body = if (device === pending.device) result else JSONObject().put("error", "Paired connection changed")
+                    emit("response", pending.id, body.toString())
+                }
+            }
+        }
+    }
+
+    private fun startFilePicker(
+        channel: WebMessagePort,
+        id: Long,
+        multiple: Boolean,
+        accept: String,
+    ) {
+        if (pendingPick != null) {
+            emit("response", id, JSONObject().put("error", "A file picker is already open").toString())
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+            val mimes = accept.split(',').map { it.trim() }.filter { it.contains('/') }
+            if (mimes.isNotEmpty() && mimes.all { !it.startsWith(".") }) {
+                putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+            }
+        }
+        pendingPick = channel to id
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST_PICK_FILES)
+        } catch (_: ActivityNotFoundException) {
+            pendingPick = null
+            emit("response", id, JSONObject().put("error", "No file picker app available").toString())
+        }
+    }
+
+    fun onFilesPicked(resultCode: Int, data: Intent?) {
+        val pending = pendingPick ?: return
+        pendingPick = null
+        val (channel, id) = pending
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            if (channel === port) emit("response", id, JSONObject().put("cancelled", true).toString())
+            return
+        }
+        val uris = mutableListOf<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index)?.uri?.let(uris::add)
+            }
+        } else {
+            data.data?.let(uris::add)
+        }
+        if (uris.isEmpty()) {
+            if (channel === port) emit("response", id, JSONObject().put("cancelled", true).toString())
+            return
+        }
+        transferIo.execute {
+            val result = runCatching {
+                val files = CompanionTransfers.inspectPickedUris(activity, uris)
+                val pickId = UUID.randomUUID().toString()
+                val filesJson = JSONArray()
+                for (item in files) {
+                    filesJson.put(
+                        JSONObject()
+                            .put("name", item.name)
+                            .put("size", item.size)
+                            .put("mimeType", item.mimeType),
+                    )
+                }
+                Triple(pickId, files, JSONObject().put("cancelled", false).put("pickId", pickId).put("files", filesJson))
+            }
+            activity.runOnUiThread {
+                if (channel !== port) {
+                    CompanionTransfers.cleanupPickedFiles(result.getOrNull()?.second)
+                    return@runOnUiThread
+                }
+                result.onSuccess { (pickId, files, payload) ->
+                    storePickedBatch(pickId, files)
+                    emit("response", id, payload.toString())
+                }.onFailure { failure ->
+                    emit("response", id, JSONObject().put("error", failure.message ?: "Could not inspect selected files").toString())
+                }
+            }
+        }
+    }
+
+    private fun clearPickedFiles() {
+        pickedFiles.values.forEach(CompanionTransfers::cleanupPickedFiles)
+        pickedFiles.clear()
+    }
+
+    private fun storePickedBatch(pickId: String, files: List<CompanionTransfers.PickedFile>) {
+        while (pickedFiles.size >= MAX_PICKED_BATCHES) {
+            val oldest = pickedFiles.keys.firstOrNull() ?: break
+            CompanionTransfers.cleanupPickedFiles(pickedFiles.remove(oldest))
+        }
+        pickedFiles[pickId] = files
+    }
+
+    private data class OpenedPastedStream(
+        val stream: InputStream,
+        val suggestedName: String,
+        val mimeType: String,
+    )
+
+    private fun handleReceivedContent(payload: ContentInfoCompat): ContentInfoCompat? {
+        val split = payload.partition { it.uri != null }
+        val uriContent = split.first
+        val remaining = split.second
+        if (uriContent == null) return remaining
+
+        val activePort = port
+        if (activePort == null || device == null) return remaining
+
+        val clip = uriContent.clip
+        val fallbackMime = (0 until clip.description.mimeTypeCount)
+            .map { clip.description.getMimeType(it) }
+            .firstOrNull { it.startsWith("image/") && !it.endsWith("/*") }
+            ?: "image/png"
+
+        val resolver = activity.contentResolver
+        val opened = mutableListOf<OpenedPastedStream>()
+        for (index in 0 until clip.itemCount) {
+            val uri = clip.getItemAt(index).uri ?: continue
+            val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: fallbackMime
+            var name = ""
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && !cursor.isNull(idx)) name = cursor.getString(idx)
+                    }
+                }
+            }
+            val stream = runCatching { resolver.openInputStream(uri) }.getOrNull() ?: continue
+            opened.add(OpenedPastedStream(stream = stream, suggestedName = name, mimeType = mime))
+        }
+        if (opened.isEmpty()) return remaining
+
+        transferIo.execute {
+            val staged = mutableListOf<CompanionTransfers.PickedFile>()
+            val result = runCatching {
+                for (item in opened) {
+                    staged.add(
+                        CompanionTransfers.stagePastedStream(
+                            context = activity,
+                            input = item.stream,
+                            suggestedName = item.suggestedName,
+                            rawMimeType = item.mimeType,
+                        ),
+                    )
+                }
+                val pickId = UUID.randomUUID().toString()
+                val filesJson = JSONArray()
+                for (item in staged) {
+                    filesJson.put(
+                        JSONObject()
+                            .put("name", item.name)
+                            .put("size", item.size)
+                            .put("mimeType", item.mimeType),
+                    )
+                }
+                Triple(pickId, staged.toList(), JSONObject().put("pickId", pickId).put("files", filesJson))
+            }
+            if (result.isFailure) {
+                opened.forEach { runCatching { it.stream.close() } }
+                CompanionTransfers.cleanupPickedFiles(staged)
+            }
+            activity.runOnUiThread {
+                result.onSuccess { (pickId, files, payloadJson) ->
+                    if (activePort !== port) {
+                        CompanionTransfers.cleanupPickedFiles(files)
+                        return@onSuccess
+                    }
+                    storePickedBatch(pickId, files)
+                    emit("transfer_pasted", 0, payloadJson.toString())
+                }.onFailure { failure ->
+                    Toast.makeText(
+                        activity,
+                        failure.message?.takeIf { it.isNotBlank() } ?: "Could not paste image",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        return remaining
+    }
+
+    private fun uploadTransfer(
+        channel: WebMessagePort,
+        id: Long,
+        pickId: String,
+        transferId: String,
+        current: CompanionDevice?,
+    ) {
+        val files = pickedFiles.remove(pickId)
+        if (current == null) {
+            CompanionTransfers.cleanupPickedFiles(files)
+            emit("response", id, JSONObject().put("error", "Android companion is not linked").toString())
+            return
+        }
+        if (files == null || files.isEmpty()) {
+            emit("response", id, JSONObject().put("error", "Selected files are no longer available. Pick them again.").toString())
+            return
+        }
+        transferIo.execute {
+            val result = try {
+                runCatching {
+                    val multipartBody = CompanionTransfers.buildMultipartBody(activity, files)
+                    val request = current.authorizeUploadTransfer(transferId, multipartBody)
+                    current.transferClient.newCall(request).execute().use { response ->
+                        val responseBody = response.peekBody(256 * 1024L).string()
+                        JSONObject().put("status", response.code).put("body", responseBody)
+                    }
+                }.getOrElse { failure ->
+                    JSONObject().put("error", failure.message?.takeIf { it.isNotBlank() } ?: "File upload failed")
+                }
+            } finally {
+                CompanionTransfers.cleanupPickedFiles(files)
+            }
+            activity.runOnUiThread {
                 if (channel === port) {
                     val body = if (device === current) result else JSONObject().put("error", "Paired connection changed")
                     emit("response", id, body.toString())
@@ -651,6 +1024,9 @@ internal class CompanionView(
         generation = 0
         socket?.cancel()
         fragmentReads.values.forEach { it.cancel() }
+        clearPickedFiles()
+        pendingPick = null
+        pendingDownload = null
         port?.close()
         io.shutdownNow()
         updateIo.shutdownNow()
@@ -658,6 +1034,7 @@ internal class CompanionView(
         apkIo.shutdownNow()
         iconIo.shutdownNow()
         fragmentIo.shutdownNow()
+        transferIo.shutdownNow()
         if (::web.isInitialized) {
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
@@ -665,6 +1042,10 @@ internal class CompanionView(
     }
 
     companion object {
+        const val REQUEST_PICK_FILES = 2
+        const val REQUEST_SAVE_FILE = 3
+        private val PASTE_MIME_TYPES = arrayOf("image/*")
+        private const val MAX_PICKED_BATCHES = 8
         private const val MAX_FRAGMENT_REQUESTS = 2
         private const val MAX_FRAGMENT_BYTES = 256 * 1024 // WEB_FRAGMENT_MAX_BYTES
         private const val HOST = "appweaver.invalid"
