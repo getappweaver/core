@@ -408,6 +408,11 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 - [x] Implement the authenticated [widget fragment bridge](../../docs/WEB_RENDERER.md#widget-fragment-transport)
   on the existing Companion HTTPS port, with bounded cancellable pages, a
   browser client, and native capability detection.
+- [x] Queue concurrent fragment reads in the Companion UI. Targeted lint and a
+  simulated bridge check verified FIFO dispatch, the two-request limit, and
+  cancellation without releasing a native slot prematurely.
+- [ ] On a paired phone, refresh a Todo board with several expanded branches
+  and verify that all branches load without a bridge-capacity error.
 - [x] Integrate the generic fragment slot and bind the File Tree pilot. The
   initial command returns one bounded page at the requested directory; later
   pages and branch reads use HTTPS with branch-local retry. The shared

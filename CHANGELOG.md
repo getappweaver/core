@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.25.1] - 2026-12-22
+
+- fix: queue Android Companion fragment reads (9d0ab3be)
+
 ## [v15.25.0] - 2026-12-22
 
-- feat: persist ACP session config and add agy usage lookup (49e4ad93)
+- feat: persist ACP session config and add agy usage lookup (559ed662)
 
 ## [v15.24.0] - 2026-12-22
 

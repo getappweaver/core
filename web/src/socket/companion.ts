@@ -327,6 +327,22 @@ export async function readCompanionApi(
   return readNativeApi({ type: 'get', path }, null);
 }
 
+// Match the native bridge's fragment worker limit.
+const maxActiveFragmentReads = 2;
+let activeFragmentReads = 0;
+const pendingFragmentReads = new Set<() => Promise<void>>();
+
+function drainFragmentReads(): void {
+  for (const start of pendingFragmentReads) {
+    if (activeFragmentReads >= maxActiveFragmentReads) {
+      break;
+    }
+
+    pendingFragmentReads.delete(start);
+    void start();
+  }
+}
+
 export async function readCompanionFragment(
   fragmentId: string,
   signal: AbortSignal,
@@ -337,7 +353,34 @@ export async function readCompanionFragment(
     );
   }
 
-  return readNativeApi({ type: 'fragment_get', fragmentId }, signal);
+  signal.throwIfAborted();
+
+  return new Promise((resolve, reject) => {
+    function abort() {
+      pendingFragmentReads.delete(start);
+      reject(signal.reason);
+    }
+
+    async function start() {
+      activeFragmentReads++;
+
+      try {
+        resolve(
+          await readNativeApi({ type: 'fragment_get', fragmentId }, signal),
+        );
+      } catch (error) {
+        reject(error);
+      } finally {
+        signal.removeEventListener('abort', abort);
+        activeFragmentReads--;
+        drainFragmentReads();
+      }
+    }
+
+    signal.addEventListener('abort', abort, { once: true });
+    pendingFragmentReads.add(start);
+    drainFragmentReads();
+  });
 }
 
 export type CompanionPickedFileInfo = {
@@ -561,19 +604,13 @@ async function readNativeApi(
     function cleanup() {
       window.clearTimeout(timeout);
       channel?.removeEventListener('message', receive);
-      signal?.removeEventListener('abort', abort);
+      signal?.removeEventListener('abort', cancelNative);
     }
 
     function cancelNative() {
       if (request.type === 'fragment_get') {
         channel?.postMessage(JSON.stringify({ type: 'fragment_cancel', id }));
       }
-    }
-
-    function abort() {
-      cleanup();
-      cancelNative();
-      reject(signal?.reason);
     }
 
     function receive(event: MessageEvent<string>) {
@@ -617,7 +654,15 @@ async function readNativeApi(
     }, 30_000);
 
     channel.addEventListener('message', receive);
-    signal?.addEventListener('abort', abort, { once: true });
-    channel.postMessage(JSON.stringify({ ...request, id }));
+    // The caller aborts immediately, but keep the worker slot until the bridge
+    // replies (including after cancellation) or the bridge timeout expires.
+    signal?.addEventListener('abort', cancelNative, { once: true });
+
+    try {
+      channel.postMessage(JSON.stringify({ ...request, id }));
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 }

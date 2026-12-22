@@ -114,11 +114,13 @@ HTTPS listener (normally port 6663). The WebView passes an opaque ID, never a
 URL or a signing key. Native code caps each page at 256 KiB and runs up to two
 fragment reads on workers separate from WebSocket setup. Cancelling a read
 cancels its active HTTP call, including the signing challenge if underway.
+The Companion UI queues excess reads before sending them to the bridge. Closing
+a view drops its queued reads and cancels its active reads. The UI keeps a slot
+occupied until the bridge replies or the request times out.
 
 The UI detects support from the native bridge. A UI bundle update alone cannot
-add this capability to an older APK. Rebuild the Companion UI and restart the
-host manually for host/UI changes, and install a signed APK containing the
-bridge to qualify the Android path.
+add the bridge to an older APK, but an APK that already has it can pick up the
+queue through a [Companion UI update](README.md#update-or-unlink-the-app).
 
 ### File transfer bridge
 
