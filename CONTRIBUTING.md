@@ -91,6 +91,19 @@ Use the same commit messages as above (`--patch` / `--minor` / `--major`). The h
 
 If the plugin is cloned **standalone** (not inside an AppWeaver checkout), copy the `scripts/` hook files from this repo or set `core.hooksPath` to an absolute path to your AppWeaver `scripts` directory on that machine.
 
+### Coordinating core and plugin changes
+
+When a plugin starts relying on a new or changed core API, commit the core
+change first. Once the release hooks finish, read the resulting core version
+from the root `package.json` and update `appweaver.coreApiVersion` in the
+plugin's `package.json` so the range starts at the first core version that
+supports the plugin. Include that metadata change in the plugin commit. For
+example, if core `15.25.1` first provides the required API, use `^15.25.1`
+when later `15.x` versions are compatible.
+
+If a plugin still works with the core versions it already declares, keep its
+`coreApiVersion` unchanged, even when a related core change ships alongside it.
+
 ## For Developers: Using ngit-helper.sh
 
 This project uses [ngit](https://gitworkshop.dev/danconwaydev.com/ngit) for Git workflow. The `ngit-helper.sh` script provides a workflow helper for ngit.

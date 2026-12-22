@@ -180,7 +180,7 @@ with relative Markdown links.
 }
 ```
 
-- `appweaver.coreApiVersion` — compatible AppWeaver core range used by the installer.
+- `appweaver.coreApiVersion` — compatible AppWeaver core range used by the installer. See [Coordinating core and plugin changes](CONTRIBUTING.md#coordinating-core-and-plugin-changes) for when to update it.
 - `appweaver.description` — package and catalog description.
 - `appweaver.icon` — optional SVG path, validated and uploaded during publication.
 - `appweaver.capabilities` — NIP-32 capability relations published with the catalog event.

@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.25.2] - 2026-12-22
+
+- docs: document core and plugin release coordination (95100d04)
+
 ## [v15.25.1] - 2026-12-22
 
-- fix: queue Android Companion fragment reads (9d0ab3be)
+- fix: queue Android Companion fragment reads (f2c73376)
 
 ## [v15.25.0] - 2026-12-22
 
