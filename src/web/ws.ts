@@ -7,6 +7,7 @@ import {
   listAcpProfiles,
   selectAcpModel,
 } from '@src/backends/acp';
+import { watchAcpSessionConfig } from '@src/backends/acp-config-events';
 import {
   listAcpPermissionPrompts,
   replyAcpPermission,
@@ -2265,6 +2266,7 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
 
   let stopWatchingFragments: (() => void) | null = null;
   let stopWatchingTitles: (() => void) | null = null;
+  let stopWatchingAcpConfig: (() => void) | null = null;
   let stopWatchingRestarts: (() => void) | null = null;
   let stopWatchingRuns: (() => void) | null = null;
   let stopWatchingPermissions: (() => void) | null = null;
@@ -2379,6 +2381,28 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
         });
       }
 
+      if (!stopWatchingAcpConfig && !isDemoMode()) {
+        stopWatchingAcpConfig = watchAcpSessionConfig((sessionId) => {
+          void (async () => {
+            const state = await getComposerAiState(ctx, sessionId);
+
+            for (const connection of connections) {
+              if (
+                connection.data.nip98Authenticated &&
+                !connection.data.demoAuthenticated
+              ) {
+                sendMessage(connection, {
+                  type: 'composer_ai_state_updated',
+                  requestId: 'composer-ai-state-update',
+                  sessionId,
+                  state,
+                });
+              }
+            }
+          })().catch(() => undefined);
+        });
+      }
+
       ensureInterventionBridge(ws, ctx.seenDb);
       ws.data.paymentSession.setSender((message) => sendMessage(ws, message));
 
@@ -2407,6 +2431,8 @@ export function createWebSocketHandler(ctx: WebRouteContext) {
         stopWatchingRestarts = null;
         stopWatchingTitles?.();
         stopWatchingTitles = null;
+        stopWatchingAcpConfig?.();
+        stopWatchingAcpConfig = null;
       }
 
       for (const sessionId of ws.data.questionSessions) {

@@ -68,7 +68,16 @@ bounds the number of retained processes and evicts an idle connection when full.
 [`acp-sessions.ts`](../src/backends/acp-sessions.ts) persists the provider ID,
 the agent's native session ID (only after startup succeeds), and the latest
 reported context token usage (`acp_context_tokens_used` and
-`acp_context_tokens_limit`) on the core `sessions` row. When the process is
+`acp_context_tokens_limit`) on the core `sessions` row. The selected model,
+thought level, and mode are saved there too (`acp_model_id`,
+`acp_thought_level`, `acp_mode`, see
+[`acp-session-config.ts`](../src/backends/acp-session-config.ts)) because agents
+may report their defaults after `session/load`; core re-applies the saved
+choices after reopening, skipping any the agent no longer offers. Config
+changes are also published through
+[`acp-config-events.ts`](../src/backends/acp-config-events.ts) and pushed to all
+connected web clients as `composer_ai_state_updated`, so the desktop and the
+Companion stay in sync. When the process is
 gone, core uses `session/load` if the agent supports it. If the profile or
 session is unavailable, core reports the failure instead of opening a new
 conversation behind the same AppWeaver ID. ACP turns routed through the web chat
@@ -95,6 +104,10 @@ services.
   successful startup. Selecting the current backend and profile is a no-op.
   Existing sessions keep their routing; if their profile goes away, keep the
   transcript readable and report the profile unavailable when sending a turn.
+- **Usage:** `/ai usages` in an `agy` ACP session runs `agy usage --json`
+  (see [`agy-usage.ts`](../src/commands/ai/usages/agy-usage.ts)) and shows each
+  model group's 5-hour and weekly limits, with the active model's group first.
+  Other ACP profiles report that usage lookup is unavailable.
 - **Model picker:** The existing composer chip lists the active ACP session's
   advertised choices and shows its selected model. Selections use
   `session/set_config_option` and apply only to that session. The source label

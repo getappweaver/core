@@ -37,6 +37,9 @@ export type ComposerAiStateResultServerMessage = {
   state: ComposerAiState;
 };
 
+export type ComposerAiStateUpdatedServerMessage =
+  import('@src/web/ws-schema').ComposerAiStateUpdatedServerMessage;
+
 export type SessionTitleUpdatedServerMessage =
   import('@src/web/ws-schema').SessionTitleUpdatedServerMessage;
 
@@ -153,6 +156,7 @@ export type WebSocketServerMessage =
   | CommandsResultServerMessage
   | ProcessRestartServerMessage
   | SessionTitleUpdatedServerMessage
+  | ComposerAiStateUpdatedServerMessage
   | ComposerAiStateResultServerMessage
   | TimelineEventsResultServerMessage
   | CapabilityProvidersResultServerMessage

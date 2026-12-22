@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { AgentBackendNameSchema } from '@src/db';
 import { createRepresentationSchema } from '@src/system/representation';
 
+export const AiUsagesBackendSchema = z.union([
+  AgentBackendNameSchema,
+  z.literal('acp'),
+]);
+
+export type AiUsagesBackend = z.infer<typeof AiUsagesBackendSchema>;
+
 export const ChatgptUsageWindowSchema = z.object({
   used_percent: z.number(),
   limit_window_seconds: z.number(),
@@ -73,7 +80,7 @@ export const AiUsagesCreditsSchema = z.object({
 export const AiUsagesDataSchema = z.discriminatedUnion('view', [
   z.object({
     view: z.literal('usage'),
-    backend: AgentBackendNameSchema,
+    backend: AiUsagesBackendSchema,
     modelSourceId: z.string().min(1),
     modelSourceTitle: z.string().min(1),
     modelId: z.string().min(1),
@@ -87,7 +94,7 @@ export const AiUsagesDataSchema = z.discriminatedUnion('view', [
   }),
   z.object({
     view: z.literal('unavailable'),
-    backend: AgentBackendNameSchema,
+    backend: AiUsagesBackendSchema,
     modelSourceId: z.string().min(1),
     modelSourceTitle: z.string().min(1),
     modelId: z.string().nullable(),

@@ -26,6 +26,7 @@ import type {
   PromptServerMessage,
   ProcessRestartServerMessage,
   SessionTitleUpdatedServerMessage,
+  ComposerAiStateUpdatedServerMessage,
   TimelineEventsResultServerMessage,
   ToolIntervention,
 } from '../ws-types';
@@ -59,6 +60,7 @@ export type IncomingServerMessage =
   | CommandsResultServerMessage
   | ProcessRestartServerMessage
   | SessionTitleUpdatedServerMessage
+  | ComposerAiStateUpdatedServerMessage
   | ComposerAiStateResultServerMessage
   | TimelineEventsResultServerMessage
   | CapabilityProvidersResultServerMessage

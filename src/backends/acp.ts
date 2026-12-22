@@ -8,6 +8,7 @@ import {
 } from '@src/core/capabilities/registry';
 import type { WorkspaceTarget } from '@src/db';
 
+import { publishAcpSessionConfigChange } from './acp-config-events';
 import { extractAcpToolDiffs } from './acp-diff';
 import {
   readAcpSessionConfigOptions,
@@ -28,6 +29,11 @@ import {
   parseCoreAcpProviderId,
   resolveCoreAcpLaunch,
 } from './acp-profiles';
+import {
+  getSavedAcpSessionConfig,
+  saveAcpSessionConfig,
+  type SavedAcpSessionConfig,
+} from './acp-session-config';
 import { AcpStdioClient } from './acp-stdio';
 import { buildAgentRuntimeContent } from './agent-runtime-context';
 import type {
@@ -184,7 +190,63 @@ type OpenAcpSessionProps = {
   mode: 'new' | 'load' | 'fork';
 };
 
+function readSessionConfig(session: LiveSession): SavedAcpSessionConfig {
+  return {
+    modelId: session.modelOptions?.currentModelId ?? null,
+    thoughtLevel: session.thoughtLevel?.currentValue ?? null,
+    mode: session.mode?.currentValue ?? null,
+  };
+}
+
+function sessionConfigKey(session: LiveSession): string {
+  return JSON.stringify(readSessionConfig(session));
+}
+
+/** Writes the live choices to the session row; no-op until a row exists. */
+function persistSessionConfig(session: LiveSession): void {
+  const id = session.appSessionId;
+  const db = getCoreAcpProfilesDb();
+
+  if (!id || !db) {
+    return;
+  }
+
+  saveAcpSessionConfig({ db, id, config: readSessionConfig(session) });
+}
+
+/** Persists and announces a config change of a bound session. */
+function announceSessionConfigChange(
+  session: LiveSession,
+  before: string,
+): void {
+  if (!session.appSessionId || sessionConfigKey(session) === before) {
+    return;
+  }
+
+  persistSessionConfig(session);
+  publishAcpSessionConfigChange(session.appSessionId);
+}
+
+/** Persists the live config of an already-registered session (e.g. a fork). */
+export function saveLiveAcpSessionConfig(sessionId: string): void {
+  const session = live.get(sessionId);
+
+  if (session && !session.peer.isClosed) {
+    persistSessionConfig(session);
+  }
+}
+
 function applySessionConfigOptions(
+  session: LiveSession,
+  updated: AcpSessionConfigOptions,
+): void {
+  const before = sessionConfigKey(session);
+
+  applyConfigOptionsToSession(session, updated);
+  announceSessionConfigChange(session, before);
+}
+
+function applyConfigOptionsToSession(
   session: LiveSession,
   updated: AcpSessionConfigOptions,
 ): void {
@@ -276,6 +338,7 @@ async function openAcpSession({
         session.mode
       ) {
         const nextModeId = parsedMode.data.update.currentModeId;
+        const before = sessionConfigKey(session);
 
         session.mode = {
           ...session.mode,
@@ -284,6 +347,8 @@ async function openAcpSession({
             session.mode.options.find((entry) => entry.id === nextModeId)
               ?.label ?? nextModeId,
         };
+
+        announceSessionConfigChange(session, before);
       }
 
       return;
@@ -628,6 +693,60 @@ export async function forkAcpLiveSession(binding: StoredAcpSession): Promise<{
   }
 }
 
+async function setSessionConfigOption(
+  session: LiveSession,
+  configId: string,
+  value: string,
+): Promise<void> {
+  const result = await session.peer.request('session/set_config_option', {
+    sessionId: session.nativeId,
+    configId,
+    value,
+  });
+
+  const updated = readAcpSessionConfigOptions(result);
+
+  if (updated !== undefined) {
+    applySessionConfigOptions(session, updated);
+  }
+}
+
+/** Best effort: a choice the agent no longer offers keeps the agent's value. */
+async function restoreSavedSessionConfig(
+  session: LiveSession,
+  saved: SavedAcpSessionConfig,
+): Promise<void> {
+  // Model first: it can change which thought levels are offered.
+  const model = session.modelOptions;
+
+  if (
+    saved.modelId &&
+    model &&
+    model.currentModelId !== saved.modelId &&
+    model.models.some(({ id }) => id === saved.modelId)
+  ) {
+    await setSessionConfigOption(session, model.configId, saved.modelId).catch(
+      () => undefined,
+    );
+  }
+
+  for (const key of ['thoughtLevel', 'mode'] as const) {
+    const value = saved[key];
+    const selector = session[key];
+
+    if (
+      value &&
+      selector &&
+      selector.currentValue !== value &&
+      selector.options.some(({ id }) => id === value)
+    ) {
+      await setSessionConfigOption(session, selector.configId, value).catch(
+        () => undefined,
+      );
+    }
+  }
+}
+
 type StoredAcpSession = AcpBackendBinding & { id: string; nativeId: string };
 const loadingSessions = new Map<string, Promise<LiveSession>>();
 
@@ -682,6 +801,15 @@ async function reopenAcpSession(
       cwd: binding.cwd,
       mode: 'load',
     });
+
+    // The agent forgets model, thought level, and mode across restarts, so
+    // re-apply the saved choices before the session becomes visible.
+    const db = getCoreAcpProfilesDb();
+    const saved = db ? getSavedAcpSessionConfig({ db, id: binding.id }) : null;
+
+    if (saved) {
+      await restoreSavedSessionConfig(session, saved);
+    }
 
     retain(binding.id, session);
 

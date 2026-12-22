@@ -7,7 +7,8 @@ export function getAiUsagesSubcommandDefinition(
 
   return {
     name: 'usages',
-    summary: 'Show subscription usage and rate limits for the active AI model.',
+    summary:
+      'Show subscription usage and rate limits for the active AI model (ChatGPT via OpenCode, Antigravity quotas in agy sessions).',
     aliases: ['usage'],
     arguments: [],
     options: [],

@@ -506,6 +506,13 @@ export type ComposerAiStateResultServerMessage = {
   state: ComposerAiState;
 };
 
+export type ComposerAiStateUpdatedServerMessage = {
+  type: 'composer_ai_state_updated';
+  requestId: string;
+  sessionId: string;
+  state: ComposerAiState;
+};
+
 export type SessionTitleUpdatedServerMessage = {
   type: 'session_title_updated';
   requestId: string;
@@ -655,6 +662,7 @@ export type WebSocketServerMessage =
   | CommandsResultServerMessage
   | ProcessRestartServerMessage
   | SessionTitleUpdatedServerMessage
+  | ComposerAiStateUpdatedServerMessage
   | ComposerAiStateResultServerMessage
   | TimelineEventsResultServerMessage
   | CommandResultServerMessage

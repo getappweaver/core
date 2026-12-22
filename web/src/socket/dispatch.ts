@@ -217,6 +217,12 @@ export function handleServerMessage(params: {
       });
 
       return;
+    case 'composer_ai_state_updated':
+      adapters.setComposerAiState((state) =>
+        state?.currentSessionId === message.sessionId ? message.state : state,
+      );
+
+      return;
     case 'commands_result':
       pending?.onCommandsResult?.(message);
 

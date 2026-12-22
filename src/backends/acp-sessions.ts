@@ -3,6 +3,7 @@ import type { CoreDb, WorkspaceTarget } from '@src/db';
 import {
   closeAcpSession,
   forkAcpLiveSession,
+  saveLiveAcpSessionConfig,
   startAcpSession,
   toAcpContextUsage,
   type AcpBackendBinding,
@@ -104,6 +105,8 @@ export async function forkAcpSession({
     closeAcpSession(id);
     throw error;
   }
+
+  saveLiveAcpSessionConfig(id);
 
   return id;
 }

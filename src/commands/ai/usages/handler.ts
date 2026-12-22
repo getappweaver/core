@@ -1,5 +1,12 @@
 import type { z } from 'zod';
 
+import { getAcpSessionState, listAcpProfiles } from '@src/backends/acp';
+import {
+  getCoreAcpProfilesDb,
+  parseCoreAcpProviderId,
+  resolveCoreAcpLaunch,
+} from '@src/backends/acp-profiles';
+import { getAcpSession } from '@src/backends/acp-sessions';
 import {
   getOpenCodeAuthJsonPath,
   readOpenCodeAuthJson,
@@ -9,17 +16,18 @@ import {
   CORE_MODEL_SOURCE_PROVIDER_ID,
   getAgentBackend,
   getWorkspaceTarget,
-  type AgentBackendName,
 } from '@src/db';
 import type { WebHandlerResult } from '@src/web/ui-schema';
 
 import { handleError, type RouteCommandContext } from '../../dispatch';
 
+import { buildAgyUsageWindows, fetchAgyUsage } from './agy-usage';
 import { renderAiUsagesCli } from './renderers/cli';
 import { renderAiUsagesWeb } from './renderers/web';
 import {
   ChatgptUsagePayloadSchema,
   type AiUsageWindow,
+  type AiUsagesBackend,
   type AiUsagesRepresentation,
   type ChatgptRateLimitSchema,
   type ChatgptUsagePayload,
@@ -36,7 +44,7 @@ type OpenCodeOAuthEntry = {
 };
 
 type BuildUnavailableProps = {
-  backend: AgentBackendName;
+  backend: AiUsagesBackend;
   modelSourceId: string;
   modelSourceTitle: string;
   modelId: string | null;
@@ -58,7 +66,7 @@ type CollectRateLimitWindowsProps = {
 };
 
 type FetchOpenCodeProviderUsageProps = {
-  backend: AgentBackendName;
+  backend: AiUsagesBackend;
   modelSourceId: string;
   modelSourceTitle: string;
   modelId: string;
@@ -445,11 +453,110 @@ const OPENCODE_PROVIDER_USAGE_FETCHERS: Record<string, ProviderUsageFetcher> = {
   openai: fetchChatgptUsage,
 };
 
+type BuildAcpUsagesProps = {
+  ctx: RouteCommandContext;
+  acp: NonNullable<ReturnType<typeof getAcpSession>>;
+};
+
+async function buildAcpUsagesRepresentation({
+  ctx,
+  acp,
+}: BuildAcpUsagesProps): Promise<AiUsagesRepresentation> {
+  const profile = listAcpProfiles().find(
+    ({ providerId }) => providerId === acp.providerId,
+  );
+
+  const modelSourceTitle = profile?.source.title ?? acp.providerId;
+
+  const state = await getAcpSessionState({ ...acp, cwd: ctx.cwd }).catch(
+    () => null,
+  );
+
+  const currentModelId = state?.modelOptions?.currentModelId ?? null;
+
+  const modelLabel =
+    state?.modelOptions?.models.find(({ id }) => id === currentModelId)
+      ?.label ?? currentModelId;
+
+  const unavailable = (
+    reason: string,
+    hint: string | null,
+  ): AiUsagesRepresentation =>
+    buildUnavailable({
+      backend: 'acp',
+      modelSourceId: acp.providerId,
+      modelSourceTitle,
+      modelId: modelLabel,
+      provider: null,
+      reason,
+      hint,
+    });
+
+  if (parseCoreAcpProviderId(acp.providerId) !== 'agy') {
+    return unavailable(
+      `Usage lookup is not available for ACP profile "${modelSourceTitle}".`,
+      'Only the Antigravity (agy) profile reports quota limits.',
+    );
+  }
+
+  const launch = resolveCoreAcpLaunch({
+    db: getCoreAcpProfilesDb(),
+    providerId: acp.providerId,
+  });
+
+  if (launch.status === 'unavailable') {
+    return unavailable(launch.reason, null);
+  }
+
+  const usage = await fetchAgyUsage({
+    executable: launch.launch.executable,
+    cwd: ctx.cwd,
+  });
+
+  if (usage.status === 'failed') {
+    return unavailable(usage.reason, null);
+  }
+
+  const { windows, limitReached } = buildAgyUsageWindows({
+    groups: usage.groups,
+    modelLabel,
+    nowMs: Date.now(),
+  });
+
+  return {
+    kind: 'ai.usages',
+    version: 1,
+    meta: { command: 'ai', subcommand: 'usages' },
+    data: {
+      view: 'usage',
+      backend: 'acp',
+      modelSourceId: acp.providerId,
+      modelSourceTitle,
+      modelId: modelLabel ?? 'Antigravity account',
+      provider: 'antigravity',
+      planType: null,
+      allowed: !limitReached,
+      limitReached,
+      windows,
+      credits: null,
+      fetchedAtMs: Date.now(),
+    },
+  };
+}
+
 async function buildAiUsagesRepresentation(
   ctx: RouteCommandContext,
 ): Promise<AiUsagesRepresentation> {
   const backend = getAgentBackend(ctx.seenDb);
   const workspace = getWorkspaceTarget(ctx.seenDb);
+
+  const acp = ctx.sessionId
+    ? getAcpSession({ db: ctx.seenDb, id: ctx.sessionId, workspace })
+    : null;
+
+  if (acp) {
+    return buildAcpUsagesRepresentation({ ctx, acp });
+  }
 
   const coordinator = createModelSourceCoordinator(ctx.seenDb);
 
