@@ -6,6 +6,7 @@ import { createWorkspaceSkillsTable } from '../skills/manager';
 import { createTimelineTables } from '../timeline/db';
 import { createWebPushSubscriptionTables } from '../web/push-subscriptions';
 
+import { createAcpProfilesTable } from './acp-profiles';
 import { createModelSourceTables } from './model-source';
 import { createNotificationsTable } from './notifications';
 import { createRoutstrIndexTables } from './routstr-index';
@@ -138,6 +139,11 @@ export function openCoreDb(): CoreDb {
   createToolInvocationRulesTable(db as CoreDb);
   createModelSourceTables(db as CoreDb);
   createNotificationsTable(db as CoreDb);
+  createAcpProfilesTable(db as CoreDb);
+
+  db.run(
+    "UPDATE sessions SET acp_provider_id = 'core:acp:agy' WHERE acp_provider_id = 'appweaver-agy-plugin/acp-profile/v1'",
+  );
 
   return db as CoreDb;
 }

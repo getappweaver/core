@@ -1445,6 +1445,10 @@ function shortenToolTarget(value: string): string {
 }
 
 function compactToolSummary(tool: TimelineTool): string {
+  if (isAgentTool(tool, 'manage_task') && tool.input.Action === 'list') {
+    return 'List agent tasks';
+  }
+
   const name = toolDisplayName(tool);
   const normalizedToolName = tool.tool.split('.').at(-1)?.toLowerCase();
 
@@ -1508,6 +1512,13 @@ function isTodoWriteTool(tool: TimelineTool): boolean {
   return tool.tool === 'todowrite' || tool.tool.endsWith('.todowrite');
 }
 
+function isAgentTool(tool: TimelineTool, name: string): boolean {
+  return (
+    tool.tool === name ||
+    (tool.tool === 'other' && tool.title === `Run ${name}`)
+  );
+}
+
 type TodoWriteItem = {
   content: string;
   status: string;
@@ -1542,6 +1553,38 @@ function parseTodoWriteItems(tool: TimelineTool): TodoWriteItem[] {
     .filter((todo): todo is TodoWriteItem => todo !== null);
 }
 
+function parseAgentSteps(tool: TimelineTool): TodoWriteItem[] {
+  const steps = tool.input.steps;
+
+  if (!Array.isArray(steps)) {
+    return [];
+  }
+
+  return steps.flatMap((step): TodoWriteItem[] => {
+    if (!step || typeof step !== 'object') {
+      return [];
+    }
+
+    const { title, status } = step as Record<string, unknown>;
+
+    if (
+      typeof title !== 'string' ||
+      !title.trim() ||
+      (status !== 'done' && status !== 'in_progress' && status !== 'pending')
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        content: title,
+        status: status === 'done' ? 'completed' : status,
+        priority: null,
+      },
+    ];
+  });
+}
+
 function todoStatusMarker(status: string): string {
   switch (status) {
     case 'completed':
@@ -1557,7 +1600,10 @@ function todoStatusMarker(status: string): string {
 }
 
 function TimelineTodoWriteCard(props: { tool: TimelineTool }) {
-  const todos = () => parseTodoWriteItems(props.tool);
+  const isSteps = () => isAgentTool(props.tool, 'update_steps');
+
+  const todos = () =>
+    isSteps() ? parseAgentSteps(props.tool) : parseTodoWriteItems(props.tool);
 
   return (
     <Show
@@ -1569,14 +1615,14 @@ function TimelineTodoWriteCard(props: { tool: TimelineTool }) {
             title={toolStatusLabel(props.tool.status)}
           >
             <span class="tool-card__arrow">~</span>
-            <span>Updating todos...</span>
+            <span>{isSteps() ? 'Updating steps...' : 'Updating todos...'}</span>
           </div>
         </div>
       }
     >
       <div class="card todo-tool-card">
         <div class="todo-tool-card__head">
-          <span class="tag mode-tag">todos</span>
+          <span class="tag mode-tag">{isSteps() ? 'steps' : 'todos'}</span>
           <span class="diff-card__summary">
             {todos().length} {todos().length === 1 ? 'item' : 'items'}
           </span>
@@ -1889,7 +1935,14 @@ export function TimelineToolCard(props: TimelineToolCardProps) {
       <Match when={isApplyPatchTool(tool()) && tool().status !== 'completed'}>
         <TimelinePreparingPatchToolCard tool={tool()} />
       </Match>
-      <Match when={isTodoWriteTool(tool())}>
+      <Match
+        when={
+          isTodoWriteTool(tool()) ||
+          (isAgentTool(tool(), 'update_steps') &&
+            tool().status !== 'error' &&
+            parseAgentSteps(tool()).length > 0)
+        }
+      >
         <TimelineTodoWriteCard tool={tool()} />
       </Match>
       <Match when={patchFiles().length > 0}>

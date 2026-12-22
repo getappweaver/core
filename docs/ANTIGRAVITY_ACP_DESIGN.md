@@ -1,9 +1,32 @@
 # ACP backend and Antigravity profile
 
-**Tracking:** Todo #540. The profile capability and core stdio backend are
-implemented. Authenticated web chat supports selection through `/bot backend`.
-The local `agy` plugin provides the Antigravity profile. The status picker and
-permission UI are still pending.
+**Tracking:** Todo #540. The profile capability, built-in core ACP profiles
+(`acp_profiles` SQLite table + `/bot acp` UI), core stdio backend, `/bot status`
+picker, and interactive permissions/elicitation UI are implemented. Authenticated
+web chat supports selection through `/bot backend` and `/bot status`.
+
+## Core ACP profiles and `/bot acp`
+
+Core ships built-in ACP profile management backed by the `acp_profiles` table in
+`dm-bot.sqlite` ([`src/db/acp-profiles.ts`](../src/db/acp-profiles.ts) and
+[`src/backends/acp-profiles.ts`](../src/backends/acp-profiles.ts)):
+
+- **Startup discovery:** On boot (and via `/bot acp scan`), core probes known
+  ACP presets (`agy`, `claude`, `codex`, `gemini`, `goose`, `kiro`) on `PATH`
+  and standard host locations (plus `APPWEAVER_AGY_EXECUTABLE` for `agy`). Newly
+  found presets are enabled automatically; uninstalled presets remain visible in
+  `/bot acp` as `not found` so the host owner can point them at a custom path.
+  User-edited rows (`user_modified = 1`) are never overwritten by startup scans.
+- **Custom profiles & UI:** `/bot acp` (and **Manage ACP profiles…** inside
+  `/bot status`) lets the authenticated owner toggle profiles, edit paths/args,
+  reset built-in presets, or add/remove custom ACP CLIs. Mutations are never
+  exposed as AI CLI tools, executables are validated as regular executable files
+  on the host, and arguments are spawned directly without a shell.
+- **Concurrent agents:** Multiple ACP profiles can be enabled at once alongside
+  OpenCode. Each chat session binds to its own `providerId` (`core:acp:<alias>`
+  or a plugin `acp-profile:v1` provider) and runs its own subprocess (up to 16
+  retained ACP sessions). Legacy `appweaver-agy-plugin/acp-profile/v1` bindings
+  are migrated automatically to `core:acp:agy`.
 
 ## Profile capability
 
@@ -58,13 +81,15 @@ services.
 - **Core** owns the generic ACP client, child lifecycle, and session routing.
   Split interactive agent sessions from raw completion support. ACP is not a
   model source for OpenCode and is not exposed by the HTTP inference bridge.
-- **[`agy` plugin](../plugins/agy/README.md)** registers an Antigravity profile.
-  It resolves the local executable from host settings and supplies the documented
-  `acp` argument; the Antigravity CLI owns credentials.
-- **`/bot backend`** lists choices. `/bot backend acp` selects the sole registered
-  profile or asks the user to choose; `/bot backend acp agy` selects the installed
-  alias explicitly. `/bot backend opencode` selects OpenCode. OpenCode stays the
-  default. A matching `/bot status` picker is planned.
+- **Core ACP profiles (`/bot acp`)** auto-detect built-in presets (including
+  Antigravity `agy acp`) and store user overrides/custom ACP CLIs in
+  `acp_profiles`. Optional `acp-profile:v1` plugins still plug in alongside core
+  profiles when an agent needs custom UI or auth helpers.
+- **`/bot backend`** lists choices. `/bot backend acp` selects the sole enabled
+  profile or asks the user to choose; `/bot backend acp <alias>` selects a
+  profile explicitly. `/bot backend opencode` selects OpenCode. OpenCode stays
+  the default. `/bot status` exposes a matching picker plus **Manage ACP
+  profiles…**.
 - **Sessions** record their backend and, for ACP, the stable provider ID. A
   backend or profile change opens a fresh session and makes it active only after
   successful startup. Selecting the current backend and profile is a no-op.
@@ -87,6 +112,9 @@ services.
   Completed tool calls with ACP file diffs render inline patch previews scoped
   to that tool call. The session changes chip still shows the session-level
   file list. Empty raw output objects do not replace meaningful tool output.
+  `update_steps` calls render their reported checklist in the shared timeline
+  card, and `manage_task` list calls are labeled **List agent tasks**. The trace
+  for #559 contained checklist inputs but no ACP `plan` events or task-list output.
   See [prompt queue behavior](AI_PROMPT_QUEUE.md#behavior) for ACP FIFO,
   Send now, and cancellation semantics.
 
@@ -115,8 +143,10 @@ for the unmodified agent from repurposing the harness as a raw model proxy.
 - [x] Add the backend picker to `/bot status`, interactive permission decisions,
   ACP effort/mode selection (`/ai option` + composer popover), ACP file diffs,
   and form elicitation prompts.
-- [x] Implement and locally verify the `agy` profile provider and executable
-  discovery, including rejection of an invalid host override.
+- [x] Implement core ACP profiles (`acp_profiles` SQLite table, startup preset
+  scan, `/bot acp` UI, custom entries, and `appweaver-agy-plugin` session
+  migration) and remove the standalone `plugins/agy` plugin.
+- [ ] Verify #559 checklist and task-list labeling in authenticated web chat.
 - [ ] Verify backend selection, interactive permissions, and transcript
   rendering. Verify OpenCode and PPQ flows still work and the inference bridge
   cannot route to ACP.

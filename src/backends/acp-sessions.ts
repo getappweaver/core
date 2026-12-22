@@ -8,6 +8,7 @@ import {
   type AcpBackendBinding,
   type AcpContextUsage,
 } from './acp';
+import { normalizeAcpProviderId } from './acp-profiles';
 
 type CreateAcpSessionProps = AcpBackendBinding & { db: CoreDb };
 
@@ -137,7 +138,12 @@ export function getAcpSession({ db, id, workspace }: GetAcpSessionProps) {
     throw new Error('ACP session is missing its profile binding.');
   }
 
-  return { id, workspace, providerId, nativeId };
+  return {
+    id,
+    workspace,
+    providerId: normalizeAcpProviderId(providerId),
+    nativeId,
+  };
 }
 
 type SaveAcpSessionContextUsageProps = {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { AcpProfileV1 } from '@src/capabilities/acp-profile.v1';
+import type { CapabilityProviderSummary } from '@src/capabilities/types';
 import {
   capabilityRegistry,
   createCapabilityClient,
@@ -20,6 +21,13 @@ import {
   requestAcpElicitation,
   requestAcpPermission,
 } from './acp-permissions';
+import {
+  getCoreAcpProfilesDb,
+  listActiveCoreAcpProfiles,
+  normalizeAcpProviderId,
+  parseCoreAcpProviderId,
+  resolveCoreAcpLaunch,
+} from './acp-profiles';
 import { AcpStdioClient } from './acp-stdio';
 import { buildAgentRuntimeContent } from './agent-runtime-context';
 import type {
@@ -34,8 +42,23 @@ const profiles = createCapabilityClient({
   caller: { type: 'core', component: 'acp-backend' },
 });
 
-export function listAcpProfiles() {
-  return profiles.listProviders(AcpProfileV1.capability);
+export function listPluginAcpProfiles(): CapabilityProviderSummary[] {
+  try {
+    return profiles.listProviders(AcpProfileV1.capability);
+  } catch {
+    return [];
+  }
+}
+
+export function listAcpProfiles(): CapabilityProviderSummary[] {
+  const coreProviders = listActiveCoreAcpProfiles(getCoreAcpProfilesDb());
+  const seen = new Set(coreProviders.map((provider) => provider.providerId));
+
+  const pluginProviders = listPluginAcpProfiles().filter(
+    (provider) => !seen.has(provider.providerId),
+  );
+
+  return [...coreProviders, ...pluginProviders];
 }
 
 export type AcpBackendBinding = {
@@ -351,24 +374,39 @@ async function openAcpSession({
 }
 
 async function openPeer({ providerId, workspace, cwd }: AcpBackendBinding) {
-  const resolved = await profiles.invoke({
-    operation: AcpProfileV1.operations['resolve-launch'],
-    provider: providerId,
-    input: { workspaceTarget: workspace },
-  });
+  const normalizedProviderId = normalizeAcpProviderId(providerId);
 
-  if (resolved.status !== 'success') {
-    throw new Error('ACP profile is unavailable.');
+  let launch: ReturnType<
+    (typeof AcpProfileV1.operations)['resolve-launch']['outputSchema']['parse']
+  >;
+
+  if (parseCoreAcpProviderId(normalizedProviderId) !== null) {
+    launch = resolveCoreAcpLaunch({
+      db: getCoreAcpProfilesDb(),
+      providerId: normalizedProviderId,
+    });
+  } else {
+    const resolved = await profiles.invoke({
+      operation: AcpProfileV1.operations['resolve-launch'],
+      provider: normalizedProviderId,
+      input: { workspaceTarget: workspace },
+    });
+
+    if (resolved.status !== 'success') {
+      throw new Error('ACP profile is unavailable.');
+    }
+
+    launch = resolved.output;
   }
 
-  if (resolved.output.status === 'unavailable') {
-    throw new Error(resolved.output.reason);
+  if (launch.status === 'unavailable') {
+    throw new Error(launch.reason);
   }
 
   let peer: AcpStdioClient;
 
   try {
-    peer = new AcpStdioClient(resolved.output.launch, cwd);
+    peer = new AcpStdioClient(launch.launch, cwd);
   } catch {
     throw new Error(
       'Could not start the ACP executable. Check the profile settings.',

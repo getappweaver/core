@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.24.0] - 2026-12-22
+
+- feat: add core ACP profiles and /bot acp management (895a0396)
+
 ## [v15.23.1] - 2026-12-21
 
-- fix: open external links in system browser from Android Companion (37bb7b32)
+- fix: open external links in system browser from Android Companion (dce6815d)
 
 ## [v15.23.0] - 2026-12-21
 

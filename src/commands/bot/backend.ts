@@ -31,7 +31,7 @@ export const handleBotBackend: BuiltinHandler = async (ctx) => {
       ({ providerId }) => providerId === current?.providerId,
     )?.source.title;
 
-    return `Backend: ${current ? `ACP · ${title ?? 'profile unavailable'}` : 'OpenCode'}\nACP profiles: ${choices.join(', ') || 'none installed'}`;
+    return `Backend: ${current ? `ACP · ${title ?? 'profile unavailable'}` : 'OpenCode'}\nACP profiles: ${choices.join(', ') || `none configured (run ${prefix}bot acp)`}`;
   }
 
   if (
@@ -80,7 +80,7 @@ export const handleBotBackend: BuiltinHandler = async (ctx) => {
   if (!selected) {
     return choices.length
       ? `Choose an ACP profile with ${prefix}bot backend acp <profile>: ${choices.join(', ')}`
-      : 'No ACP profile is installed.';
+      : `No ACP profile is enabled. Run ${prefix}bot acp to configure one.`;
   }
 
   if (current?.providerId === selected.providerId) {

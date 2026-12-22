@@ -195,6 +195,15 @@ export function renderBotStatusWeb(
         refreshStatus: true,
       }),
     })),
+    {
+      label: 'Manage ACP profiles…',
+      action: commandAction({
+        command: 'bot',
+        subcommand: 'acp',
+        surface: 'modal',
+        modalTitle: 'ACP profiles',
+      }),
+    },
   ];
 
   const rows = [

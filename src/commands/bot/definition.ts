@@ -5,6 +5,7 @@
 import { createHelpSubcommandDefinition } from '@src/commands/help/command';
 import type { CommandDefinition } from '@src/system/command-definition';
 
+import { getBotAcpSubcommandDefinition } from './acp/definition';
 import { getBotBackendSubcommandDefinition } from './backend-definition';
 import { getBotIdentitySubcommandDefinition } from './identity/definition';
 import { getBotInferenceKeySubcommandDefinition } from './inference-key/definition';
@@ -42,6 +43,7 @@ export function getBotCommandDefinition({
       }),
       getBotStatusSubcommandDefinition(p),
       getBotBackendSubcommandDefinition(p),
+      getBotAcpSubcommandDefinition(p),
       getBotUpdateCheckSubcommandDefinition(p),
       getBotUpdateSubcommandDefinition(p),
       getBotVersionSubcommandDefinition(p),

@@ -36,6 +36,7 @@ import { getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from 'nostr-tools/utils';
 
 import { disposeAcpSessions } from './backends/acp';
+import { configureCoreAcpProfiles } from './backends/acp-profiles';
 import { createBackend } from './backends/factory';
 import { initializeManagedOpencodeConfigs } from './backends/opencode-managed-config';
 import {
@@ -219,6 +220,7 @@ async function startSetupOnlyMode(props: {
   setupBillboard: boolean;
 }): Promise<never> {
   const seenDb = openCoreDb();
+  configureCoreAcpProfiles(seenDb);
   const parentOfBotRoot = getParentWorkspaceRoot();
 
   await initializeManagedOpencodeConfigs({
@@ -376,6 +378,7 @@ async function main() {
   pool.allowConnectingToRelay = allowRelayOperation;
   installRelayNoticeTracking(pool);
   const seenDb = openCoreDb();
+  configureCoreAcpProfiles(seenDb);
   migrateNwcConnectionState(seenDb);
   const providerDb = asProviderDb(seenDb);
   const parentOfBotRoot = getParentWorkspaceRoot();
