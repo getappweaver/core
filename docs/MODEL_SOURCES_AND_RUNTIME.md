@@ -85,6 +85,12 @@ in other tabs and that source-specific model runtimes receive their own replies.
 
 ### Managed processes
 
+The shared OpenCode server checks local ports by trying to bind to `127.0.0.1`
+(ports `4099`–`4110` by default). It skips unavailable ports and tries the next
+candidate. Listener details from `lsof` are optional; Windows and hosts without
+`lsof` can use the same fallback. Set `OPENCODE_SDK_PORT` to prefer another port
+and `OPENCODE_SDK_STRICT_PORT=1` to use only that configured port.
+
 The managed runtime controller tracks active runs for each source instance.
 Credential rotation and structural configuration updates coordinate affected
 in-flight requests. The host bot is distinct from managed `opencode serve`

@@ -314,21 +314,34 @@ async function checkPortAvailability(port: number): Promise<PortAvailability> {
 }
 
 function getPortProcessSummary(port: number): string | null {
-  const result = spawnSync(['lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], {
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'ignore',
-  });
-
-  if (!result.success || result.exitCode !== 0) {
+  if (process.platform === 'win32') {
     return null;
   }
 
-  const lines = result.stdout
-    .toString('utf8')
+  let output: string;
+
+  try {
+    const result = spawnSync(['lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], {
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'ignore',
+      timeout: 1_000,
+    });
+
+    if (!result.success) {
+      return null;
+    }
+
+    output = result.stdout.toString('utf8');
+  } catch {
+    // Port availability was already checked by binding. Diagnostics are optional.
+    return null;
+  }
+
+  const lines = output
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter(Boolean);
 
   if (lines.length <= 1) {
     return null;
