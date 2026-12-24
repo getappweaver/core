@@ -51,6 +51,28 @@ export type BuiltinAcpPreset = {
   installHint: string;
 };
 
+// npm-global shims live in %APPDATA%\npm on Windows. A bot process started
+// from a terminal opened before Node.js was installed carries a stale PATH
+// without that directory, so PATH-only detection misses globally installed
+// ACP binaries. Absolute candidates make detection PATH-independent.
+function windowsNpmBinaryPaths({
+  binaryNames,
+}: {
+  binaryNames: readonly string[];
+}): string[] {
+  if (process.platform !== 'win32') {
+    return [];
+  }
+
+  const appData = process.env.APPDATA?.trim();
+
+  const npmDir = appData
+    ? join(appData, 'npm')
+    : join(homedir(), 'AppData', 'Roaming', 'npm');
+
+  return binaryNames.map((name) => join(npmDir, `${name}.cmd`));
+}
+
 export const BUILTIN_ACP_PRESETS: readonly BuiltinAcpPreset[] = [
   {
     alias: 'agy',
@@ -67,9 +89,12 @@ export const BUILTIN_ACP_PRESETS: readonly BuiltinAcpPreset[] = [
     args: [],
     envOverride: null,
     binaryNames: ['claude-agent-acp', 'claude-code-acp'],
-    extraPaths: () => [],
+    extraPaths: () =>
+      windowsNpmBinaryPaths({
+        binaryNames: ['claude-agent-acp', 'claude-code-acp'],
+      }),
     installHint:
-      'Install claude-agent-acp on PATH or edit with npx -y @agentclientprotocol/claude-agent-acp.',
+      'Install claude-agent-acp globally (npm i -g @agentclientprotocol/claude-agent-acp) and sign in on the host.',
   },
   {
     alias: 'codex',
@@ -77,9 +102,9 @@ export const BUILTIN_ACP_PRESETS: readonly BuiltinAcpPreset[] = [
     args: [],
     envOverride: null,
     binaryNames: ['codex-acp'],
-    extraPaths: () => [],
+    extraPaths: () => windowsNpmBinaryPaths({ binaryNames: ['codex-acp'] }),
     installHint:
-      'Install codex-acp on PATH or edit with npx -y @zed-industries/codex-acp.',
+      'Install codex-acp globally (npm i -g @zed-industries/codex-acp) and sign in on the host.',
   },
   {
     alias: 'gemini',
