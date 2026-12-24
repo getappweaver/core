@@ -438,6 +438,55 @@ export async function downloadCompanionTransfer({
   return { cancelled: false, savedName: data.savedName ?? filename };
 }
 
+type CompanionPrepareMediaProps = {
+  transferId: string;
+  filename: string;
+  mimeType: string;
+  byteLength: number;
+  cacheKey: string;
+};
+
+/**
+ * Downloads the transfer into the native media cache (buffer-first, resilient
+ * to imperfect FIPS connectivity) and returns a same-origin `/media/<hash>`
+ * URL the WebView serves locally with range support.
+ */
+export async function prepareCompanionMedia({
+  transferId,
+  filename,
+  mimeType,
+  byteLength,
+  cacheKey,
+}: CompanionPrepareMediaProps): Promise<string> {
+  if (!companionTransferBridge()) {
+    throw new Error(
+      'A newer Android Companion APK is required for media playback.',
+    );
+  }
+
+  const data = await callCompanionBridge<{
+    ok?: boolean;
+    src?: string;
+    error?: string;
+  }>({
+    request: {
+      type: 'transfer_prepare_media',
+      transferId,
+      filename,
+      mimeType,
+      byteLength,
+      cacheKey,
+    },
+    timeoutMs: 0,
+  });
+
+  if (data.error || data.ok !== true || !data.src) {
+    throw new Error(data.error ?? 'Media buffering failed.');
+  }
+
+  return data.src;
+}
+
 type CompanionPickFilesProps = {
   multiple: boolean;
   accept: string | null;
@@ -548,7 +597,10 @@ function callCompanionBridge<T>({
 
   return new Promise((resolve, reject) => {
     function cleanup() {
-      window.clearTimeout(timeout);
+      if (timeout !== null) {
+        window.clearTimeout(timeout);
+      }
+
       channel?.removeEventListener('message', receive);
     }
 
@@ -572,10 +624,14 @@ function callCompanionBridge<T>({
       }
     }
 
-    const timeout = window.setTimeout(() => {
-      cleanup();
-      reject(new Error('Companion request timed out'));
-    }, timeoutMs);
+
+    const timeout =
+      timeoutMs > 0
+        ? window.setTimeout(() => {
+            cleanup();
+            reject(new Error('Companion request timed out'));
+          }, timeoutMs)
+        : null;
 
     channel.addEventListener('message', receive);
     channel.postMessage(JSON.stringify({ ...request, id }));

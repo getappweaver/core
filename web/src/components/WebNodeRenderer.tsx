@@ -60,6 +60,7 @@ import {
   WebTextFieldNode,
 } from './web-node/WebFormElement';
 import { WebFragmentElement } from './web-node/WebFragmentElement';
+import { WebMediaElement } from './web-node/WebMediaElement';
 import { WebNostrPostElement } from './web-node/WebNostrPostElement';
 import { WebTabsElement } from './web-node/WebTabsElement';
 import { WebTagFilterElement } from './web-node/WebTagFilterElement';
@@ -645,6 +646,10 @@ function renderElement({
           alt={element.props?.alt ?? ''}
           aria-hidden={element.props?.alt ? undefined : 'true'}
         />
+      </Match>
+
+      <Match when={element.tag === 'audio' || element.tag === 'video'}>
+        <WebMediaElement element={element} />
       </Match>
 
       <Match when={element.tag === 'nostrPost'}>

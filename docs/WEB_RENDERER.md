@@ -253,6 +253,15 @@ through the WebView). Implementations live in
 `web/src/utils/download.ts`, `web/src/utils/transfer.ts`,
 `web/src/socket/companion.ts`, and the generic client-action dispatcher.
 
+Generic `audio` and `video` elements accept a direct `src` or a download
+transfer target created with `webDownloadTransferTarget(transferId)`.
+Transfer-backed media buffers locally before playback: browsers use origin
+private storage with a Blob fallback, and Android Companion uses its native
+transfer bridge and serves the buffered file with byte-range support.
+`mediaCacheKey`, `mediaByteLength`, and `mediaMimeType` describe the buffered
+file; use a cache key that changes with the content. Videos also accept a
+`poster` URL.
+
 When an installed app provides `workspace-file-upload:v1`
 (`src/capabilities/workspace-file-upload.v1.ts`), the chat composer displays a
 compact attach button alongside the always-visible send button and accepts file

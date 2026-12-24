@@ -30,6 +30,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
 import android.net.Uri
@@ -40,6 +42,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -230,6 +233,11 @@ internal class CompanionView(
                         return missing()
                     }
                     val path = if (uri.encodedPath == "/") "index.html" else uri.encodedPath.orEmpty().removePrefix("/")
+                    val mediaHash = MEDIA_PATH.matchEntire(path)?.groupValues?.get(1)
+                    if (mediaHash != null) {
+                        if (request.isForMainFrame) return missing()
+                        return mediaResponse(mediaHash, request.requestHeaders)
+                    }
                     val type = assetMime(path) ?: return missing()
                     val iconType = CompanionIcons.mime(path)
                     if (iconType != null) {
@@ -672,6 +680,16 @@ internal class CompanionView(
                         mimeType = body.optString("mimeType"),
                         current = current,
                     )
+                    "transfer_prepare_media" -> prepareMediaTransfer(
+                        channel = port,
+                        id = id,
+                        transferId = body.optString("transferId"),
+                        filename = body.optString("filename"),
+                        mimeType = body.optString("mimeType"),
+                        byteLength = body.optLong("byteLength"),
+                        cacheKey = body.optString("cacheKey"),
+                        current = current,
+                    )
                     "transfer_pick_files" -> startFilePicker(
                         channel = port,
                         id = id,
@@ -785,6 +803,174 @@ internal class CompanionView(
             pendingDownload = null
             emit("response", id, JSONObject().put("error", "No file manager app available to save files").toString())
         }
+    }
+
+    private fun mediaCacheDir(): File =
+        File(activity.cacheDir, "companion-media-v1").apply { mkdirs() }
+
+    private fun mediaHash(cacheKey: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(cacheKey.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun prepareMediaTransfer(
+        channel: WebMessagePort,
+        id: Long,
+        transferId: String,
+        filename: String,
+        mimeType: String,
+        byteLength: Long,
+        cacheKey: String,
+        current: CompanionDevice?,
+    ) {
+        if (current == null) {
+            emit("response", id, JSONObject().put("error", "Android companion is not linked").toString())
+            return
+        }
+        if (!Regex("[a-f0-9]{32}").matches(transferId) || cacheKey.isBlank() || cacheKey.length > 512) {
+            emit("response", id, JSONObject().put("error", "Invalid media request").toString())
+            return
+        }
+        val safeMime = CompanionTransfers.sanitizeMimeType(mimeType)
+        val safeName = CompanionTransfers.sanitizeFilename(filename)
+        val hash = mediaHash(cacheKey)
+        transferIo.execute {
+            val result = runCatching {
+                val dir = mediaCacheDir()
+                val data = File(dir, "$hash.bin")
+                val meta = File(dir, "$hash.json")
+                val complete = data.isFile && byteLength > 0 && data.length() == byteLength
+                if (!complete) {
+                    val temp = File(dir, "$hash.download")
+                    val request = current.authorizeDownloadTransfer(transferId, current.mediaClient::newCall)
+                    current.mediaClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            val rawError = runCatching { response.peekBody(4096).string() }.getOrNull()
+                            val parsedError = rawError?.let { runCatching { JSONObject(it).optString("error") }.getOrNull() }
+                                ?.takeIf { it.isNotBlank() }
+                            throw IllegalStateException(parsedError ?: "Media download failed (${response.code})")
+                        }
+                        val body = response.body ?: throw IllegalStateException("Empty media response")
+                        temp.outputStream().use { out -> body.byteStream().copyTo(out, bufferSize = 64 * 1024) }
+                    }
+                    if (byteLength > 0 && temp.length() != byteLength) {
+                        temp.delete()
+                        throw IllegalStateException("Media download incomplete")
+                    }
+                    data.delete()
+                    check(temp.renameTo(data)) { "Could not store buffered media" }
+                    meta.writeText(
+                        JSONObject()
+                            .put("mimeType", safeMime)
+                            .put("bytes", data.length())
+                            .put("name", safeName)
+                            .toString(),
+                    )
+                }
+                JSONObject().put("ok", true).put("src", "/media/$hash")
+            }.getOrElse { failure ->
+                JSONObject().put("error", failure.message?.takeIf { it.isNotBlank() } ?: "Media buffering failed")
+            }
+            activity.runOnUiThread {
+                if (channel === port) {
+                    val body = if (device === current) result else JSONObject().put("error", "Paired connection changed")
+                    emit("response", id, body.toString())
+                }
+            }
+        }
+    }
+
+    private fun parseMediaRange(header: String?, length: Long): Pair<Long, Long>? {
+        val value = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        require(length > 0) { "Range not satisfiable" }
+        val spec = value.removePrefix("bytes=").trim()
+        require(value.startsWith("bytes=") && ',' !in spec) { "Invalid range" }
+        val parts = spec.split('-')
+        require(parts.size == 2) { "Invalid range" }
+        val (startRaw, endRaw) = parts
+        if (startRaw.isEmpty()) {
+            val suffix = endRaw.toLongOrNull() ?: throw IllegalArgumentException("Invalid range")
+            require(suffix > 0) { "Invalid range" }
+            val start = maxOf(0L, length - suffix)
+            return start to length - 1
+        }
+        val start = startRaw.toLongOrNull() ?: throw IllegalArgumentException("Invalid range")
+        val end = endRaw.toLongOrNull()?.coerceAtMost(length - 1) ?: length - 1
+        require(start in 0 until length && end >= start) { "Range not satisfiable" }
+        return start to end
+    }
+
+    private fun mediaResponse(hash: String, headers: Map<String, String>): WebResourceResponse {
+        val data = File(mediaCacheDir(), "$hash.bin")
+        if (!data.isFile) return missing()
+        val mime = runCatching {
+            JSONObject(File(data.parentFile, "$hash.json").readText()).optString("mimeType")
+        }.getOrNull()?.takeIf { it.contains('/') } ?: "application/octet-stream"
+        val length = data.length()
+        val rangeHeader = headers["Range"] ?: headers["range"]
+        val range = try {
+            parseMediaRange(rangeHeader, length)
+        } catch (_: IllegalArgumentException) {
+            return WebResourceResponse(
+                mime, null, 416, "Range Not Satisfiable",
+                mapOf(
+                    "Content-Range" to "bytes */$length",
+                    "Accept-Ranges" to "bytes",
+                    "Cache-Control" to "no-store",
+                ),
+                ByteArrayInputStream(byteArrayOf()),
+            )
+        }
+        val start = range?.first ?: 0L
+        val end = range?.second ?: length - 1
+        val rangeLength = if (length == 0L) 0L else end - start + 1
+        val source = FileInputStream(data)
+        val stream: InputStream = BoundedInputStream(source.also { input ->
+            var remainingSkip = start
+            while (remainingSkip > 0) {
+                val skipped = input.skip(remainingSkip)
+                if (skipped > 0) {
+                    remainingSkip -= skipped
+                } else {
+                    if (input.read() == -1) break
+                    remainingSkip--
+                }
+            }
+        }, rangeLength)
+        val responseHeaders = mutableMapOf(
+            "Accept-Ranges" to "bytes",
+            "Content-Length" to rangeLength.toString(),
+            "Cache-Control" to "no-store",
+            "X-Content-Type-Options" to "nosniff",
+        )
+        return if (range == null) {
+            WebResourceResponse(mime, null, 200, "OK", responseHeaders, stream)
+        } else {
+            responseHeaders["Content-Range"] = "bytes $start-$end/$length"
+            WebResourceResponse(mime, null, 206, "Partial Content", responseHeaders, stream)
+        }
+    }
+
+    private class BoundedInputStream(
+        private val source: InputStream,
+        private var remaining: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            val value = source.read()
+            if (value >= 0) remaining--
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (remaining <= 0) return -1
+            val toRead = minOf(length.toLong(), remaining).toInt()
+            val read = source.read(buffer, offset, toRead)
+            if (read > 0) remaining -= read
+            return read
+        }
+
+        override fun close() = source.close()
     }
 
     fun onSaveDestinationPicked(resultCode: Int, data: Intent?) {
@@ -1141,6 +1327,7 @@ internal class CompanionView(
         private fun host(bundle: CompanionUi.Bundle?) = bundle?.let { "${it.peer.take(32)}.$HOST" } ?: HOST
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
         private val SAFE_PATH = Regex("[A-Za-z0-9_./-]+")
+        private val MEDIA_PATH = Regex("media/([a-f0-9]{64})")
         private val MEDIA_TYPES = mapOf(
             "html" to "text/html", "js" to "application/javascript", "css" to "text/css",
             "png" to "image/png", "svg" to "image/svg+xml", "ico" to "image/x-icon",

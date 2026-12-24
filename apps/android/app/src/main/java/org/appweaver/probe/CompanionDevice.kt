@@ -61,6 +61,13 @@ internal class CompanionDevice(private val settings: JSONObject) {
         .callTimeout(150, TimeUnit.SECONDS)
         .build()
 
+    // Media buffering over imperfect FIPS links: no overall call deadline,
+    // generous per-read stall timeout so slow trickles still complete.
+    val mediaClient: OkHttpClient = transferClient.newBuilder()
+        .readTimeout(300, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .build()
+
     private fun sign(payload: String): String = Base64.encodeToString(Signature.getInstance("SHA256withECDSA").run {
         initSign((store.getEntry(alias, null) as KeyStore.PrivateKeyEntry).privateKey)
         update(payload.toByteArray(Charsets.UTF_8))

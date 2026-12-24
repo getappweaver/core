@@ -1795,3 +1795,31 @@ a.web-button:focus-visible {
   border-color: var(--color-accent);
   color: #000;
 }
+
+.web-audio,
+.web-video {
+  display: block;
+  max-width: 100%;
+}
+
+.web-video {
+  width: 100%;
+  background: #000;
+}
+
+.web-audio {
+  width: 100%;
+}
+
+.web-media-buffering {
+  padding: 0.35rem 0;
+  color: var(--color-text-muted, #888);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+.web-media-error {
+  padding: 0.35rem 0;
+  color: var(--color-danger, #e5534b);
+  font-size: 0.82rem;
+}

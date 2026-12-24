@@ -653,6 +653,14 @@ export const WebBasePropsSchema = z.object({
   activeLabel: z.string().optional(),
   src: z.string().min(1).optional(),
   alt: z.string().optional(),
+  /** `video`: poster image URL shown before playback. */
+  poster: z.string().min(1).optional(),
+  /** `audio`/`video` buffered playback: stable key for the locally installed copy (OPFS / Companion cache). */
+  mediaCacheKey: z.string().min(1).max(512).optional(),
+  /** `audio`/`video` buffered playback: MIME type of the media bytes. */
+  mediaMimeType: z.string().min(1).max(200).optional(),
+  /** `audio`/`video` buffered playback: expected byte length; validates a reused local copy. */
+  mediaByteLength: z.number().int().nonnegative().optional(),
   checked: z.boolean().optional(),
   /** Native checkbox indeterminate (e.g. in-progress); set via DOM, not HTML attribute. */
   indeterminate: z.literal(true).optional(),
@@ -793,6 +801,10 @@ export const WebElementTagSchema = z.enum([
   'link',
   'badge',
   'image',
+  /** Inline audio player; `src` may be a direct URL or a web-transfer download target (buffered locally before play). */
+  'audio',
+  /** Inline video player; `src` may be a direct URL or a web-transfer download target (buffered locally before play). */
+  'video',
   /** Compact, view-only Nostr kind:1 style post renderer. */
   'nostrPost',
   /** Local browser-side command progress/status target keyed by `props.id`. */
@@ -863,6 +875,8 @@ export const WebGenericElementTagSchema = z.enum([
   'link',
   'badge',
   'image',
+  'audio',
+  'video',
   'commandStatus',
   'browserWallet',
   'button',

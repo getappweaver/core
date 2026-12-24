@@ -639,7 +639,9 @@ export function startCompanion({
         }
 
         if (downloadTransferId) {
-          server.timeout(req, 120);
+          // Buffer-first media/downloads over imperfect FIPS links must not
+          // be cut off by the default request deadline.
+          server.timeout(req, 0);
 
           return serveWebDownload(downloadTransferId, req.signal);
         }
