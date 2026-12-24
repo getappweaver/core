@@ -28,6 +28,31 @@ Core ships built-in ACP profile management backed by the `acp_profiles` table in
   retained ACP sessions). Legacy `appweaver-agy-plugin/acp-profile/v1` bindings
   are migrated automatically to `core:acp:agy`.
 
+## Claude Code and Codex on Windows
+
+The [Windows installer](../apps/landing/README.md#local-build) optionally installs
+each standalone CLI and its ACP adapter. If AppWeaver is already installed, you
+can install the missing packages manually with Node.js LTS:
+
+```powershell
+npm.cmd install -g @openai/codex @agentclientprotocol/codex-acp
+npm.cmd install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
+```
+
+1. If needed, sign in on the Windows account that runs AppWeaver. For npm
+   installs in PowerShell, use `codex.cmd login` or start `claude.cmd` and follow
+   the sign-in prompts. For native installs, use `codex login` or `claude`.
+2. Start or restart AppWeaver from a fresh terminal. If the profile doesn't
+   appear, use `/bot acp scan`. If you previously disabled it, use
+   `/bot acp enable codex` or `/bot acp enable claude`.
+3. Run `/bot backend acp codex` or `/bot backend acp claude`, then use the chat
+   composer's model picker to choose from the models the adapter advertises.
+
+Core discovers npm shims in `%APPDATA%\npm` even if the host's PATH is stale.
+If you configure a custom npm prefix, make sure it is on the host's PATH for
+future launches. For known npm adapters, AppWeaver launches the package entry
+point with `node.exe` directly, including for existing Zed Codex installations.
+
 ## Profile capability
 
 [`acp-profile:v1`](../src/capabilities/acp-profile.v1.ts) uses the existing
@@ -164,3 +189,7 @@ for the unmodified agent from repurposing the harness as a raw model proxy.
   rendering. Verify OpenCode and PPQ flows still work and the inference bridge
   cannot route to ACP.
 - [ ] With approval, verify the Antigravity flow in a disposable workspace.
+- [x] Add opt-in Windows installation of the Codex and Claude Code CLIs and ACP
+  adapters, and direct Node.js launch for the supported npm shims.
+- [ ] On Windows, verify a fresh install under restricted PowerShell, rerun
+  without reinstalling, and confirm signed-in ACP chats and model selection.

@@ -1,6 +1,6 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 
 import {
   AcpProfileV1,
@@ -104,7 +104,7 @@ export const BUILTIN_ACP_PRESETS: readonly BuiltinAcpPreset[] = [
     binaryNames: ['codex-acp'],
     extraPaths: () => windowsNpmBinaryPaths({ binaryNames: ['codex-acp'] }),
     installHint:
-      'Install codex-acp globally (npm i -g @zed-industries/codex-acp) and sign in on the host.',
+      'Run npm install -g @agentclientprotocol/codex-acp (use npm.cmd on Windows), then sign in with Codex on the host.',
   },
   {
     alias: 'gemini',
@@ -603,6 +603,40 @@ type ResolveCoreAcpLaunchProps = {
   providerId: string;
 };
 
+function resolveWindowsAcpNpmShim(shim: string, npmPackage: string) {
+  // Launch npm's JavaScript entry point directly rather than executing a batch
+  // file through cmd.exe, which would re-parse ACP profile arguments.
+  const prefix = dirname(shim);
+  const modules = join(prefix, 'node_modules');
+
+  const entries = [join(modules, npmPackage, 'dist', 'index.js')];
+
+  if (npmPackage === '@agentclientprotocol/codex-acp') {
+    entries.push(
+      join(modules, '@zed-industries', 'codex-acp', 'bin', 'codex-acp.js'),
+    );
+  }
+
+  const entry = entries.find(isExecutableFile);
+
+  const node = [
+    join(prefix, 'node.exe'),
+    Bun.which('node.exe'),
+    ...[
+      process.env.ProgramFiles,
+      process.env.ProgramW6432,
+      process.env['ProgramFiles(x86)'],
+    ]
+      .filter((dir): dir is string => Boolean(dir))
+      .map((dir) => join(dir, 'nodejs', 'node.exe')),
+  ].find(
+    (candidate): candidate is string =>
+      candidate !== null && isExecutableFile(candidate),
+  );
+
+  return entry && node ? { entry, node } : null;
+}
+
 export function resolveCoreAcpLaunch({
   db,
   providerId,
@@ -648,10 +682,32 @@ export function resolveCoreAcpLaunch({
     };
   }
 
+  const shimName = basename(executable).toLowerCase();
+
+  const npmPackage =
+    process.platform !== 'win32'
+      ? null
+      : alias === 'codex' && shimName === 'codex-acp.cmd'
+        ? '@agentclientprotocol/codex-acp'
+        : alias === 'claude' && shimName === 'claude-agent-acp.cmd'
+          ? '@agentclientprotocol/claude-agent-acp'
+          : null;
+
+  const npmLaunch = npmPackage
+    ? resolveWindowsAcpNpmShim(executable, npmPackage)
+    : null;
+
+  if (npmPackage && !npmLaunch) {
+    return {
+      status: 'unavailable',
+      reason: `The ${record.title} ACP npm shim was found, but Node.js or the adapter package is missing. Install Node.js LTS and run npm.cmd install -g ${npmPackage}, then rescan in /bot acp.`,
+    };
+  }
+
   const parsed = AcpStdioLaunchSchema.safeParse({
     transport: 'stdio',
-    executable,
-    args: record.args,
+    executable: npmLaunch?.node ?? executable,
+    args: npmLaunch ? [npmLaunch.entry, ...record.args] : record.args,
   });
 
   if (!parsed.success) {

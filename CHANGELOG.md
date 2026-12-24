@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.28.0] - 2026-12-24
+
+- feat: install Codex and Claude Code with ACP on Windows (fef893ba)
+
 ## [v15.27.2] - 2026-12-24
 
-- fix: remove billboard side borders so setup URL fits one line (5b8c3092)
+- fix: remove billboard side borders so setup URL fits one line (a3939f5b)
 
 ## [v15.27.1] - 2026-12-24
 

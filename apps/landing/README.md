@@ -19,6 +19,14 @@ The `/install/` page reuses the homepage's platform-specific install commands
 and links to the [pairing guide](../android/README.md). Terminal install commands
 use `/install.sh` or `/install.ps1`.
 
+On Windows, the installer offers Claude Code and Codex separately. Each opt-in
+installs the missing standalone CLI and ACP adapter, using `npm.cmd` and
+installing Node.js LTS through `winget` if needed. Set
+`APPWEAVER_WITH_CLAUDE_ACP` or `APPWEAVER_WITH_CODEX_ACP` to `1` to opt in or
+`0` to skip without prompting. `APPWEAVER_SKIP_DEPS=1` skips both downloads.
+See [Windows ACP setup](../../docs/ANTIGRAVITY_ACP_DESIGN.md#claude-code-and-codex-on-windows)
+for sign-in and model selection.
+
 The homepage's **More** section embeds the public support chat above the
 roadmap. The **Support** link also opens `/chat/?nip29=relay.getappweaver.com%27ofleablukoy`
 in a new tab. That page displays one room from a `<relay-host>'<group-id>`

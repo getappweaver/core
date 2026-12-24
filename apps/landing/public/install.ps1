@@ -1,11 +1,10 @@
 # AppWeaver Automated Windows Installer (PowerShell)
 # Usage:
 #   irm https://getappweaver.com/install.ps1 | iex
-#   powershell -ExecutionPolicy Bypass -File install.ps1
-# Optional FIPS (Android Companion mesh) and Claude Code ACP are offered
+# Optional FIPS (Android Companion mesh), Claude Code, and Codex are offered
 # interactively when they are not already installed. Automation overrides:
-# APPWEAVER_WITH_FIPS=1/0 and APPWEAVER_WITH_CLAUDE_ACP=1/0 (install/skip
-# without asking).
+# APPWEAVER_WITH_FIPS=1/0, APPWEAVER_WITH_CLAUDE_ACP=1/0, and
+# APPWEAVER_WITH_CODEX_ACP=1/0 (install/skip without asking).
 
 function Install-AppWeaver {
     $ErrorActionPreference = 'Stop'
@@ -15,6 +14,7 @@ function Install-AppWeaver {
     $NoStart = if ($env:APPWEAVER_NO_START) { $env:APPWEAVER_NO_START } else { "0" }
     $WithFipsOverride = if ($env:APPWEAVER_WITH_FIPS) { $env:APPWEAVER_WITH_FIPS } else { "" }
     $WithClaudeAcpOverride = if ($env:APPWEAVER_WITH_CLAUDE_ACP) { $env:APPWEAVER_WITH_CLAUDE_ACP } else { "" }
+    $WithCodexAcpOverride = $env:APPWEAVER_WITH_CODEX_ACP
 
     # Refresh session PATH from Machine and User environment variables
     function Refresh-SessionPath {
@@ -45,18 +45,126 @@ function Install-AppWeaver {
         }
     }
 
-    # Detect an installed claude-agent-acp command (npm global shim).
-    function Test-ClaudeAgentAcpInstalled {
-        if (Get-Command claude-agent-acp -ErrorAction SilentlyContinue) {
-            return $true
+    function Find-InstalledCommand {
+        param([string[]]$BinaryNames)
+
+        foreach ($binary in $BinaryNames) {
+            $command = Get-Command -Name "$binary.exe", "$binary.cmd" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($command) { return $command.Source }
+            if ($env:APPDATA -and (Test-Path -LiteralPath "$env:APPDATA\npm\$binary.cmd" -PathType Leaf)) {
+                return "$env:APPDATA\npm\$binary.cmd"
+            }
         }
-        if ($env:APPDATA -and (Test-Path -LiteralPath "$env:APPDATA\npm\claude-agent-acp.cmd")) {
-            return $true
+        return $null
+    }
+
+    function Get-NpmCmd {
+        $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
+        if ($npm) { return $npm.Source }
+        if ($env:ProgramFiles -and (Test-Path -LiteralPath "$env:ProgramFiles\nodejs\npm.cmd" -PathType Leaf)) {
+            return "$env:ProgramFiles\nodejs\npm.cmd"
         }
-        if ($env:APPDATA -and (Test-Path -LiteralPath "$env:APPDATA\npm\claude-code-acp.cmd")) {
-            return $true
+        return $null
+    }
+
+    function Install-OptionalAcp {
+        param(
+            [string]$Title,
+            [System.Collections.Specialized.OrderedDictionary]$Components,
+            [string]$OverrideName,
+            [string]$OverrideValue,
+            [string]$NextSteps
+        )
+
+        Write-Host "==> Checking $Title CLI and ACP adapter..." -ForegroundColor Cyan
+        $status = @{}
+        $missing = @()
+        foreach ($name in $Components.Keys) {
+            if (Find-InstalledCommand -BinaryNames ($Components[$name].Commands)) {
+                $status[$name] = 'already installed'
+            } else {
+                $missing += $name
+            }
         }
-        return $false
+
+        $wantInstall = $false
+        $skipReason = 'not requested'
+        if ($SkipDeps -eq '1' -or $OverrideValue -eq '0') {
+            $skipReason = if ($SkipDeps -eq '1') { 'skipped (APPWEAVER_SKIP_DEPS=1)' } else { "skipped ($OverrideName=0)" }
+        } elseif ($OverrideValue -eq '1') {
+            $wantInstall = $true
+        } elseif ($missing.Count -gt 0) {
+            if ([Console]::IsInputRedirected) {
+                Write-Host "  ! Non-interactive session: set $OverrideName=1 to install $Title automatically." -ForegroundColor Yellow
+                $skipReason = 'not requested (non-interactive)'
+            } else {
+                $answer = Read-Host "Install missing $Title components ($($missing -join ', '))? [y/N]"
+                $wantInstall = $answer -match '^\s*(y|yes)\s*$'
+            }
+        }
+
+        $npm = $null
+        if ($wantInstall -and $missing.Count -gt 0) {
+            try {
+                $npm = Get-NpmCmd
+                if (-not $npm -or -not (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+                    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+                        throw 'winget was not found. Install Node.js LTS from https://nodejs.org and rerun this script.'
+                    }
+                    Write-Host '==> Installing Node.js LTS runtime via winget...' -ForegroundColor Cyan
+                    winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements --silent | Out-Host
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "winget exited with code $LASTEXITCODE while installing Node.js."
+                    }
+                    Refresh-SessionPath
+                    $npm = Get-NpmCmd
+                }
+                if (-not $npm) { throw 'npm.cmd was not found after Node.js installation.' }
+
+                # In Windows npm's global prefix is also its shim directory.
+                $prefix = & $npm prefix -g
+                if ($LASTEXITCODE -eq 0 -and $prefix -is [string] -and [IO.Path]::IsPathRooted($prefix) -and ($env:Path -split ';') -notcontains $prefix) {
+                    $env:Path += ";$prefix"
+                }
+            } catch {
+                Write-Host "  ! $Title setup could not prepare Node.js/npm: $_" -ForegroundColor Yellow
+                $npm = $null
+            }
+        }
+
+        foreach ($name in $missing) {
+            if (-not $wantInstall) {
+                $status[$name] = $skipReason
+                continue
+            }
+            $component = $Components[$name]
+            if (Find-InstalledCommand -BinaryNames $component.Commands) {
+                $status[$name] = 'already installed'
+                continue
+            }
+            $package = $component.Package
+            try {
+                if (-not $npm) { throw 'Node.js/npm is unavailable.' }
+                # PowerShell may block npm.ps1; use npm.cmd explicitly.
+                Write-Host "==> Installing $Title $name ($package)..." -ForegroundColor Cyan
+                & $npm install -g $package | Out-Host
+                if ($LASTEXITCODE -ne 0) { throw "npm.cmd install exited with code $LASTEXITCODE." }
+
+                if (-not (Find-InstalledCommand -BinaryNames $component.Commands)) {
+                    throw "npm reported success, but the $Title $name command was not found."
+                }
+                $status[$name] = 'installed'
+            } catch {
+                Write-Host "  ! $Title $name setup did not complete: $_" -ForegroundColor Yellow
+                Write-Host "    With Node.js LTS installed, run: npm.cmd install -g $package" -ForegroundColor Yellow
+                $status[$name] = 'failed (see manual steps above)'
+            }
+        }
+
+        if ($status['ACP'] -in @('installed', 'already installed')) {
+            Write-Host "    $NextSteps" -ForegroundColor DarkGray
+        }
+        return "CLI: $($status['CLI']); ACP: $($status['ACP'])"
     }
 
     # Detect an existing FIPS installation (service and/or fipsctl binary).
@@ -737,94 +845,17 @@ try {
         Refresh-SessionPath
     }
 
-    # Step 3c: Optional Claude Code ACP (claude-agent-acp)
-    # Detection first: an existing install is reused without asking.
-    # Otherwise a single opt-in question. Node.js LTS is installed via
-    # winget when missing, and the package via npm.cmd explicitly: the
-    # npm.ps1/npx.ps1 shims are blocked when the PowerShell execution
-    # policy is Restricted, while the .cmd shims are not.
-    Write-Host "==> Checking Claude Code ACP..." -ForegroundColor Cyan
-    $claudeAcpSummary = "not requested"
-    $claudeAcpAlready = Test-ClaudeAgentAcpInstalled
-
-    if ($claudeAcpAlready) {
-        Write-Host "  ✓ Claude Code ACP (claude-agent-acp) is already installed." -ForegroundColor Green
-        $claudeAcpSummary = "already installed"
-    }
-
-    $wantClaudeAcp = $false
-    if ($SkipDeps -eq "1") {
-        Write-Host "  ! Skipping Claude Code ACP download/install (APPWEAVER_SKIP_DEPS=1)." -ForegroundColor Yellow
-        if (-not $claudeAcpAlready) {
-            $claudeAcpSummary = "skipped (APPWEAVER_SKIP_DEPS=1)"
-        }
-    } elseif ($claudeAcpAlready) {
-        $wantClaudeAcp = $false
-    } elseif ($WithClaudeAcpOverride -eq "1") {
-        $wantClaudeAcp = $true
-    } elseif ($WithClaudeAcpOverride -eq "0") {
-        Write-Host "  ! Skipping optional Claude Code ACP install (APPWEAVER_WITH_CLAUDE_ACP=0)." -ForegroundColor Yellow
-    } elseif ([Console]::IsInputRedirected) {
-        Write-Host "  ! Non-interactive session: skipping optional Claude Code ACP install. Set APPWEAVER_WITH_CLAUDE_ACP=1 to install it automatically." -ForegroundColor Yellow
-        $claudeAcpSummary = "not requested (non-interactive)"
-    } else {
-        $claudeAcpAnswer = Read-Host "Do you want to run Claude Code in AppWeaver? [y/N]"
-        $wantClaudeAcp = ($claudeAcpAnswer.Trim() -match '^(y|yes)$')
-        if (-not $wantClaudeAcp) {
-            Write-Host "  ! Skipping optional Claude Code ACP install." -ForegroundColor Yellow
-        }
-    }
-
-    if ($wantClaudeAcp) {
-        try {
-            if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-                Write-Host "==> Installing Node.js LTS runtime via winget..." -ForegroundColor Cyan
-                if (Get-Command winget -ErrorAction SilentlyContinue) {
-                    winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements --silent
-                    if ($LASTEXITCODE -ne 0) {
-                        throw "winget exited with code $LASTEXITCODE while installing Node.js."
-                    }
-                } else {
-                    throw "winget was not found, so Node.js cannot be installed automatically. Install Node.js LTS from https://nodejs.org and rerun this script."
-                }
-                Refresh-SessionPath
-            }
-
-            $npmCmdExe = $null
-            $npmCmdFound = Get-Command npm.cmd -ErrorAction SilentlyContinue
-            if ($npmCmdFound) {
-                $npmCmdExe = $npmCmdFound.Source
-            } elseif ($env:ProgramFiles -and (Test-Path -LiteralPath "$env:ProgramFiles\nodejs\npm.cmd")) {
-                $npmCmdExe = "$env:ProgramFiles\nodejs\npm.cmd"
-            }
-            if (-not $npmCmdExe) {
-                throw "npm.cmd was not found after Node.js installation."
-            }
-
-            Write-Host "==> Installing Claude Code ACP (claude-agent-acp)..." -ForegroundColor Cyan
-            & $npmCmdExe install -g "@agentclientprotocol/claude-agent-acp"
-            if ($LASTEXITCODE -ne 0) {
-                throw "npm install of claude-agent-acp failed with exit code $LASTEXITCODE."
-            }
-            Refresh-SessionPath
-
-            if (Test-ClaudeAgentAcpInstalled) {
-                $claudeAcpSummary = "installed"
-                Write-Host "  ✓ Claude Code ACP installed." -ForegroundColor Green
-            } else {
-                $claudeAcpSummary = "installed (open a new terminal so the command is found)"
-                Write-Host "  ! Claude Code ACP was installed, but 'claude-agent-acp' was not found in this session PATH." -ForegroundColor Yellow
-            }
-            Write-Host "    Sign in with a Claude subscription (claude login) or set ANTHROPIC_API_KEY before using the Claude ACP profile." -ForegroundColor DarkGray
-        } catch {
-            Write-Host "  ! Claude Code ACP setup did not complete: $_" -ForegroundColor Yellow
-            Write-Host "    AppWeaver installation continues without it." -ForegroundColor Yellow
-            Write-Host "    Manual install (PowerShell): winget install --id OpenJS.NodeJS.LTS -e --source winget, then npm.cmd install -g @agentclientprotocol/claude-agent-acp" -ForegroundColor Yellow
-            Write-Host "    Note: use npm.cmd/npx.cmd in PowerShell, or allow scripts for your user: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" -ForegroundColor Yellow
-            $claudeAcpSummary = "failed (see manual steps above)"
-        }
-        Refresh-SessionPath
-    }
+    # Step 3c: Optional coding CLIs and ACP adapters
+    $claudeSummary = Install-OptionalAcp -Title 'Claude Code' -Components ([ordered]@{
+        ACP = @{ Package = '@agentclientprotocol/claude-agent-acp'; Commands = @('claude-agent-acp', 'claude-code-acp') }
+        CLI = @{ Package = '@anthropic-ai/claude-code'; Commands = @('claude') }
+    }) -OverrideName 'APPWEAVER_WITH_CLAUDE_ACP' -OverrideValue $WithClaudeAcpOverride `
+        -NextSteps 'If needed, sign in with claude (claude.cmd for an npm install), then select /bot backend acp claude in AppWeaver.'
+    $codexSummary = Install-OptionalAcp -Title 'Codex' -Components ([ordered]@{
+        ACP = @{ Package = '@agentclientprotocol/codex-acp'; Commands = @('codex-acp') }
+        CLI = @{ Package = '@openai/codex'; Commands = @('codex') }
+    }) -OverrideName 'APPWEAVER_WITH_CODEX_ACP' -OverrideValue $WithCodexAcpOverride `
+        -NextSteps 'If needed, sign in with codex login (codex.cmd login for an npm install), then select /bot backend acp codex in AppWeaver.'
 
     # Step 4: Summary Banner
     $bunVer = try { (bun --version) } catch { "not found" }
@@ -841,7 +872,8 @@ try {
     Write-Host "  Git       : $gitVer"
     Write-Host "  ngit      : $ngitVer"
     Write-Host "  FIPS      : $fipsSummary"
-    Write-Host "  Claude ACP: $claudeAcpSummary"
+    Write-Host "  Claude    : $claudeSummary"
+    Write-Host "  Codex     : $codexSummary"
     Write-Host ""
     Write-Host "To start AppWeaver again later: cd $TargetDir; bun run start" -ForegroundColor DarkGray
     if ($fipsSummary -like 'installed*' -or $fipsSummary -like 'already installed*') {
