@@ -43,7 +43,8 @@ import { WebSocketPromptSession } from './ws-prompt-session';
 export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 5551;
 const BILLBOARD_WIDTH = 80;
-const BILLBOARD_INNER_WIDTH = BILLBOARD_WIDTH - 4;
+// Text width inside the billboard: one leading space, no side borders.
+const BILLBOARD_INNER_WIDTH = BILLBOARD_WIDTH - 1;
 
 export type StartLocalWebServerOptions = {
   prefix: string;
@@ -110,24 +111,6 @@ function terminalLink(url: string, text: string): string {
   return `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
 }
 
-function stripTerminalControls(text: string): string {
-  return text
-    .replace(
-      // eslint-disable-next-line no-control-regex
-      /\x1b\]8;;.*?\x1b\\/g,
-      '',
-    )
-    .replace(
-      // eslint-disable-next-line no-control-regex
-      /\x1b\[[0-9;]*m/g,
-      '',
-    );
-}
-
-function visibleLength(text: string): number {
-  return stripTerminalControls(text).length;
-}
-
 function chunkText(text: string, width: number): string[] {
   const chunks: string[] = [];
 
@@ -171,9 +154,7 @@ function wrapWords(text: string, width: number): string[] {
 }
 
 function billboardLine(text: string): string {
-  const padding = Math.max(0, BILLBOARD_INNER_WIDTH - visibleLength(text));
-
-  return `| ${text}${' '.repeat(padding)} |`;
+  return text.length > 0 ? ` ${text}` : '';
 }
 
 function logBillboard(lines: string[]): void {
@@ -222,18 +203,14 @@ function logSetupUrl({
   const url = setupUrl(origin, setupSecret);
 
   const instructions = masterPubkey
-    ? 'Open setup and authenticate with the configured master Nostr key.'
-    : 'Open setup: Ctrl+Click the link in your terminal.';
+    ? 'Open setup: Copy the URL or Ctrl+Click the link in your terminal that supports it, then authenticate with the configured master Nostr key.'
+    : 'Open setup: Copy the URL or Ctrl+Click the link in your terminal that supports it.';
 
   logBillboard([
     'Setup web',
     ...linkedUrlLines(url),
     '',
     ...wrapWords(instructions, BILLBOARD_INNER_WIDTH),
-    ...wrapWords(
-      'If your terminal does not open links, copy and paste it into your browser.',
-      BILLBOARD_INNER_WIDTH,
-    ),
   ]);
 }
 
