@@ -98,6 +98,11 @@ processes; configuration transitions must not depend on restarting the whole bot
 Source instances stay open until AppWeaver exits; an active count of zero alone
 does not trigger retirement.
 
+On Windows, normal shutdown and timeout cleanup use `taskkill.exe /T /F`
+scoped to the managed OpenCode server's PID. On Unix, `pkill -P` targets the
+server's direct children. If the cleanup utility is missing or fails,
+AppWeaver still tries to stop the managed server directly.
+
 `opencode-sdk.ts` passes `APPWEAVER_PARENT_PID` and installs the standalone
 `appweaver-parent-watchdog.ts` plugin in every managed server, independently of
 intervention hooks and optional system logging. The child checks parent existence

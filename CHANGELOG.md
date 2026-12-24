@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.28.2] - 2026-12-24
+
+- fix: clean up managed OpenCode processes on Windows (97d89035)
+
 ## [v15.28.1] - 2026-12-24
 
-- fix: continue OpenCode port fallback without lsof (aa951498)
+- fix: continue OpenCode port fallback without lsof (7286a29f)
 
 ## [v15.28.0] - 2026-12-24
 

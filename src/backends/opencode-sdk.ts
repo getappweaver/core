@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // ---------------------------------------------------------------------------
@@ -114,28 +114,59 @@ type OpencodeServerProcess = Subprocess<'ignore', 'pipe', 'pipe'>;
 const activeServerProcesses = new Set<OpencodeServerProcess>();
 let exitCleanupRegistered = false;
 
-function stopOpencodeServerProcess(proc: OpencodeServerProcess): void {
-  activeServerProcesses.delete(proc);
-
-  if (proc.exitCode !== null || proc.signalCode !== null) {
+function terminateOpencodeServerProcess(
+  proc: OpencodeServerProcess,
+  signal: 'SIGTERM' | 'SIGKILL',
+): void {
+  if (
+    proc.pid === process.pid ||
+    proc.exitCode !== null ||
+    proc.signalCode !== null
+  ) {
     return;
   }
 
-  if (proc.pid) {
-    spawnSync(['pkill', '-TERM', '-P', String(proc.pid)], {
-      stdin: 'ignore',
-      stdout: 'ignore',
-      stderr: 'ignore',
-    });
+  if (proc.pid > 0) {
+    const isWindows = process.platform === 'win32';
+    const systemRoot = process.env.SystemRoot;
+
+    const taskkill =
+      systemRoot && isAbsolute(systemRoot)
+        ? join(systemRoot, 'System32', 'taskkill.exe')
+        : 'taskkill.exe';
+
+    try {
+      const result = spawnSync(
+        isWindows
+          ? [taskkill, '/PID', String(proc.pid), '/T', '/F']
+          : [
+              'pkill',
+              signal === 'SIGTERM' ? '-TERM' : '-KILL',
+              '-P',
+              String(proc.pid),
+            ],
+        { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 1_000 },
+      );
+
+      // Unlike pkill -P, taskkill /T includes the server itself.
+      if (isWindows && result.success) {
+        return;
+      }
+    } catch (err) {
+      debug(`opencode-sdk: child process cleanup failed: ${errorMessage(err)}`);
+    }
   }
 
   try {
-    proc.kill('SIGTERM');
+    proc.kill(signal);
   } catch (err) {
-    debug(
-      `opencode-sdk: failed to stop server process: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    debug(`opencode-sdk: failed to stop server process: ${errorMessage(err)}`);
   }
+}
+
+function stopOpencodeServerProcess(proc: OpencodeServerProcess): void {
+  activeServerProcesses.delete(proc);
+  terminateOpencodeServerProcess(proc, 'SIGTERM');
 }
 
 function ensureProcessExitCleanupRegistered(): void {
@@ -913,19 +944,7 @@ async function createLocalOpencodeSdk(
             proc.exited.then(() => undefined),
             new Promise<never>((_, reject) => {
               timeout = setTimeout(() => {
-                if (proc.pid) {
-                  spawnSync(['pkill', '-KILL', '-P', String(proc.pid)], {
-                    stdin: 'ignore',
-                    stdout: 'ignore',
-                    stderr: 'ignore',
-                  });
-                }
-
-                try {
-                  proc.kill('SIGKILL');
-                } catch {
-                  // Ignore if already exited.
-                }
+                terminateOpencodeServerProcess(proc, 'SIGKILL');
 
                 reject(
                   new Error(
