@@ -1,4 +1,5 @@
 import type { JSX } from 'solid-js';
+import { supportChatPath } from '@web/src/nip29/support-room';
 
 export function DocsIcon(props?: { class?: string }): JSX.Element {
   return (
@@ -113,7 +114,10 @@ export function SiteFooter(): JSX.Element {
   return (
     <footer class="site-footer">
       <div class="site-footer-brand">AppWeaver</div>
-      <nav class="site-footer-links" aria-label="AppWeaver social links">
+      <nav class="site-footer-links" aria-label="AppWeaver links">
+        <a id="support" href={supportChatPath} target="_blank" rel="noopener noreferrer">
+          <span>Support</span>
+        </a>
         <a href="/docs/">
           <DocsIcon />
           <span>Docs</span>

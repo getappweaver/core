@@ -77,3 +77,5 @@ reach more apps; that swipe scrolls the row rather than closing the dock.
 
 See the [Android Companion development guide](DEVELOPMENT.md) for build,
 release, and transport diagnostics.
+**Support chat:** In the Companion, choose **Profile → Support** to open the
+public Nostr support room in Android’s system browser.

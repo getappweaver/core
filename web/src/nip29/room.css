@@ -1,0 +1,391 @@
+.nip29-room {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.nip29-room-details > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 1.35em;
+  font-weight: 700;
+}
+
+.nip29-room-header {
+  position: relative;
+  padding-inline-end: 2.5rem;
+}
+
+.nip29-profile {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+  max-width: 100%;
+}
+
+.nip29-profile > summary {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-inline-start: auto;
+  list-style: none;
+  background: var(--color-panel);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.nip29-profile > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nip29-profile > summary:is(:hover, :focus-visible),
+.nip29-profile[open] > summary {
+  color: var(--color-accent);
+}
+
+.nip29-profile-indicator.is-signed-in {
+  position: absolute;
+  inset-block-end: 0.3rem;
+  inset-inline-end: 0.3rem;
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.nip29-profile-items {
+  width: min(16rem, 100cqw);
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-size: 0.85em;
+}
+
+.nip29-profile-items > p,
+.nip29-profile-identity {
+  padding: 0.35rem 0.55rem;
+  color: var(--color-text-muted);
+}
+
+.nip29-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nip29-profile-items > button {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nip29-profile-items > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nip29-profile-items > button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--color-bg);
+  color: var(--color-accent);
+}
+
+.nip29-room-details > summary::marker,
+.nip29-connection {
+  color: var(--color-text-muted);
+  font-size: 0.85em;
+}
+
+.nip29-room-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 6rem;
+}
+
+.nip29-members {
+  display: none;
+  max-height: 45vh;
+  min-width: 0;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--color-border);
+  padding-inline-start: 0.75rem;
+}
+
+@container (min-width: 42rem) {
+  .nip29-room-body {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 25%);
+    gap: 0.75rem;
+  }
+
+  .nip29-members {
+    display: block;
+  }
+}
+
+.nip29-members h3 {
+  font: inherit;
+  font-weight: 700;
+  margin: 0 0 0.4rem;
+}
+
+.nip29-members .nip29-member-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.nip29-member-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.nip29-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  margin-block: 0.35rem;
+  font-size: 0.85em;
+}
+
+.nip29-member-list:has(li) + .nip29-members-empty {
+  display: none;
+}
+
+.nip29-active {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.nip29-room p {
+  margin-block: 0.35rem;
+}
+
+.nip29-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin-block: 0.25rem;
+}
+
+.nip29-room .nip29-actions > input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.nip29-room .web-button {
+  box-shadow: none;
+  padding-block: 0.25rem;
+}
+
+.nip29-room .web-button:active {
+  box-shadow: none;
+  transform: none;
+}
+
+.nip29-reference > code {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 36rem);
+  color: var(--color-text-muted);
+  font-size: 0.85em;
+}
+
+.nip29-timeline {
+  min-height: 6rem;
+  max-height: 45vh;
+  overflow-y: auto;
+  border-block: 1px solid var(--color-border, currentColor);
+}
+
+.nip29-message {
+  padding: 0.35rem 0;
+}
+
+@media (pointer: coarse) {
+  .nip29-message {
+    -webkit-touch-callout: none;
+  }
+}
+
+.nip29-message-trigger {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 0 0.4rem;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.nip29-message-trigger:hover,
+.nip29-message-trigger[aria-expanded='true'] {
+  color: var(--color-accent);
+  background: var(--color-panel);
+}
+
+.nip29-message-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: min(11rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 1rem);
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85em;
+}
+
+.nip29-message-menu button {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nip29-message-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nip29-message-menu button:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--color-bg);
+  color: var(--color-accent);
+}
+
+.nip29-quick-reactions {
+  display: flex;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.nip29-quick-reactions button {
+  text-align: center;
+}
+
+.nip29-message p {
+  white-space: pre-wrap;
+}
+
+.nip29-quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  width: 100%;
+  margin: 0.25rem 0;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-inline-start: 2px solid var(--color-accent);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  text-align: start;
+  font: inherit;
+  font-size: 0.85em;
+}
+
+.nip29-quote-link {
+  cursor: pointer;
+}
+
+.nip29-quote-link:hover {
+  background: var(--color-panel);
+}
+
+.nip29-message:focus {
+  outline: none;
+}
+
+.nip29-quote-link:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.nip29-quote .nip29-avatar {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+}
+
+.nip29-quote-text {
+  flex: 1 0 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nip29-message time {
+  font-size: 0.8em;
+  color: var(--color-text-muted);
+  margin-inline-start: auto;
+}
+
+.nip29-day {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.8em;
+}
+
+.nip29-day::before,
+.nip29-day::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--color-border);
+}
+
+.nip29-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.nip29-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  object-fit: cover;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 0.7em;
+}
+
+.nip29-author-name {
+  font-weight: 600;
+}
+
+.nip29-admin {
+  color: var(--color-accent);
+  border: 1px solid currentColor;
+  padding: 0 0.3em;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

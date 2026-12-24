@@ -5,8 +5,14 @@
 // Hydrates from localStorage synchronously on first render (before child effects).
 // ---------------------------------------------------------------------------
 
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import type { EventTemplate } from 'nostr-tools';
-import { finalizeEvent, getPublicKey, nip44 } from 'nostr-tools';
+import {
+  finalizeEvent,
+  generateSecretKey,
+  getPublicKey,
+  nip44,
+} from 'nostr-tools';
 import { decrypt } from 'nostr-tools/nip49';
 import type { Accessor, JSX } from 'solid-js';
 import {
@@ -61,6 +67,7 @@ declare global {
 }
 
 const NIP49_UNLOCK_MS = 86_400_000;
+const ANONYMOUS_KEY_STORAGE = 'appweaver:landing:anonymous-key';
 
 const DEMO_PUBKEY =
   'demoappweaverpubkey0000000000000000000000000000000000000000';
@@ -151,6 +158,11 @@ type SignEventOptions = {
 export type NostrAuthContextValue = {
   authState: Accessor<AuthState>;
   connect: (args: ConnectArgs) => void;
+  connectAnonymous: () => string;
+  restoreAnonymous: () => string | null;
+  signAnonymousEvent: (
+    event: EventTemplate,
+  ) => Promise<SignedNostrEvent | null>;
   disconnect: () => void;
   logout: () => void;
   unlockNip49: (password: string) => Promise<void>;
@@ -241,6 +253,66 @@ type NostrAuthProviderProps = {
 
 export function NostrAuthProvider(props: NostrAuthProviderProps): JSX.Element {
   const mode = () => props.mode ?? 'app';
+  // This identity is opt-in and independent of the connected account.
+  let anonymousKey: Uint8Array | null = null;
+
+  function restoreAnonymous(): string | null {
+    if (mode() !== 'landing') {
+      return null;
+    }
+
+    try {
+      if (anonymousKey) {
+        return getPublicKey(anonymousKey);
+      }
+
+      const stored = localStorage.getItem(ANONYMOUS_KEY_STORAGE);
+
+      if (stored === null) {
+        return null;
+      }
+
+      const key = hexToBytes(stored);
+      const pubkey = getPublicKey(key);
+      anonymousKey = key;
+
+      return pubkey;
+    } catch {
+      return null;
+    }
+  }
+
+  function connectAnonymous(): string {
+    if (mode() !== 'landing') {
+      throw new Error(
+        'Anonymous signing is only available on the landing site.',
+      );
+    }
+
+    if (!anonymousKey) {
+      const stored = localStorage.getItem(ANONYMOUS_KEY_STORAGE);
+      const key = stored === null ? generateSecretKey() : hexToBytes(stored);
+      const pubkey = getPublicKey(key);
+
+      if (stored === null) {
+        localStorage.setItem(ANONYMOUS_KEY_STORAGE, bytesToHex(key));
+      }
+
+      anonymousKey = key;
+
+      return pubkey;
+    }
+
+    return getPublicKey(anonymousKey);
+  }
+
+  async function signAnonymousEvent(
+    event: EventTemplate,
+  ): Promise<SignedNostrEvent | null> {
+    return mode() === 'landing' && anonymousKey
+      ? finalizeEvent(event, anonymousKey)
+      : null;
+  }
 
   const [authState, setAuthState] = createSignal<AuthState>(
     readInitialAuthState(),
@@ -739,6 +811,9 @@ export function NostrAuthProvider(props: NostrAuthProviderProps): JSX.Element {
   const value: NostrAuthContextValue = {
     authState,
     connect,
+    connectAnonymous,
+    restoreAnonymous,
+    signAnonymousEvent,
     disconnect,
     logout,
     unlockNip49,

@@ -104,6 +104,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, 'index.html'),
         android: resolve(import.meta.dirname, 'android/index.html'),
         install: resolve(import.meta.dirname, 'install/index.html'),
+        chat: resolve(import.meta.dirname, 'chat/index.html'),
       },
     },
   },

@@ -19,6 +19,22 @@ The `/install/` page reuses the homepage's platform-specific install commands
 and links to the [pairing guide](../android/README.md). Terminal install commands
 use `/install.sh` or `/install.ps1`.
 
+The homepage's **More** section embeds the public support chat above the
+roadmap. The **Support** link also opens `/chat/?nip29=relay.getappweaver.com%27ofleablukoy`
+in a new tab. That page displays one room from a `<relay-host>'<group-id>`
+reference and can be read without signing in. To join and post publicly, use an
+existing Nostr signer or an anonymous guest key saved in this browser’s local
+storage. Refreshing restores the guest identity without sending a join request.
+Replies show a preview of the original message when it’s available in the room.
+Right-click, long-press, or use a message’s **⋯** button for quick reactions,
+replies, and copy actions.
+Use the profile button to connect, join, leave, or log out. Logging out keeps
+the guest key available for next time and does not leave the room.
+On wider layouts, the Members panel shows the relay roster and marks members who
+posted in the last ten minutes as recently active.
+The AppWeaver instance reuses the same room UI with its signed-in
+account; opening or closing the UI does not change room membership.
+
 ## Plugin-owned content
 
 Each registered local plugin exports `landingPage` from its root `landing.ts`.

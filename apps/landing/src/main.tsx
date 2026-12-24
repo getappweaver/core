@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import { NostrAuthProvider } from '@web/src/contexts/NostrAuthContext';
+import { supportRoom } from '@web/src/nip29/support-room';
 
 import { androidCompanionLink } from './android-companion-link';
 import { AppWeaverInstallBlock } from './appweaver-install-block';
@@ -16,6 +17,7 @@ import {
   routeSlugForPath,
 } from './plugin-pages';
 import { landingFeatures } from './landing-features';
+import { LandingRoom } from './landing-room';
 import { RoadmapPanel, appWeaverRoadmapTarget } from './roadmap-panel';
 import { SiteFooter } from './site-footer';
 
@@ -209,8 +211,32 @@ function OfficialAppsSection() {
 }
 
 function MoreSection() {
+  const [visible, setVisible] = createSignal(false);
+  let supportSection: HTMLElement | undefined;
+
+  onMount(() => {
+    if (!supportSection || !('IntersectionObserver' in window)) {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setVisible(true);
+      observer.disconnect();
+    });
+    observer.observe(supportSection);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <div class="more-section-stack">
+      <section class="landing-room-embed" ref={supportSection} aria-labelledby="landing-support-title">
+        <h2 class="section-title" id="landing-support-title">Support chat</h2>
+        <Show when={visible()}>
+          <LandingRoom room={supportRoom} />
+        </Show>
+      </section>
       <RoadmapPanel
         title="Core Roadmap"
         boardKey="core"

@@ -29,9 +29,6 @@ import {
   verifiedNip05AuthorIdentity,
 } from '@src/nostr/author-identity';
 import { WebNodeShadowRoot } from '@web/src/components/WebNodeShadowRoot';
-import { ConnectModal } from '@web/src/components/ConnectModal';
-import { UnlockModal } from '@web/src/components/UnlockModal';
-import { useNostrAuth } from '@web/src/contexts/NostrAuthContext';
 import { handleRoadmapCommentIssue } from '@web/src/roadmap/commentIssue';
 import { handleRoadmapCreateIssue } from '@web/src/roadmap/createIssue';
 import { handleRoadmapLightningZap } from '@web/src/roadmap/lightningZap';
@@ -45,6 +42,7 @@ import {
   loadRoadmapSnapshot,
   type RoadmapTarget,
 } from '@src/roadmap';
+import { useLandingSigner } from './landing-signer';
 
 const DEFAULT_ROADMAP_LNURLP_DEV =
   'https://getappweaver.com/.well-known/lnurlp/donations_test';
@@ -88,11 +86,6 @@ export function appWeaverRoadmapTarget(repoId: string): RoadmapTarget {
   };
 }
 
-type SignEventOptions = {
-  title: string | null;
-  allowedPubkeys?: string[] | null;
-};
-
 type ReloadOptions = {
   showLoading: boolean;
 };
@@ -131,7 +124,7 @@ function logRoadmapDebug(label: string, details: Record<string, unknown>): void 
 }
 
 export function RoadmapPanel(props: RoadmapPanelProps): JSX.Element {
-  const auth = useNostrAuth();
+  const { auth, signEvent: signEventForLanding, Dialogs } = useLandingSigner();
   const targetRelays = uniqueRoadmapRelays(props.target.relayHints);
   const [activeRelays, setActiveRelays] = createSignal<string[]>(targetRelays);
   const relay = createMemo(() => activeRelays()[0] ?? targetRelays[0] ?? '');
@@ -148,8 +141,6 @@ export function RoadmapPanel(props: RoadmapPanelProps): JSX.Element {
   const [paymentLoading, setPaymentLoading] = createSignal(false);
   const [paymentInvoice, setPaymentInvoice] = createSignal<RoadmapZapInvoice | null>(null);
   const [invoiceCopyError, setInvoiceCopyError] = createSignal(false);
-  const [connectModalOpen, setConnectModalOpen] = createSignal(false);
-  const [unlockModalOpen, setUnlockModalOpen] = createSignal(false);
   const [authorIdentities, setAuthorIdentities] = createSignal<
     Map<string, AuthorIdentity>
   >(new Map());
@@ -158,79 +149,11 @@ export function RoadmapPanel(props: RoadmapPanelProps): JSX.Element {
   );
   const [zapReceiptPubkeysByProjectAddress, setZapReceiptPubkeysByProjectAddress] =
     createSignal<Map<string, Set<string>>>(new Map());
-  let authWaiter: ((connected: boolean) => void) | null = null;
   let mounted = true;
 
   onCleanup(() => {
     mounted = false;
   });
-
-  createEffect(() => {
-    if (auth.authState().status !== 'connected' || authWaiter === null) {
-      return;
-    }
-
-    const resolve = authWaiter;
-    authWaiter = null;
-    setConnectModalOpen(false);
-    setUnlockModalOpen(false);
-    resolve(true);
-  });
-
-  function closeConnectModal(): void {
-    setConnectModalOpen(false);
-
-    if (authWaiter !== null) {
-      const resolve = authWaiter;
-      authWaiter = null;
-      resolve(false);
-    }
-  }
-
-  function closeUnlockModal(): void {
-    setUnlockModalOpen(false);
-
-    if (authWaiter !== null) {
-      const resolve = authWaiter;
-      authWaiter = null;
-      resolve(false);
-    }
-  }
-
-  function waitForSigner(mode: 'connect' | 'unlock'): Promise<boolean> {
-    return new Promise((resolve) => {
-      authWaiter = resolve;
-
-      if (mode === 'connect') {
-        setConnectModalOpen(true);
-      } else {
-        setUnlockModalOpen(true);
-      }
-    });
-  }
-
-  async function signEventForLanding(
-    event: EventTemplate,
-    options?: SignEventOptions,
-  ): Promise<NostrEvent | null> {
-    const state = auth.authState();
-
-    if (state.status === 'disconnected') {
-      const connected = await waitForSigner('connect');
-
-      if (!connected) {
-        return null;
-      }
-    } else if (state.status === 'locked') {
-      const connected = await waitForSigner('unlock');
-
-      if (!connected) {
-        return null;
-      }
-    }
-
-    return auth.signEvent(event, options);
-  }
 
   function currentUserPubkey(): string | null {
     const state = auth.authState();
@@ -882,12 +805,7 @@ export function RoadmapPanel(props: RoadmapPanelProps): JSX.Element {
           </div>
         </div>
       </Show>
-      <Show when={connectModalOpen()}>
-        <ConnectModal auth={auth} onClose={closeConnectModal} />
-      </Show>
-      <Show when={unlockModalOpen() && auth.authState().status === 'locked'}>
-        <UnlockModal auth={auth} onClose={closeUnlockModal} />
-      </Show>
+      <Dialogs />
     </section>
   );
 }

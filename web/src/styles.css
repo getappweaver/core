@@ -4519,3 +4519,6 @@ button.composer-chip.composer-chip--model-override {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.support-chat-modal {
+  width: min(52rem, 100%);
+}

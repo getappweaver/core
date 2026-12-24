@@ -86,6 +86,8 @@ import {
   type TaskbarWidget,
 } from './layout/SingletonDock';
 import { resolveWidgetIconUrl } from './layout/widgetIcons';
+import { supportChatPath } from './nip29/support-room';
+import { SupportChatModal } from './nip29/SupportChatModal';
 import { PaletteView } from './palette/PaletteView';
 import { usePalette } from './palette/usePalette';
 import { PaymentModal } from './payments/PaymentModal';
@@ -382,6 +384,7 @@ function AppInner(): JSX.Element {
 
   const [headerMenusOpen, setHeaderMenusOpen] = createSignal(false);
   const [androidAppOpen, setAndroidAppOpen] = createSignal(false);
+  const [supportOpen, setSupportOpen] = createSignal(false);
   const [fipsCardOpen, setFipsCardOpen] = createSignal(isAndroidCompanion);
 
   const [nostrSearchRelaysOpen, setNostrSearchRelaysOpen] = createSignal(false);
@@ -4021,6 +4024,17 @@ function AppInner(): JSX.Element {
             onOpenFipsConnection={
               isAndroidCompanion ? () => setFipsCardOpen(true) : undefined
             }
+            onOpenSupport={() => {
+              if (isAndroidCompanion) {
+                window.open(
+                  `https://getappweaver.com${supportChatPath}`,
+                  '_blank',
+                  'noopener,noreferrer',
+                );
+              } else {
+                setSupportOpen(true);
+              }
+            }}
             onOpenLayoutSettings={
               !isAndroidCompanion && desktopLayoutEnabled()
                 ? openLayoutSettings
@@ -4354,6 +4368,12 @@ function AppInner(): JSX.Element {
         }
         onChooseSubcommand={(subcommand) => void chooseSubcommand(subcommand)}
       />
+      <Show when={supportOpen()}>
+        <SupportChatModal
+          close={() => setSupportOpen(false)}
+          connect={isWebDemoMode() ? null : handleConnectMenuClick}
+        />
+      </Show>
       <ConnectOverlays auth={auth} connect={connect} />
       <ChromeOverlay
         chrome={chrome}
