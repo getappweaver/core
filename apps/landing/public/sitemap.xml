@@ -446,6 +446,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/plugins/file/commands/export/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/plugins/file/commands/help/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -462,6 +467,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/plugins/file/commands/history/renderers/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/file/commands/import/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -901,6 +911,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/antigravity-acp-design/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/branding/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -936,6 +951,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/core/notifications/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/core/peer-capabilities-implementation-plan/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -967,6 +987,16 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/core/runtime-preparation/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/session-linked-drafts-implementation-plan/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/core/session-linked-drafts/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1196,6 +1226,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://getappweaver.com/docs/plugins/file/commands/export/readme/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://getappweaver.com/docs/plugins/file/commands/help/readme/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
@@ -1212,6 +1247,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/plugins/file/commands/history/renderers/readme/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/file/commands/import/readme/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
@@ -1322,6 +1362,11 @@
   </url>
   <url>
     <loc>https://getappweaver.com/docs/plugins/file/architecture/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://getappweaver.com/docs/plugins/file/upload-download-implementation-plan/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

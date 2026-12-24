@@ -489,7 +489,7 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
   [Zapstore](https://zapstore.dev/apps/org.appweaver.android) and confirm the
   claimed listing is discoverable (0.1.21, version code 22).
 - [x] Add Companion-specific listing text and pairing instructions to
-  [`zapstore.yaml`](../../zapstore.yaml).
+  the repository-root `zapstore.yaml`.
 - [x] Verify the Companion summary and FIPS pairing instructions appear in the
   live Zapstore page after publishing with the existing 0.1.21 APK. The page
   also still contains Zapstore's older generated summary.

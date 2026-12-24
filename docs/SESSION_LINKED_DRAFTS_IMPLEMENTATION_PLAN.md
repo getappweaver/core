@@ -31,6 +31,7 @@
 - [x] #519: Wrap the new-session initial prompt with attachment instructions (Todo ID/title/description, mode rules, and a direction to use the todo skill) at the **Create and start session** launch. Targeted lint passed.
 - [x] Auto-detach a session when its attached Todo is marked done, freeing the session and subtree for reuse. Also remove the unused `cancelled` status (zero rows in the live DB; no UI path set it). Targeted lint passed.
 - [x] #554: Add **Review completion and deletion** with review-only root edits, direct subtask work, and non-blocking drafts. An in-memory check verified migration of existing attachments, overlap protection, and direct-versus-draft routing.
+- [x] #575: Recommend and preselect **Review completion and deletion** in all session attachment forms, retaining saved modes for existing attachments.
 - [x] Verify the new mode in the authenticated dialog and live Todo tools: user selected the mode, subtask #558 was created directly, and requesting Done returned review draft #20. A subsequent list showed #558 as Done.
 - [ ] Record immutable draft origin and linked item, separately from the legacy draft-review grouping ID.
 - [ ] Wire **Wait for review**, **Keep working**, and **Allow status updates** across agent mutations. Add a safe representation for references to proposed subtasks. Enforce that direct writes are limited to attributed status-only updates within the approved assignment subtree.
