@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.25.3] - 2026-12-24
+
+- fix: auto-install git on windows and raise PWA precache limit (492d9106)
+
 ## [v15.25.2] - 2026-12-22
 
-- docs: document core and plugin release coordination (95100d04)
+- docs: document core and plugin release coordination (7cf30748)
 
 ## [v15.25.1] - 2026-12-22
 

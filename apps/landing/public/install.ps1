@@ -25,6 +25,9 @@ function Install-AppWeaver {
         if ($env:LOCALAPPDATA -and (Test-Path "$env:LOCALAPPDATA\Programs\ngit")) {
             $env:Path = "$env:LOCALAPPDATA\Programs\ngit;$env:Path"
         }
+        if ($env:ProgramFiles -and (Test-Path "$env:ProgramFiles\Git\cmd")) {
+            $env:Path = "$env:ProgramFiles\Git\cmd;$env:Path"
+        }
     }
 
     Refresh-SessionPath
@@ -36,6 +39,25 @@ function Install-AppWeaver {
     # Step 1: Pre-requisite checks (Git)
     Write-Host "==> Checking essential tools..." -ForegroundColor Cyan
 
+    $gitWasMissing = -not (Get-Command git -ErrorAction SilentlyContinue)
+
+    if ($gitWasMissing) {
+        Write-Host "  ! Git not found. Attempting automatic installation via winget..." -ForegroundColor Yellow
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            try {
+                winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements --silent
+                if ($LASTEXITCODE -ne 0) {
+                    throw "winget exited with code $LASTEXITCODE"
+                }
+            } catch {
+                Write-Host "  ! Automatic Git installation via winget failed: $_" -ForegroundColor Yellow
+            }
+            Refresh-SessionPath
+        } else {
+            Write-Host "  ! 'winget' was not found, so Git cannot be installed automatically." -ForegroundColor Yellow
+        }
+    }
+
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
         Write-Host "Error: 'git' is required to install AppWeaver." -ForegroundColor Red
         Write-Host "Please install Git and rerun this script." -ForegroundColor Yellow
@@ -43,7 +65,11 @@ function Install-AppWeaver {
         Write-Host "  Or download from: https://git-scm.com/download/win" -ForegroundColor Yellow
         throw "'git' is required to install AppWeaver."
     }
-    Write-Host "  ✓ Git detected." -ForegroundColor Green
+    if ($gitWasMissing) {
+        Write-Host "  ✓ Git installed successfully." -ForegroundColor Green
+    } else {
+        Write-Host "  ✓ Git detected." -ForegroundColor Green
+    }
 
     # Step 2: Auto-install Dependencies (Bun, OpenCode, ngit)
     if ($SkipDeps -eq "1") {

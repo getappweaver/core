@@ -74,6 +74,8 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+        // Never fail the runtime web build over Workbox's 2 MiB precache limit.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       devOptions: {
         enabled: true,
@@ -119,5 +121,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Keep the app entry under Workbox's 2 MiB per-file precache limit.
+        manualChunks(id) {
+          if (id.includes('/node_modules/highlight.js/lib/')) return 'highlight';
+        },
+      },
+    },
   },
 });
