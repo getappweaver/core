@@ -30,7 +30,7 @@ export type DockedWidgetCard = {
 
 type SingletonDockProps = {
   overlay: { open: boolean; close: () => void } | null;
-  taskbarWidgets: Accessor<TaskbarWidget[]>;
+  dockButtonWidgets: Accessor<TaskbarWidget[]>;
   dockedWidgetCards: Accessor<DockedWidgetCard[]>;
   taskbarSingletonByKey: Accessor<Record<string, SingletonWidgetEntry>>;
   expandedDockWidgetKeys: Accessor<string[]>;
@@ -146,7 +146,7 @@ export function SingletonDock(props: SingletonDockProps): JSX.Element {
             role="toolbar"
             aria-label="Apps"
           >
-            <For each={props.taskbarWidgets()}>
+            <For each={props.dockButtonWidgets()}>
               {(widget) => {
                 const key = () =>
                   props.taskbarDockKey(widget.command, widget.subcommand);

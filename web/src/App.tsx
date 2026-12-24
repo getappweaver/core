@@ -1205,6 +1205,15 @@ function AppInner(): JSX.Element {
     return out.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
   });
 
+  // Roadmap stays runnable and dock-routed, but its icon is not shown in
+  // the widget dock buttons strip.
+  const dockButtonWidgets = createMemo<TaskbarWidget[]>(() =>
+    taskbarWidgets().filter(
+      (widget) =>
+        !(widget.command === 'roadmap' && widget.subcommand === 'list'),
+    ),
+  );
+
   function tokenMatches(value: string | undefined, token: string): boolean {
     return value?.toLowerCase() === token.toLowerCase();
   }
@@ -3913,7 +3922,7 @@ function AppInner(): JSX.Element {
                 ? { open: companionDockOpen(), close: closeCompanionDock }
                 : null
             }
-            taskbarWidgets={taskbarWidgets}
+            dockButtonWidgets={dockButtonWidgets}
             dockedWidgetCards={dockedWidgetCards}
             taskbarSingletonByKey={taskbarSingletonByKey}
             expandedDockWidgetKeys={expandedDockWidgetKeys}
