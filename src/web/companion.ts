@@ -39,6 +39,7 @@ import {
 } from './companion-ui';
 import { webFragmentId } from './fragment-protocol';
 import { serveWebFragment } from './fragments';
+import { synthesizeNativePiper } from './native-tts';
 import { verifyNip98Authorization } from './nip98-verify';
 import {
   WEB_TRANSFER_DEFAULT_MAX_UPLOAD_BYTES,
@@ -51,6 +52,8 @@ import type { WebSocketData } from './ws';
 const KEY = 'web_companion_device_v1';
 const ROOT = '/api/companion/';
 const MAX_SMALL_COMPANION_BODY_BYTES = 4096;
+const MAX_PIPER_BODY_BYTES = 128 * 1024;
+const MAX_PIPER_AUDIO_BYTES = 8 * 1024 * 1024;
 
 const MAX_COMPANION_UPLOAD_BODY_BYTES =
   WEB_TRANSFER_DEFAULT_MAX_UPLOAD_BYTES + 1024 * 1024;
@@ -291,6 +294,7 @@ export function startCompanion({
   root,
 }: CompanionProps) {
   let building = false;
+  let activePiperRequests = 0;
   const canBuild = existsSync(join(root, 'scripts/build-companion-ui.ts'));
   const canRestart = process.env.APPWEAVER_WATCH_CHILD === '1';
   let servedUi = ui;
@@ -445,6 +449,10 @@ export function startCompanion({
       fetch: async (req, server) => {
         const url = new URL(req.url);
         const target = url.pathname + url.search;
+
+        const piperRequest =
+          req.method === 'POST' && target === `${ROOT}piper/v1`;
+
         const fragmentId = webFragmentId(target);
 
         const downloadTransferId =
@@ -576,6 +584,7 @@ export function startCompanion({
           !phoneStatus &&
           !phoneBuild &&
           !phoneRestart &&
+          !piperRequest &&
           !uploadTransferId &&
           (req.method !== 'GET' ||
             (target !== '/ws' &&
@@ -607,6 +616,57 @@ export function startCompanion({
         }
 
         challenges.delete(nonce);
+
+        if (piperRequest) {
+          if (activePiperRequests >= 4) {
+            return response(429, {
+              error: 'Piper is busy. Try again shortly.',
+            });
+          }
+
+          activePiperRequests++;
+          server.timeout(req, 90);
+
+          try {
+            const payload = await readSmallJsonBody(req, MAX_PIPER_BODY_BYTES);
+
+            const text =
+              payload && typeof payload === 'object' && 'text' in payload
+                ? payload.text
+                : null;
+
+            if (
+              typeof text !== 'string' ||
+              !text.trim() ||
+              text.length > 20_000
+            ) {
+              return response(400, { error: 'Invalid Piper speech text.' });
+            }
+
+            const audio = await synthesizeNativePiper({
+              dmBotRoot: root,
+              text,
+              lengthScale: 1.2,
+            });
+
+            if (audio.size > MAX_PIPER_AUDIO_BYTES) {
+              return response(413, { error: 'Piper audio is too large.' });
+            }
+
+            return new Response(audio, {
+              headers: {
+                'Content-Type': 'audio/wav',
+                'Cache-Control': 'no-store',
+              },
+            });
+          } catch {
+            return response(503, {
+              error: 'Piper synthesis failed. Check Piper setup on the host.',
+            });
+          } finally {
+            activePiperRequests--;
+          }
+        }
 
         if (phoneStatus) {
           return response(200, uiStatus());

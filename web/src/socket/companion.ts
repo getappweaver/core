@@ -17,6 +17,8 @@ const [companionTransferBridge, setCompanionTransferBridge] =
   createSignal(false);
 
 export { companionTransferBridge };
+const [companionPiperBridge, setCompanionPiperBridge] = createSignal(false);
+export { companionPiperBridge };
 const [companionIconRevision, setCompanionIconRevision] = createSignal('');
 export { companionIconRevision };
 export const isAndroidCompanion = Boolean(
@@ -177,6 +179,10 @@ if (isAndroidCompanion) {
 
       if (type === 'transfer_bridge') {
         setCompanionTransferBridge(data === '1');
+      }
+
+      if (type === 'piper_bridge') {
+        setCompanionPiperBridge(data === '1');
       }
 
       if (type === 'transfer_pasted') {
@@ -446,6 +452,36 @@ type CompanionPrepareMediaProps = {
   cacheKey: string;
 };
 
+export async function prepareCompanionPiper(
+  text: string,
+  signal: AbortSignal | null,
+): Promise<{
+  src: string;
+  release: () => void;
+}> {
+  if (!companionPiperBridge()) {
+    throw new Error('A newer Android Companion APK is required for Piper.');
+  }
+
+  const data = await callCompanionBridge<{ src?: string; error?: string }>({
+    request: { type: 'piper_generate', text },
+    timeoutMs: 180_000,
+    cancellation: signal ? { signal, type: 'piper_cancel' } : undefined,
+  });
+
+  const key = /^\/media\/([a-f0-9]{64})$/.exec(data.src ?? '')?.[1];
+
+  if (data.error || !data.src || !key) {
+    throw new Error(data.error ?? 'Invalid Piper audio response.');
+  }
+
+  return {
+    src: data.src,
+    release: () =>
+      port?.postMessage(JSON.stringify({ type: 'piper_release', key })),
+  };
+}
+
 /**
  * Downloads the transfer into the native media cache (buffer-first, resilient
  * to imperfect FIPS connectivity) and returns a same-origin `/media/<hash>`
@@ -581,11 +617,13 @@ export async function uploadCompanionTransfer({
 type CallCompanionBridgeProps = {
   request: Record<string, unknown>;
   timeoutMs: number;
+  cancellation?: { signal: AbortSignal; type: string };
 };
 
 function callCompanionBridge<T>({
   request,
   timeoutMs,
+  cancellation,
 }: CallCompanionBridgeProps): Promise<T> {
   const channel = port;
 
@@ -596,12 +634,25 @@ function callCompanionBridge<T>({
   const id = ++nextId;
 
   return new Promise((resolve, reject) => {
+    function cancel() {
+      if (cancellation) {
+        channel?.postMessage(JSON.stringify({ type: cancellation.type, id }));
+      }
+    }
+
+    function abort() {
+      cleanup();
+      cancel();
+      reject(cancellation?.signal.reason);
+    }
+
     function cleanup() {
       if (timeout !== null) {
         window.clearTimeout(timeout);
       }
 
       channel?.removeEventListener('message', receive);
+      cancellation?.signal.removeEventListener('abort', abort);
     }
 
     function receive(event: MessageEvent<string>) {
@@ -624,16 +675,19 @@ function callCompanionBridge<T>({
       }
     }
 
+    cancellation?.signal.throwIfAborted();
 
     const timeout =
       timeoutMs > 0
         ? window.setTimeout(() => {
             cleanup();
+            cancel();
             reject(new Error('Companion request timed out'));
           }, timeoutMs)
         : null;
 
     channel.addEventListener('message', receive);
+    cancellation?.signal.addEventListener('abort', abort, { once: true });
     channel.postMessage(JSON.stringify({ ...request, id }));
   });
 }

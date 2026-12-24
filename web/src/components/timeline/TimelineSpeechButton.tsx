@@ -97,7 +97,7 @@ export function TimelineSpeechButton(props: TimelineSpeechButtonProps) {
 
   const stop = (): void => {
     speechRunId += 1;
-    window.speechSynthesis.cancel();
+    window.speechSynthesis?.cancel();
     stopPiperTts();
     piperActive = false;
     utterance = null;

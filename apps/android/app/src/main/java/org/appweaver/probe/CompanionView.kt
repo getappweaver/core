@@ -70,8 +70,11 @@ internal class CompanionView(
     private var hostUiMessage = ""
     private val iconIo = Executors.newSingleThreadExecutor()
     private val fragmentIo = Executors.newFixedThreadPool(MAX_FRAGMENT_REQUESTS)
-    private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, FragmentRead>()
+    private val fragmentReads = mutableMapOf<Pair<WebMessagePort, Long>, TrackedRead>()
     private val transferIo = Executors.newFixedThreadPool(2)
+    private val piperIo = Executors.newFixedThreadPool(2)
+    private val piperReads = mutableMapOf<Pair<WebMessagePort, Long>, TrackedRead>()
+    private val piperAudio = LinkedHashMap<String, ByteArray>()
     private val pickedFiles = LinkedHashMap<String, List<CompanionTransfers.PickedFile>>()
     private var pendingPick: Pair<WebMessagePort, Long>? = null
     private var pendingDownload: PendingDownload? = null
@@ -136,6 +139,8 @@ internal class CompanionView(
         web = CompanionWebView(activity).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // The isolated Companion UI queues speech after the speaker tap.
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -261,6 +266,7 @@ internal class CompanionView(
 
     private fun load(next: CompanionUi.Bundle?) {
         setBackHandler(false)
+        clearPiperAudio()
         startup?.let(handler::removeCallbacks)
         fragmentReads.values.forEach { it.cancel() }
         clearPickedFiles()
@@ -313,6 +319,7 @@ internal class CompanionView(
         emit("icon_revision", 0, iconRevision)
         emit("fragment_bridge", 0, "1")
         emit("transfer_bridge", 0, "1")
+        emit("piper_bridge", 0, "1")
         emit("ready", 0, (device != null).toString())
         emitHostInstallHint()
         emitUpdate()
@@ -330,6 +337,7 @@ internal class CompanionView(
 
     fun useDevice(next: CompanionDevice?) {
         fragmentReads.values.forEach { it.cancel() }
+        if (device !== next) clearPiperAudio()
         device = next
         hostUiStatus = null
         hostUiBusy = false
@@ -636,6 +644,7 @@ internal class CompanionView(
                         emit("connection", 0, snapshot)
                         emit("fragment_bridge", 0, "1")
                         emit("transfer_bridge", 0, "1")
+                        emit("piper_bridge", 0, "1")
                         emit("ready", 0, (current != null).toString())
                         emitHostInstallHint()
                     }
@@ -672,6 +681,9 @@ internal class CompanionView(
                     "send" -> if (id == generation) socket?.send(body.optString("data"))
                     "fragment_get" -> readFragment(port to id, body.optString("fragmentId"), current)
                     "fragment_cancel" -> fragmentReads[port to id]?.cancel()
+                    "piper_generate" -> preparePiperAudio(port to id, body.optString("text"), current)
+                    "piper_cancel" -> piperReads.remove(port to id)?.cancel()
+                    "piper_release" -> synchronized(piperAudio) { piperAudio.remove(body.optString("key")) }
                     "transfer_download" -> downloadTransfer(
                         channel = port,
                         id = id,
@@ -721,14 +733,14 @@ internal class CompanionView(
         web.postWebMessage(WebMessage("appweaver-companion-v1", arrayOf(channel[1])), Uri.parse("https://${host(bundle)}"))
     }
 
-    private class FragmentRead {
+    private class TrackedRead(private val timeoutSeconds: Long?) {
         private var cancelled = false
         private var call: Call? = null
 
         @Synchronized fun track(next: Call): Call {
             check(!cancelled)
             call = next
-            next.timeout().timeout(12, TimeUnit.SECONDS)
+            timeoutSeconds?.let { next.timeout().timeout(it, TimeUnit.SECONDS) }
             return next
         }
 
@@ -745,7 +757,7 @@ internal class CompanionView(
             emit("response", id, JSONObject().put("error", "Widget fragment request unavailable").toString())
             return
         }
-        val read = FragmentRead()
+        val read = TrackedRead(12)
         fragmentReads[key] = read
         fragmentIo.execute {
             val result = runCatching {
@@ -807,6 +819,54 @@ internal class CompanionView(
 
     private fun mediaCacheDir(): File =
         File(activity.cacheDir, "companion-media-v1").apply { mkdirs() }
+
+    private fun clearPiperAudio() {
+        piperReads.values.forEach { it.cancel() }
+        piperReads.clear()
+        synchronized(piperAudio) { piperAudio.clear() }
+    }
+
+    private fun preparePiperAudio(request: Pair<WebMessagePort, Long>, text: String, current: CompanionDevice?) {
+        val (channel, id) = request
+        fun fail(message: String) = emit("response", id, JSONObject().put("error", message).toString())
+        if (current == null) return fail("Android Companion is not linked.")
+        if (text.isBlank() || text.length > 20_000) return fail("Invalid Piper speech text.")
+        if (piperReads.containsKey(request)) return
+        if (piperReads.size >= 2) return fail("Piper is busy. Try again shortly.")
+
+        val read = TrackedRead(null)
+        piperReads[request] = read
+        piperIo.execute {
+            val result = runCatching {
+                val authorized = current.authorizePiper(text) { read.track(current.client.newCall(it)) }
+                read.track(current.transferClient.newCall(authorized)).execute().use { response ->
+                    if (response.code == 404) error("Update the paired host to use Piper on Android Companion.")
+                    if (!response.isSuccessful) {
+                        val detail = runCatching { JSONObject(response.peekBody(4096).string()).getString("error") }.getOrNull()
+                        error(detail ?: "Piper request failed (${response.code}).")
+                    }
+                    check(response.header("Content-Type") == "audio/wav") { "Expected WAV audio from Piper." }
+                    val bytes = response.peekBody(MAX_PIPER_AUDIO_BYTES + 1L).bytes()
+                    check(bytes.isNotEmpty() && bytes.size <= MAX_PIPER_AUDIO_BYTES) { "Invalid Piper audio size." }
+                    bytes
+                }
+            }
+            activity.runOnUiThread {
+                if (piperReads[request] !== read) return@runOnUiThread
+                piperReads.remove(request)
+                if (channel !== port) return@runOnUiThread
+                if (device !== current) return@runOnUiThread fail("Paired connection changed.")
+                result.fold(onSuccess = { bytes ->
+                    val key = "${UUID.randomUUID()}${UUID.randomUUID()}".replace("-", "")
+                    synchronized(piperAudio) {
+                        if (piperAudio.size >= 4) piperAudio.remove(piperAudio.keys.first())
+                        piperAudio[key] = bytes
+                    }
+                    emit("response", id, JSONObject().put("src", "/media/$key").toString())
+                }, onFailure = { failure -> fail(failure.message ?: "Piper request failed.") })
+            }
+        }
+    }
 
     private fun mediaHash(cacheKey: String): String =
         MessageDigest.getInstance("SHA-256")
@@ -901,12 +961,13 @@ internal class CompanionView(
     }
 
     private fun mediaResponse(hash: String, headers: Map<String, String>): WebResourceResponse {
-        val data = File(mediaCacheDir(), "$hash.bin")
-        if (!data.isFile) return missing()
-        val mime = runCatching {
-            JSONObject(File(data.parentFile, "$hash.json").readText()).optString("mimeType")
+        val speech = synchronized(piperAudio) { piperAudio[hash] }
+        val data = if (speech == null) File(mediaCacheDir(), "$hash.bin") else null
+        if (speech == null && data?.isFile != true) return missing()
+        val mime = if (speech != null) "audio/wav" else runCatching {
+            JSONObject(File(checkNotNull(data).parentFile, "$hash.json").readText()).optString("mimeType")
         }.getOrNull()?.takeIf { it.contains('/') } ?: "application/octet-stream"
-        val length = data.length()
+        val length = speech?.size?.toLong() ?: checkNotNull(data).length()
         val rangeHeader = headers["Range"] ?: headers["range"]
         val range = try {
             parseMediaRange(rangeHeader, length)
@@ -924,7 +985,7 @@ internal class CompanionView(
         val start = range?.first ?: 0L
         val end = range?.second ?: length - 1
         val rangeLength = if (length == 0L) 0L else end - start + 1
-        val source = FileInputStream(data)
+        val source = if (speech != null) ByteArrayInputStream(speech) else FileInputStream(checkNotNull(data))
         val stream: InputStream = BoundedInputStream(source.also { input ->
             var remainingSkip = start
             while (remainingSkip > 0) {
@@ -1295,6 +1356,7 @@ internal class CompanionView(
 
     fun destroy() {
         setBackHandler(false)
+        clearPiperAudio()
         startup?.let(handler::removeCallbacks)
         generation = 0
         socket?.cancel()
@@ -1303,6 +1365,7 @@ internal class CompanionView(
         pendingPick = null
         pendingDownload = null
         port?.close()
+        port = null
         io.shutdownNow()
         updateIo.shutdownNow()
         apkUpdates.cancel()
@@ -1310,6 +1373,7 @@ internal class CompanionView(
         iconIo.shutdownNow()
         fragmentIo.shutdownNow()
         transferIo.shutdownNow()
+        piperIo.shutdownNow()
         if (::web.isInitialized) {
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
@@ -1323,6 +1387,7 @@ internal class CompanionView(
         private const val MAX_PICKED_BATCHES = 8
         private const val MAX_FRAGMENT_REQUESTS = 2
         private const val MAX_FRAGMENT_BYTES = 256 * 1024 // WEB_FRAGMENT_MAX_BYTES
+        private const val MAX_PIPER_AUDIO_BYTES = 8 * 1024 * 1024
         private const val HOST = "appweaver.invalid"
         private fun host(bundle: CompanionUi.Bundle?) = bundle?.let { "${it.peer.take(32)}.$HOST" } ?: HOST
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"

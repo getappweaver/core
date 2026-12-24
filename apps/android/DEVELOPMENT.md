@@ -135,6 +135,56 @@ and Android's clipboard (`InputConnectionCompat` + `OnReceiveContentListener`)
 without routing binary payloads through the WebView. Older APKs without
 `transfer_bridge` report that a newer APK is required.
 
+### Timeline speech with Piper
+
+With [Piper set up on the host](../../README.md#piper-tts), Companion 0.1.27
+and newer can read timeline cards aloud. The UI warms up Piper once the native
+bridge and paired command connection are ready, without a browser Nostr sign-in.
+It then sends one sentence at a time through the
+`piper_bridge` to the authenticated `POST /api/companion/piper/v1` route and
+prepares the next sentence while the current one plays. The APK holds WAVs in
+memory and serves them through the same local `/media/` route as buffered files;
+the WebView does not get general network access. A matching host update is
+required. If warmup fails, retry using **Piper TTS** in the app menu.
+
+### Sign a release APK locally
+
+After [bundling the client](#bundle-the-appweaver-client), build the unsigned
+release in the Android builder shell with
+`./gradlew -PappweaverCompanion=true :app:assembleRelease`. Then run the following
+from the repository root on the host. Set `RELEASE_KEYSTORE` to the absolute
+path of your local keystore and `KEY_ALIAS` to its signing alias. To update an
+existing Companion install and keep its pairing, use the same signing key as
+the installed APK.
+
+```sh
+APK_DIR="$PWD/apps/android/app/build/outputs/apk/release"
+RELEASE_KEYSTORE="$HOME/appweaver-android-release.p12"
+KEY_ALIAS="appweaver-release"
+
+docker run --rm -it --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$APK_DIR,target=/apk" \
+  --mount "type=bind,source=$RELEASE_KEYSTORE,target=/release.keystore,readonly" \
+  appweaver-android-builder \
+  bash -ec '
+    tools="$ANDROID_HOME/build-tools/35.0.0"
+    "$tools/zipalign" -P 16 -f 4 \
+      /apk/app-release-unsigned.apk /apk/app-release-aligned.apk
+    "$tools/apksigner" sign \
+      --ks /release.keystore \
+      --ks-key-alias "$1" \
+      --out /apk/appweaver-android-arm64.apk /apk/app-release-aligned.apk
+    "$tools/apksigner" verify --verbose --print-certs /apk/appweaver-android-arm64.apk
+  ' bash "$KEY_ALIAS" && \
+cp "$APK_DIR/appweaver-android-arm64.apk" \
+   "$PWD/apps/android/appweaver-android-arm64.apk"
+```
+
+Enter the keystore password when prompted. The final `cp` runs only after
+verification succeeds and puts the signed APK directly in `apps/android/` for
+easy transfer to your phone. Keep the keystore and local APK out of Git.
+
 ### Publish a GitHub release APK
 
 The **Android release APK** workflow (`.github/workflows/android-release.yml`)

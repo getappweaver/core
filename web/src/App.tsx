@@ -97,6 +97,7 @@ import { hasActivePluginInstallRestartStatus } from './restartStatus';
 import { UniversalSearch } from './search/UniversalSearch';
 import { SetupView } from './setup/SetupView';
 import {
+  companionPiperBridge,
   companionReady,
   isAndroidCompanion,
   onCompanionBack,
@@ -3861,7 +3862,7 @@ function AppInner(): JSX.Element {
   }
 
   onMount(() => {
-    if (isWebDemoMode()) {
+    if (isWebDemoMode() || isAndroidCompanion) {
       return;
     }
 
@@ -3877,6 +3878,26 @@ function AppInner(): JSX.Element {
 
     window.sessionStorage.setItem(PIPER_TTS_AUTO_ATTEMPTED_KEY, '1');
     void onEnablePiperTts(true);
+  });
+
+  let companionPiperAttempted = false;
+
+  createEffect(() => {
+    if (
+      isAndroidCompanion &&
+      companionPiperBridge() &&
+      companionReady() &&
+      wsConnected() &&
+      !companionPiperAttempted
+    ) {
+      companionPiperAttempted = true;
+
+      untrack(() => {
+        if (!isPiperTtsEnabled()) {
+          void onEnablePiperTts(true);
+        }
+      });
+    }
   });
 
   createEffect(() => {

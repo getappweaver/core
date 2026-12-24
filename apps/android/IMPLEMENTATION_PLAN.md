@@ -316,6 +316,15 @@ registry. Enrollment, revocation, and negative paths still require phone checks.
 
 ### 3. Run the shared AppWeaver client
 
+- [x] Build the Piper timeline playback bridge for Companion 0.1.27:
+  paired-only synthesis, bounded in-memory WAVs, and reuse of `/media/` playback.
+  Targeted ESLint, the Companion UI bundle, and the unsigned release APK build passed.
+- [x] Confirm timeline speech on a paired phone after manually enabling Piper.
+- [x] Verify on a paired phone that Piper becomes ready automatically after the
+  UI update and that tapping the timeline speaker starts playback.
+- [ ] Verify pause, resume, reset, sentence seeking, and playback of a second
+  card on a paired phone. Confirm desktop Piper and Companion file playback
+  still work.
 - [x] Reuse the desktop widget dock as an Android slide-over; keep chat mounted
   and preserve open widgets when dismissed. Provide toolbar and swipe controls.
 - [x] Route Android system Back to the dock over the existing WebView bridge,

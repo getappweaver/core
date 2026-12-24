@@ -119,6 +119,11 @@ internal class CompanionDevice(private val settings: JSONObject) {
         return signGet("/api/web-fragments/v1/$id", newCall)
     }
 
+    fun authorizePiper(text: String, newCall: (Request) -> Call): Request {
+        val body = JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType())
+        return signRequest("/api/companion/piper/v1", "POST", newCall, body)
+    }
+
     fun authorizeDownloadTransfer(id: String, newCall: (Request) -> Call = transferClient::newCall): Request {
         require(id.matches(Regex("[a-f0-9]{32}")))
         return signRequest("/api/web-transfers/v1/download/$id", "GET", newCall)

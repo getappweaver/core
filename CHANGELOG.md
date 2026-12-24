@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.30.0] - 2026-12-24
+
+- feat: enable Piper playback on Android Companion (8919141f)
+
 ## [v15.29.0] - 2026-12-24
 
-- feat: add buffered audio and video to web widgets (4aa28f74)
+- feat: add buffered audio and video to web widgets (664f2344)
 
 ## [v15.28.2] - 2026-12-24
 
