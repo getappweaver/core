@@ -138,11 +138,6 @@ export function CommandFormCard(props: CommandFormCardProps) {
       >
         {props.formItem.subcommand.name}
       </WebButton>
-      <Show when={props.formItem.subcommand.inferredWeb?.executionMode}>
-        <span class="tag mode-tag">
-          {props.formItem.subcommand.inferredWeb?.executionMode}
-        </span>
-      </Show>
     </>
   );
 
