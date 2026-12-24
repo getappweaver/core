@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.25.4] - 2026-12-24
+
+- fix: use basename for windows paths in atomic write (b59dd569)
+
 ## [v15.25.3] - 2026-12-24
 
-- fix: auto-install git on windows and raise PWA precache limit (492d9106)
+- fix: auto-install git on windows and raise PWA precache limit (0006612e)
 
 ## [v15.25.2] - 2026-12-22
 

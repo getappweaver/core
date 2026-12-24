@@ -6,7 +6,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { basename, dirname, join, resolve } from 'path';
 
 type InstallParentWorkspaceAssetsProps = {
   dmBotRoot: string;
@@ -37,7 +37,7 @@ function updateParentGitignore({
   kept: string[];
   removed: string[];
 } {
-  const botDirName = dmBotRoot.split('/').filter(Boolean).at(-1) ?? 'appweaver';
+  const botDirName = basename(dmBotRoot) || 'appweaver';
 
   const entries = [
     `${botDirName}/`,

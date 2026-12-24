@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { spawnSync } from 'bun';
 
@@ -180,7 +180,7 @@ async function atomicWrite(path: string, contents: string): Promise<boolean> {
 
   const temporaryPath = join(
     dirname(path),
-    `.${path.split('/').at(-1)}.${process.pid}.${randomUUID()}.tmp`,
+    `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`,
   );
 
   try {
