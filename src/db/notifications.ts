@@ -52,6 +52,7 @@ export function insertNotification(
         title: data.title,
         body: data.body,
         action: data.action,
+        actions: data.actions,
       }),
       data.dismissible === false ? 0 : 1,
       Date.now(),
@@ -103,7 +104,7 @@ export function readNotificationInbox({
     .all(recipient);
 
   const items = rows.map((row): InboxNotification => {
-    const { title, body, action } = NotificationInputSchema.parse(
+    const { title, body, action, actions } = NotificationInputSchema.parse(
       JSON.parse(row.content),
     );
 
@@ -115,6 +116,7 @@ export function readNotificationInbox({
       title,
       body,
       action,
+      actions,
     };
   });
 

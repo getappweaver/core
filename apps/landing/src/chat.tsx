@@ -2,7 +2,7 @@ import { Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { NostrAuthProvider } from '@web/src/contexts/NostrAuthContext';
 import type { RoomAddress } from '@web/src/nip29/room';
-import { supportChatPath } from '@web/src/nip29/support-room';
+import { supportChatPath } from '@src/nostr/support-room';
 
 import { LandingRoom } from './landing-room';
 import './styles.css';

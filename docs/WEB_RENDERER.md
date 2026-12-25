@@ -169,6 +169,7 @@ Web command dispatch runs through `executeBuiltinCommand` and `executeBuiltinJso
 
 - The Solid + Vite web app lives under `web/` (`web/src/App.tsx`, `web/src/components/`, `web/src/layout/`), backed by `src/web/server.ts`, `src/web/routes.ts`, `src/web/command-catalog.ts`, `src/web/execute.ts`, and `src/web/chat.ts`.
 - On viewports narrower than 900px, header app icons occupy a native horizontally scrollable single-row strip. Swipe left/right to reach overflow icons; tapping still opens the app. The logo, layout control, and account menu remain outside the strip. Icon images disable native image dragging, and the strip contains horizontal overscroll while permitting pinch zoom. Desktop header placement is preserved via a `display: contents` wrapper.
+- **Account → Support Chat** and `/support chat` open the same in-app widget for the [public support room](../apps/landing/README.md#public-support-chat).
 
 ### Workspace dock and layout
 

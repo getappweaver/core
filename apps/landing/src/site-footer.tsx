@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { supportChatPath } from '@web/src/nip29/support-room';
+import { supportChatPath } from '@src/nostr/support-room';
 
 export function DocsIcon(props?: { class?: string }): JSX.Element {
   return (

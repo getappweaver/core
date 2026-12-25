@@ -13,7 +13,7 @@ await notifications.publish({
 });
 ```
 
-An action uses the same typed [`resource-view:v1` address](UNIVERSAL_SEARCH.md) as Universal Search. Apps own the resource and its view. Set `dismissible: false` and provide a `dedupeKey` for a notice the app will later close with `notifications.close(dedupeKey)`. Reusing a key returns the existing notification ID, including after it closes; use a new key for a new occurrence.
+The optional primary `action` uses the same typed [`resource-view:v1` address](UNIVERSAL_SEARCH.md) as Universal Search. Apps own the resource and its view. Apps can add up to three `actions: [{ label, action }]` buttons alongside it. Each button runs a standard [`WebAction`](WEB_RENDERER.md) in the authenticated client. Clicking a button does not dismiss the notice; the owning app still decides when the work is resolved. Set `dismissible: false` and provide a `dedupeKey` for a notice the app will later close with `notifications.close(dedupeKey)`. Reusing a key returns the existing notification ID and content remains as originally published, including after it closes; use a new key for a new occurrence.
 
 Call the publisher after committing the app data that the notice references. The publisher commits the notification before emitting an invalidation and flushes the CLI bridge immediately, so a tool may keep running after the notice becomes visible. Authenticated browser and paired Companion connections get an initial inbox snapshot and live updates. Reconnect reads the database again. The inbox does not store or adjudicate app-specific drafts. See [session-linked draft reviews](SESSION_LINKED_DRAFTS.md) for how review workflows use it.
 

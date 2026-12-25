@@ -43,6 +43,8 @@
 
 - [x] Wire new Todo tool drafts to the [cross-app notification inbox](NOTIFICATIONS.md) and render a clickable 🔔 on the affected Todo or proposed subtask's parent. The review view reuses the existing Accept and Decline commands, and resolving the draft closes the notice. Targeted lint and a one-off in-memory notification, draft-view, and decline check passed.
 - [x] Show a short, selectable confirmation after approval in the review dialog. A one-off in-memory check validated the web response for an accepted update.
+- [x] #581: Show the affected Todo and draft changes in the inbox, with Review draft, Accept, and Reject actions. Targeted lint, core/web type checks, and an in-memory check of summary and action persistence passed.
+- [ ] #581: Verify in an authenticated client that reviewing leaves the notice open and both inbox decisions close it across connected clients.
 - [x] Render a clickable link icon for directly attached Todos; the indicator can render a count when draft counts are available. Targeted lint passed.
 - [ ] Verify the Todo attachment icon in the browser: it appears beside directly attached items, opens the attachment dialog, and disappears on detach.
 - [x] #547: Add the Todo-owned card-header shortcut for focusing the active session's attachments regardless of list scope, filters, or collapsed branches. Targeted lint, type checking, and an in-memory check of the toolbar action and focus response passed.

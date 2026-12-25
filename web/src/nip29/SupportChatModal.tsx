@@ -1,9 +1,10 @@
+import { supportRoom } from '@src/nostr/support-room';
+
 import { useNostrAuth } from '../contexts/NostrAuthContext';
 import { isWebDemoMode } from '../demo/runtime';
 
 import type { RoomSigner } from './room';
 import { RoomChat } from './RoomChat';
-import { supportRoom } from './support-room';
 
 export function SupportChatModal(props: {
   close: () => void;
@@ -28,7 +29,7 @@ export function SupportChatModal(props: {
       class="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Support chat"
+      aria-label="Support Chat"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           props.close();
@@ -42,7 +43,7 @@ export function SupportChatModal(props: {
     >
       <div class="modal panel support-chat-modal">
         <div class="modal-header">
-          <span class="modal-title">Support chat</span>
+          <span class="modal-title">Support Chat</span>
           <button
             type="button"
             class="close-btn"

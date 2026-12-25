@@ -14,6 +14,7 @@ import { handleRoadmapRoot } from './roadmap/handler';
 import { handleSessionRoot } from './session/handler';
 import { handleSkillsRoot } from './skills/handler';
 import { handleStoryRoot } from './story/handler';
+import { handleSupportRoot } from './support/handler';
 import { handleWalletRoot } from './wallet/handler';
 import { handleWotRoot } from './wot/handlers';
 
@@ -31,6 +32,7 @@ export const builtinCommandHandlers: Record<string, BuiltinHandler> = {
   plugins: handlePluginsRoot,
   plugin: handlePluginsRoot,
   roadmap: handleRoadmapRoot,
+  support: handleSupportRoot,
   ai: handleAiRoot,
   nwc: handleNwcRoot,
   cashu: handleCashuRoot,

@@ -2,6 +2,7 @@ import { For, onCleanup, onMount, Show } from 'solid-js';
 
 import type { ResourceAddress } from '@src/capabilities/resource-view.v1';
 import type { NotificationInbox as Inbox } from '@src/web/notification-types';
+import type { WebAction } from '@src/web/ui-schema';
 
 import { WebButton } from '../components/WebButton';
 
@@ -10,6 +11,7 @@ export function NotificationInbox(props: {
   onClose: () => void;
   onDismiss: (id: string) => void;
   onOpenAddress: (address: ResourceAddress, title: string) => void;
+  onRunAction: (action: WebAction) => void;
 }) {
   let closeButton: HTMLButtonElement | undefined;
 
@@ -82,6 +84,20 @@ export function NotificationInbox(props: {
                       </WebButton>
                     )}
                   </Show>
+                  <For each={item.actions}>
+                    {({ label, action }) => (
+                      <WebButton
+                        type="button"
+                        class="web-button"
+                        onClick={() => {
+                          props.onClose();
+                          props.onRunAction(action);
+                        }}
+                      >
+                        {label}
+                      </WebButton>
+                    )}
+                  </For>
                   <Show when={item.dismissible}>
                     <WebButton
                       type="button"

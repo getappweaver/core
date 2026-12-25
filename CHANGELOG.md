@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.31.0] - 2026-12-26
+
+- feat: add notification actions and support chat command (b85b6bde)
+
 ## [v15.30.3] - 2026-12-24
 
-- fix: landing mobile view footer bug (99377c5b)
+- fix: landing mobile view footer bug (77c943f6)
 
 ## [v15.30.2] - 2026-12-24
 

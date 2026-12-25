@@ -14,6 +14,7 @@ import { getRoadmapCommandDefinition } from './roadmap/definition';
 import { getSessionCommandDefinition } from './session/definition';
 import { getSkillsCommandDefinition } from './skills/definition';
 import { getStoryCommandDefinition } from './story/definition';
+import { getSupportCommandDefinition } from './support/definition';
 import { getWalletCommandDefinition } from './wallet/definition';
 import { getWotCommandDefinition } from './wot/definition';
 
@@ -25,6 +26,7 @@ export const BUILTIN_ROOT_NAMES = [
   'bot',
   'plugins',
   'roadmap',
+  'support',
   'ai',
   'nwc',
   'cashu',
@@ -104,6 +106,8 @@ export function getBuiltinCommandDefinition({
       return getPluginsCommandDefinition({ prefix });
     case 'roadmap':
       return getRoadmapCommandDefinition({ prefix });
+    case 'support':
+      return getSupportCommandDefinition(prefix);
     case 'ai':
       return getAiCommandDefinition({ prefix });
     case 'nwc':
@@ -137,6 +141,7 @@ export function getBuiltinDefinitionsMap({
     bot: getBotCommandDefinition({ prefix }),
     plugins: getPluginsCommandDefinition({ prefix }),
     roadmap: getRoadmapCommandDefinition({ prefix }),
+    support: getSupportCommandDefinition(prefix),
     ai: getAiCommandDefinition({ prefix }),
     nwc: getNwcCommandDefinition({ prefix }),
     cashu: getCashuCommandDefinition({ prefix }),

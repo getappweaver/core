@@ -27,6 +27,8 @@ installing Node.js LTS through `winget` if needed. Set
 See [Windows ACP setup](../../docs/ANTIGRAVITY_ACP_DESIGN.md#claude-code-and-codex-on-windows)
 for sign-in and model selection.
 
+## Public support chat
+
 The homepage's **More** section embeds the public support chat above the
 roadmap. The **Support** link also opens `/chat/?nip29=relay.getappweaver.com%27ofleablukoy`
 in a new tab. That page displays one room from a `<relay-host>'<group-id>`
@@ -40,8 +42,10 @@ Use the profile button to connect, join, leave, or log out. Logging out keeps
 the guest key available for next time and does not leave the room.
 On wider layouts, the Members panel shows the relay roster and marks members who
 posted in the last ten minutes as recently active.
-The AppWeaver instance reuses the same room UI with its signed-in
-account; opening or closing the UI does not change room membership.
+The AppWeaver web app opens the same room in a modal from **Account → Support
+Chat** or `/support chat`. It uses the signed-in account for public posts;
+opening or closing the modal does not change room membership. The command
+returns the public room link in the terminal and over Nostr DM.
 
 ## Plugin-owned content
 

@@ -602,7 +602,7 @@ export function HeaderChrome(props: HeaderChromeProps): JSX.Element {
                 props.onOpenSupport?.();
               }}
             >
-              Support
+              Support Chat
             </WebButton>
           </Show>
           <WebButton

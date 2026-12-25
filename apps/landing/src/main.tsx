@@ -1,7 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import { NostrAuthProvider } from '@web/src/contexts/NostrAuthContext';
-import { supportRoom } from '@web/src/nip29/support-room';
+import { supportRoom } from '@src/nostr/support-room';
 
 import { androidCompanionLink } from './android-companion-link';
 import { AppWeaverInstallBlock } from './appweaver-install-block';

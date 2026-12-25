@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 
 import type { ResourceAddress } from '@src/capabilities/resource-view.v1';
+import { supportChatUrl } from '@src/nostr/support-room';
 import type {
   WebPaymentRequest,
   WebPaymentStatus,
@@ -86,7 +87,6 @@ import {
   type TaskbarWidget,
 } from './layout/SingletonDock';
 import { resolveWidgetIconUrl } from './layout/widgetIcons';
-import { supportChatPath } from './nip29/support-room';
 import { SupportChatModal } from './nip29/SupportChatModal';
 import { PaletteView } from './palette/PaletteView';
 import { usePalette } from './palette/usePalette';
@@ -3282,6 +3282,14 @@ function AppInner(): JSX.Element {
     selectedCommand,
   } = palette;
 
+  function openSupportChat(): void {
+    if (isAndroidCompanion) {
+      window.open(supportChatUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      setSupportOpen(true);
+    }
+  }
+
   const { chooseSubcommand, openCommandFormFromWebCommand, openSubcommand } =
     useCommandForms({
       selectedCommand,
@@ -3292,7 +3300,13 @@ function AppInner(): JSX.Element {
       createId,
       closePalette,
       runCommand,
-      openChromeWidget,
+      openChromeWidget: (modal) => {
+        if (modal.command === 'support' && modal.subcommand === 'chat') {
+          openSupportChat();
+        } else {
+          openChromeWidget(modal);
+        }
+      },
       openBtwModal,
       resolveWidgetIconUrl,
       saveTimelineForm: saveTimelineFormBridge,
@@ -3354,6 +3368,7 @@ function AppInner(): JSX.Element {
       touchPrimaryInput() ||
       paletteOpen() ||
       universalSearchOpen() ||
+      supportOpen() ||
       activeFormId() !== null ||
       headerMenusOpen(),
     focusInput: () => composerInputEl?.focus(),
@@ -4045,17 +4060,7 @@ function AppInner(): JSX.Element {
             onOpenFipsConnection={
               isAndroidCompanion ? () => setFipsCardOpen(true) : undefined
             }
-            onOpenSupport={() => {
-              if (isAndroidCompanion) {
-                window.open(
-                  `https://getappweaver.com${supportChatPath}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                );
-              } else {
-                setSupportOpen(true);
-              }
-            }}
+            onOpenSupport={openSupportChat}
             onOpenLayoutSettings={
               !isAndroidCompanion && desktopLayoutEnabled()
                 ? openLayoutSettings
@@ -4535,6 +4540,7 @@ function AppInner(): JSX.Element {
             inbox={inbox()}
             onClose={() => setNotificationsOpen(false)}
             onOpenAddress={openResourceAddress}
+            onRunAction={runWebAction}
             onDismiss={(id) =>
               sendSocketMessage({
                 type: 'dismiss_notification',
