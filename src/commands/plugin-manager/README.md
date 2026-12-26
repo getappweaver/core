@@ -4,6 +4,14 @@ The built-in plugin manager handles installation, local creation, release status
 and publication. See the [plugin system documentation](../../../docs/PLUGIN_SYSTEM.md)
 for the shared plugin architecture.
 
+## Browse the catalog
+
+`/plugins install` opens the full catalog. Use
+`/plugins install --catalog-app <nostr-repo-address>` to view one app from the
+repository owner's catalog without installing it. The
+[widget dock's Essential Apps](../../../docs/WEB_RENDERER.md#workspace-dock-and-layout)
+shortcuts use this view; installation is an explicit action on the catalog card.
+
 ## Local plugin creation
 
 `/plugins new` in the appweaver workspace opens the creation form. **Create draft

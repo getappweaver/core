@@ -179,6 +179,7 @@ Desktop viewports render singleton widgets in a dock (`web/src/layout/SingletonD
 - When the dock is visible on desktop, singleton widget buttons move from the topbar into the dock header and preserve `data-story-target="header-widget:<command>:<subcommand>"`; modal widget buttons, account, bot status, and layout controls remain in the main topbar.
 - The Companion dock reuses the mobile header's horizontal icon strip. Its close button stays outside the strip, and swipes on the strip scroll the icons instead of dismissing the dock.
 - Multiple singleton cards can remain open in the dock. Clicking a closed widget opens it; clicking an open widget focuses/scrolls to it; clicking a collapsed card restores and focuses it; closing removes it explicitly.
+- When the dock has no open cards and no installed app widgets in its toolbar, it offers **Essential Apps**. **Todo** and **Files** open their entries in the [plugin installer](../src/commands/plugin-manager/README.md#browse-the-catalog), while **Browse all apps** opens the full catalog.
 - Each chat session remembers open widgets, their order and collapsed state, tree branches, and dock scroll position in the current browser. Switching sessions or reloading restores that session's layout.
 - The desktop-only layout control opens a singleton `layout_settings` timeline card whose changes apply live and persist immediately.
 

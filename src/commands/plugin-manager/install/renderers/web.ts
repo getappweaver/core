@@ -842,7 +842,14 @@ export function renderPluginsInstallWeb(
 
   const listNodes: WebNode[] =
     representation.entries.length === 0
-      ? [textBlock('No plugins found on the queried relays.', 'muted')]
+      ? [
+          textBlock(
+            representation.catalogApp
+              ? 'This app could not be found in the catalog.'
+              : 'No plugins found on the queried relays.',
+            'muted',
+          ),
+        ]
       : [
           {
             type: 'element',
@@ -861,8 +868,31 @@ export function renderPluginsInstallWeb(
       tag: 'stack',
       props: { gap: 'md', className: 'plugins-install-layout' },
       children: [
+        ...(representation.catalogApp
+          ? [
+              {
+                type: 'element' as const,
+                tag: 'button' as const,
+                props: {
+                  label: 'Browse all apps',
+                  className: 'web-button--link',
+                  action: {
+                    type: 'command' as const,
+                    command: 'plugins',
+                    subcommand: 'install',
+                    arguments: {},
+                    options: {},
+                    presentation: 'run' as const,
+                    recordInTimeline: false,
+                  },
+                },
+              },
+            ]
+          : []),
         textBlock(
-          `Fetched ${representation.entries.length} plugin(s) from ${representation.relays.length} relays. Bot core: ${representation.coreVersion}.${representation.filter ? ` Filter: ${representation.filter}.` : ''}${representation.selectedTag ? ` Tag: #${representation.selectedTag}.` : ''}`,
+          representation.catalogApp
+            ? `Bot core: ${representation.coreVersion}.`
+            : `Fetched ${representation.entries.length} plugin(s) from ${representation.relays.length} relays. Bot core: ${representation.coreVersion}.${representation.filter ? ` Filter: ${representation.filter}.` : ''}${representation.selectedTag ? ` Tag: #${representation.selectedTag}.` : ''}`,
           'muted',
         ),
         ...listNodes,

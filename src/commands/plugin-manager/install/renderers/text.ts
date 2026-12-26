@@ -19,7 +19,9 @@ export function renderPluginsInstallText(
   options: { prefix: string },
 ): string {
   if (representation.entries.length === 0) {
-    return 'No plugins found on the queried relays.';
+    return representation.catalogApp
+      ? 'This app could not be found in the catalog.'
+      : 'No plugins found on the queried relays.';
   }
 
   const lines = [

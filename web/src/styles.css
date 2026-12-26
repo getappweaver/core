@@ -283,6 +283,52 @@ pre {
     line-height: 1.35;
   }
 
+  .singleton-dock__essentials {
+    min-height: 0;
+    overflow: auto;
+    padding: 0.25rem;
+    font-size: 0.86rem;
+  }
+
+  .singleton-dock__essentials h2 {
+    margin: 0 0 0.45rem;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .singleton-dock__essentials ul {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0 0 0.4rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .singleton-dock__essentials .web-button {
+    box-shadow: none;
+  }
+
+  .singleton-dock__essentials .singleton-dock__app {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.2rem 0.65rem;
+    width: 100%;
+    text-align: left;
+  }
+
+  .singleton-dock__essentials .singleton-dock__browse-apps {
+    background: transparent;
+    color: var(--color-text);
+    text-decoration: underline;
+  }
+
+  .singleton-dock__essentials .singleton-dock__browse-apps:disabled {
+    color: var(--color-text-muted);
+  }
+
   .singleton-dock-card {
     min-width: 0;
     display: grid;

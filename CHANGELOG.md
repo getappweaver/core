@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.32.0] - 2026-12-26
+
+- feat: show essential apps in the empty widget dock (ec706f05)
+
 ## [v15.31.0] - 2026-12-26
 
-- feat: add notification actions and support chat command (b85b6bde)
+- feat: add notification actions and support chat command (24160214)
 
 ## [v15.30.3] - 2026-12-24
 

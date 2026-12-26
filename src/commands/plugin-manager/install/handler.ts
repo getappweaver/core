@@ -162,6 +162,7 @@ export type PluginsInstallRepresentation = {
   relays: string[];
   entries: PluginCatalogEntry[];
   filter: string | null;
+  catalogApp: string | null;
   allTags: string[];
   selectedTag: string | null;
 };
@@ -1536,6 +1537,20 @@ export async function queryPluginCatalog(
   });
 }
 
+function requestedCatalogApp(ctx: RouteCommandContext): string | null {
+  const payload = ctx.jsonPayload as {
+    options?: { catalogApp?: unknown };
+  } | null;
+
+  if (typeof payload?.options?.catalogApp === 'string') {
+    return payload.options.catalogApp.trim();
+  }
+
+  const index = ctx.args.indexOf('--catalog-app');
+
+  return index >= 0 ? (ctx.args[index + 1]?.trim() ?? '') : null;
+}
+
 function requestedTag(ctx: RouteCommandContext): string | null {
   const index = ctx.args.indexOf('--tag');
 
@@ -1586,10 +1601,16 @@ function requestedTarget(ctx: RouteCommandContext): string {
 export async function handlePluginsInstall(
   ctx: RouteCommandContext,
 ): Promise<ReturnType<typeof renderPluginsInstallWeb> | string> {
+  const catalogApp = requestedCatalogApp(ctx);
+  const target = requestedTarget(ctx);
+
+  if (catalogApp !== null && (target || !parseNostrRepoAddress(catalogApp))) {
+    return 'Use --catalog-app with a Nostr repository address and no install target.';
+  }
+
   const coreVersion = readCoreVersion(ctx.dmBotRoot);
   const coreUpdate = (await ctx.coreUpdateChecker?.checkNow()) ?? null;
   const installedPlugins = readInstalledPlugins(ctx.dmBotRoot);
-  const target = requestedTarget(ctx);
   const capabilityFilter = parseCapabilityCatalogFilter(target);
 
   if (target && !capabilityFilter) {
@@ -1622,19 +1643,38 @@ export async function handlePluginsInstall(
       relays: PLUGIN_QUERY_RELAYS,
       entries: await attachPluginPayments(ctx, entries),
       filter: null,
+      catalogApp: null,
       allTags: collectCatalogTags(entries),
       selectedTag: null,
     });
   }
 
-  const selectedTag = requestedTag(ctx);
+  const selectedTag = catalogApp === null ? requestedTag(ctx) : null;
+
+  const resolvedApp = catalogApp
+    ? await resolvePluginTarget(ctx, catalogApp)
+    : null;
+
+  const entries =
+    catalogApp === null
+      ? await queryPluginCatalog(ctx, undefined, capabilityFilter ?? undefined)
+      : resolvedApp
+        ? (
+            await queryPluginCatalog(ctx, {
+              relays: resolvedApp.relays,
+              authors: [resolvedApp.pubkey],
+            })
+          ).filter((entry) =>
+            pluginTargetMatches({
+              entry,
+              normalizedTarget: catalogApp.toLowerCase(),
+              resolvedTarget: resolvedApp,
+            }),
+          )
+        : [];
 
   const allEntries = await attachInstalledState({
-    entries: await queryPluginCatalog(
-      ctx,
-      undefined,
-      capabilityFilter ?? undefined,
-    ),
+    entries,
     installedPlugins,
     coreVersion,
     coreUpdate,
@@ -1650,9 +1690,10 @@ export async function handlePluginsInstall(
   const representation: PluginsInstallRepresentation = {
     coreVersion,
     coreUpdate,
-    relays: PLUGIN_QUERY_RELAYS,
+    relays: resolvedApp?.relays ?? PLUGIN_QUERY_RELAYS,
     entries: await attachPluginPayments(ctx, filteredEntries),
     filter: capabilityFilter ? target : null,
+    catalogApp,
     allTags,
     selectedTag,
   };

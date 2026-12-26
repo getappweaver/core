@@ -1218,6 +1218,53 @@ function AppInner(): JSX.Element {
     ),
   );
 
+  const emptyDockInstaller = createMemo(() => {
+    if (dockButtonWidgets().some((widget) => widget.source === 'plugin')) {
+      return null;
+    }
+
+    return (
+      dockButtonWidgets().find(
+        (widget) =>
+          widget.command === 'plugins' && widget.subcommand === 'install',
+      ) ?? null
+    );
+  });
+
+  const essentialDockApps = [
+    {
+      label: 'Todo',
+      description: 'Track tasks',
+      repo: 'nostr://_@getappweaver.com/relay.ngit.dev/todo',
+    },
+    {
+      label: 'Files',
+      description: 'Browse workspace files',
+      repo: 'nostr://_@getappweaver.com/relay.ngit.dev/file',
+    },
+  ];
+
+  async function openDockInstaller(catalogApp: string | null): Promise<void> {
+    const installer = emptyDockInstaller();
+
+    if (!installer || !wsConnected()) {
+      return;
+    }
+
+    const command = await ensureCommandDetail(installer.command);
+
+    const subcommand = command?.subcommands.find(
+      (entry) => entry.name === installer.subcommand,
+    );
+
+    if (subcommand && wsConnected()) {
+      await runCommand(installer.command, subcommand, {
+        arguments: {},
+        options: catalogApp ? { catalogApp } : {},
+      });
+    }
+  }
+
   function tokenMatches(value: string | undefined, token: string): boolean {
     return value?.toLowerCase() === token.toLowerCase();
   }
@@ -3962,6 +4009,8 @@ function AppInner(): JSX.Element {
                 : null
             }
             dockButtonWidgets={dockButtonWidgets}
+            emptyStateApps={emptyDockInstaller() ? essentialDockApps : null}
+            onBrowseApps={(repo) => void openDockInstaller(repo)}
             dockedWidgetCards={dockedWidgetCards}
             taskbarSingletonByKey={taskbarSingletonByKey}
             expandedDockWidgetKeys={expandedDockWidgetKeys}

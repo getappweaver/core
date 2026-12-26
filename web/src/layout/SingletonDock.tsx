@@ -31,6 +31,8 @@ export type DockedWidgetCard = {
 type SingletonDockProps = {
   overlay: { open: boolean; close: () => void } | null;
   dockButtonWidgets: Accessor<TaskbarWidget[]>;
+  emptyStateApps: { label: string; description: string; repo: string }[] | null;
+  onBrowseApps: (repo: string | null) => void;
   dockedWidgetCards: Accessor<DockedWidgetCard[]>;
   taskbarSingletonByKey: Accessor<Record<string, SingletonWidgetEntry>>;
   expandedDockWidgetKeys: Accessor<string[]>;
@@ -203,9 +205,48 @@ export function SingletonDock(props: SingletonDockProps): JSX.Element {
           <Show
             when={dockCardKeys().length > 0}
             fallback={
-              <div class="singleton-dock__placeholder">
-                Open a widget to keep it here while you chat.
-              </div>
+              <Show
+                when={props.emptyStateApps}
+                fallback={
+                  <div class="singleton-dock__placeholder">
+                    Open a widget to keep it here while you chat.
+                  </div>
+                }
+              >
+                {(apps) => (
+                  <section
+                    class="singleton-dock__essentials"
+                    aria-label="Essential Apps"
+                  >
+                    <h2>Essential Apps</h2>
+                    <ul>
+                      <For each={apps()}>
+                        {(app) => (
+                          <li>
+                            <button
+                              type="button"
+                              class="web-button singleton-dock__app"
+                              disabled={!props.wsConnected()}
+                              onClick={() => props.onBrowseApps(app.repo)}
+                            >
+                              <strong>{app.label}</strong>
+                              <span>{app.description}</span>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                    <button
+                      type="button"
+                      class="web-button singleton-dock__browse-apps"
+                      disabled={!props.wsConnected()}
+                      onClick={() => props.onBrowseApps(null)}
+                    >
+                      Browse all apps <span aria-hidden="true">→</span>
+                    </button>
+                  </section>
+                )}
+              </Show>
             }
           >
             <For each={dockCardKeys()}>

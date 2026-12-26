@@ -44,6 +44,15 @@ export function getPluginsInstallSubcommandDefinition(
         kind: 'string',
         required: false,
       },
+      {
+        name: 'catalogApp',
+        summary:
+          'View a catalog entry by Nostr repository address without installing it.',
+        flag: '--catalog-app',
+        shortFlag: null,
+        kind: 'string',
+        required: false,
+      },
     ],
     examples: [
       `${prefix}plugins install`,
