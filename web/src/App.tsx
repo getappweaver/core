@@ -79,6 +79,7 @@ import {
   readSessionWidgetLayout,
   writeSessionWidgetLayout,
   type SessionWidgetItem,
+  type SessionWidgetRestoreTarget,
 } from './layout/sessionWidgetLayout';
 import {
   SingletonDock,
@@ -492,6 +493,12 @@ function AppInner(): JSX.Element {
   >([]);
 
   const widgetScrollByItem = new Map<string, number>();
+
+  const widgetRestoreTargetByItem = new Map<
+    string,
+    SessionWidgetRestoreTarget
+  >();
+
   let pendingModalRestore: {
     sessionId: string;
     modal: ChromeModalState;
@@ -598,6 +605,19 @@ function AppInner(): JSX.Element {
       ...Object.keys(entries).filter((key) => !widgetOpenOrder().includes(key)),
     ];
 
+    const subcommandSupportsSessionRestore = (
+      commandName: string,
+      subcommandName: string,
+    ): boolean =>
+      commands().some(
+        (command) =>
+          command.name === commandName &&
+          command.subcommands.some(
+            (entry) =>
+              entry.name === subcommandName && entry.webSessionRestore === true,
+          ),
+      );
+
     const widgets = keys.flatMap((key) => {
       const entry = entries[key];
 
@@ -606,38 +626,70 @@ function AppInner(): JSX.Element {
           ? dockItems[key]
           : timelineItems.find((candidate) => candidate.id === entry?.itemId);
 
-      return entry && item
-        ? [
-            {
-              key,
-              item: item.web?.sessionRestorePayload
-                ? {
-                    ...item,
-                    values: item.web.sessionRestorePayload,
-                    web: null,
-                    text: null,
-                  }
-                : item,
-              visible: entry.visible,
-              expanded: expandedDockWidgetKeys().includes(key),
-              expandedTreeItems: [...getTreeItemExpandedStateForScope(item.id)],
-              scrollTop: widgetScrollByItem.get(item.id),
-            },
-          ]
-        : [];
+      if (!entry || !item) {
+        return [];
+      }
+
+      const meta = item.web?.meta;
+      const metaCommand = meta?.command ?? item.command;
+      const metaSubcommand = meta?.subcommand ?? item.subcommand;
+
+      const metaDiffersFromDock =
+        metaCommand !== item.command || metaSubcommand !== item.subcommand;
+
+      const canRestoreActiveView =
+        item.web !== null &&
+        subcommandSupportsSessionRestore(metaCommand, metaSubcommand) &&
+        (item.web.sessionRestorePayload !== undefined ||
+          !metaDiffersFromDock ||
+          meta?.arguments !== undefined ||
+          meta?.options !== undefined);
+
+      const compactPayload = canRestoreActiveView
+        ? (item.web?.sessionRestorePayload ??
+          (meta?.arguments !== undefined || meta?.options !== undefined
+            ? {
+                arguments: meta?.arguments ?? {},
+                options: meta?.options ?? {},
+              }
+            : item.values))
+        : null;
+
+      const restoreTarget = canRestoreActiveView
+        ? metaDiffersFromDock
+          ? { command: metaCommand, subcommand: metaSubcommand }
+          : undefined
+        : item.web === null
+          ? widgetRestoreTargetByItem.get(item.id)
+          : undefined;
+
+      const persistedItem: SessionWidgetItem = canRestoreActiveView
+        ? {
+            ...item,
+            values: compactPayload,
+            web: null,
+            text: null,
+            clientView: null,
+          }
+        : item;
+
+      return [
+        {
+          key,
+          item: persistedItem,
+          visible: entry.visible,
+          expanded: expandedDockWidgetKeys().includes(key),
+          expandedTreeItems: [...getTreeItemExpandedStateForScope(item.id)],
+          scrollTop: widgetScrollByItem.get(item.id),
+          ...(restoreTarget ? { restoreTarget } : {}),
+        },
+      ];
     });
 
     const modal = chrome.chromeModal();
 
     const savedModal = modal
-      ? commands().some(
-          (command) =>
-            command.name === modal.command &&
-            command.subcommands.some(
-              (entry) =>
-                entry.name === modal.subcommand && entry.webSessionRestore,
-            ),
-        )
+      ? subcommandSupportsSessionRestore(modal.command, modal.subcommand)
         ? modal
         : null
       : pendingModalRestore?.sessionId === sessionId
@@ -669,7 +721,12 @@ function AppInner(): JSX.Element {
     const layout = isWebDemoMode() ? null : readSessionWidgetLayout(sessionId);
     const widgets = layout?.widgets ?? [];
 
-    for (const { item, expandedTreeItems, scrollTop } of widgets) {
+    for (const {
+      item,
+      expandedTreeItems,
+      scrollTop,
+      restoreTarget,
+    } of widgets) {
       const expanded = getTreeItemExpandedStateForScope(item.id);
 
       for (const [id, value] of expandedTreeItems ?? []) {
@@ -678,6 +735,10 @@ function AppInner(): JSX.Element {
 
       if (scrollTop !== undefined) {
         widgetScrollByItem.set(item.id, scrollTop);
+      }
+
+      if (restoreTarget) {
+        widgetRestoreTargetByItem.set(item.id, restoreTarget);
       }
     }
 
@@ -831,6 +892,7 @@ function AppInner(): JSX.Element {
       }
 
       widgetScrollByItem.clear();
+      widgetRestoreTargetByItem.clear();
       widgetLayoutGeneration++;
 
       restoringWidgetLayout = true;
@@ -2562,6 +2624,7 @@ function AppInner(): JSX.Element {
     }
 
     widgetScrollByItem.delete(existing.itemId);
+    widgetRestoreTargetByItem.delete(existing.itemId);
     clearTreeItemExpandedStateForScope(existing.itemId);
     setTimeline((prev) => prev.filter((item) => item.id !== existing.itemId));
   }
@@ -3156,7 +3219,10 @@ function AppInner(): JSX.Element {
     setRestoredWidgetItems([]);
 
     for (const item of restored) {
-      const subcommand = findSubcommand(item.command, item.subcommand);
+      const restoreTarget = widgetRestoreTargetByItem.get(item.id);
+      const targetCommand = restoreTarget?.command ?? item.command;
+      const targetSubcommand = restoreTarget?.subcommand ?? item.subcommand;
+      const subcommand = findSubcommand(targetCommand, targetSubcommand);
       const key = item.timelineSingletonKey;
 
       if (key === undefined) {
@@ -3174,6 +3240,10 @@ function AppInner(): JSX.Element {
       const replaceRestoredItem = (next: SessionWidgetItem): void => {
         if (generation !== widgetLayoutGeneration || current() !== item) {
           return;
+        }
+
+        if (next.web !== null) {
+          widgetRestoreTargetByItem.delete(item.id);
         }
 
         if (dockWidgetItemsByKey()[key] === item) {
@@ -3231,8 +3301,8 @@ function AppInner(): JSX.Element {
           type: 'run_command',
           requestId,
           timelineId: sessionId,
-          command: item.command,
-          subcommand: item.subcommand,
+          command: targetCommand,
+          subcommand: targetSubcommand,
           payload,
           recordInTimeline: false,
           restoreView: true,
@@ -3681,16 +3751,6 @@ function AppInner(): JSX.Element {
       void refreshComposerAiState();
     };
 
-    const handleVisibilityChange = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        wsConnected() &&
-        timelineId()
-      ) {
-        loadSessionTimeline(timelineId());
-      }
-    };
-
     const flushSessionWidgetLayout = () => {
       if (widgetLayoutSaveTimer !== null) {
         window.clearTimeout(widgetLayoutSaveTimer);
@@ -3699,6 +3759,22 @@ function AppInner(): JSX.Element {
 
       if (timelineId()) {
         persistSessionWidgetLayout(timelineId());
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSessionWidgetLayout();
+
+        return;
+      }
+
+      if (
+        document.visibilityState === 'visible' &&
+        wsConnected() &&
+        timelineId()
+      ) {
+        loadSessionTimeline(timelineId());
       }
     };
 

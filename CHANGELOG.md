@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.32.2] - 2026-12-26
+
+- fix: preserve dock widget layouts across session switches (cc672cd7)
+
 ## [v15.32.1] - 2026-12-26
 
-- docs: document attached todo status transition (#584) (5974e95c)
+- docs: document attached todo status transition (#584) (08d6f207)
 
 ## [v15.32.0] - 2026-12-26
 
