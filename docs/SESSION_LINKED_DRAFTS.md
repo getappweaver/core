@@ -15,7 +15,7 @@ Todo owns the attachment between one Todo item and one AppWeaver session. A sess
 | **Wait for review** | Save the proposal and hold the originating tool result until the user decides. A tool call can propose a related set of changes, such as a subtree. |
 | **Keep working** | Apply eligible creates, updates, and deletes directly within the assigned subtree. Other proposals require review. |
 | **Allow status updates** | Apply status-only updates directly within the assigned subtree. Other proposals require review. |
-| **Review completion and deletion** | Apply creates under the attached root or its descendants and non-completion updates to descendants. All updates to the root, completion, deletion, and writes outside the branch require a draft. Return the draft reference without waiting. |
+| **Review completion and deletion** | Apply creates under the attached root or its descendants, non-completion updates to descendants, and a status-only Pending → In progress transition on the root without a review notification. Other root updates, completion, deletion, and writes outside the branch require a draft. Return the draft reference without waiting. |
 
 The mode belongs to the attachment. **Review completion and deletion** is recommended and preselected in the current, new, and other session forms; an existing attachment starts with its saved mode instead. Each form allows changing the mode before confirmation. Todo enforces direct status permission using the current attachment and verified caller, and only for a status-only operation. Capture the linked item when a proposal is created so reassignment never moves old drafts. Mode changes govern future calls; an existing draft retains the mode under which it was created.
 
