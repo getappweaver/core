@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.32.3] - 2026-12-27
+
+- perf: lazy-load plugins and OpenCode config in CLI (57859205)
+
 ## [v15.32.2] - 2026-12-26
 
-- fix: preserve dock widget layouts across session switches (cc672cd7)
+- fix: preserve dock widget layouts across session switches (20aa444c)
 
 ## [v15.32.1] - 2026-12-26
 

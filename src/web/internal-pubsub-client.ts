@@ -7,7 +7,7 @@ import {
   drainPendingFragmentInvalidationKeys,
   INTERNAL_PUBSUB_PATH,
 } from './fragment-invalidations';
-import { resolvePort } from './server';
+import { resolvePort } from './port';
 
 type FlushPendingFragmentInvalidationsProps = {
   botKeyHex: string;

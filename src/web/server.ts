@@ -32,6 +32,7 @@ import {
   markFragmentHubAsServer,
 } from './fragment-invalidations';
 import { verifyNip98Authorization } from './nip98-verify';
+import { DEFAULT_PORT, resolvePort } from './port';
 import { createWebFetchHandler, type WebRouteContext } from './routes';
 import {
   WEB_TRANSFER_DOWNLOAD_PREFIX,
@@ -41,7 +42,7 @@ import { createWebSocketHandler } from './ws';
 import { WebSocketPromptSession } from './ws-prompt-session';
 
 export const DEFAULT_HOST = '127.0.0.1';
-export const DEFAULT_PORT = 5551;
+export { DEFAULT_PORT, resolvePort };
 const BILLBOARD_WIDTH = 80;
 // Text width inside the billboard: one leading space, no side borders.
 const BILLBOARD_INNER_WIDTH = BILLBOARD_WIDTH - 1;
@@ -68,20 +69,6 @@ export type StartLocalWebServerOptions = {
   host: string;
   port: number;
 };
-
-export function resolvePort(explicit?: number): number {
-  const fromEnv = process.env.BOT_WEB_PORT;
-
-  if (fromEnv !== undefined && fromEnv !== '') {
-    const n = Number.parseInt(fromEnv, 10);
-
-    if (!Number.isNaN(n) && n > 0 && n < 65536) {
-      return n;
-    }
-  }
-
-  return explicit ?? DEFAULT_PORT;
-}
 
 export function resolveHost(explicit?: string): string {
   const fromEnv = process.env.BOT_WEB_HOST?.trim();

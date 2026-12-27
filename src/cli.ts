@@ -4,35 +4,13 @@
 import { appendFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
-import type { Database } from 'bun:sqlite';
-import { SimplePool } from 'nostr-tools/pool';
 import { z } from 'zod';
 
 import type { CliPluginEntry } from '../generated/cli-registry';
 
-import { initializeManagedOpencodeConfigs } from './backends/opencode-managed-config';
-import { configureOpencodeRuntimeController } from './backends/opencode-runtime-controller';
-import { disposeAllOpencodeSdks } from './backends/opencode-sdk';
-import { capabilityRegistry } from './core/capabilities/registry';
-import { registerCoreModelSource } from './core/model-source';
-import { createNotificationPublisher } from './core/notifications';
-import { createPluginAgentService } from './core/plugin-agent';
-import {
-  getDmCommandPrefix,
-  getWorkspaceTarget,
-  getWotScore,
-  openCoreDb,
-} from './db';
-import { loadBotConfig } from './env';
-import { registerCoreInferenceEndpoints } from './inference/core-provider';
+import type { PluginAgentService } from './core/plugin';
 import { setInfoLogsEnabled } from './logger';
 import { dmBotRoot, getParentWorkspaceRoot } from './paths';
-import {
-  getAppWeaverSessionWorkspace,
-  renameAppWeaverSession,
-} from './session';
-import { flushPendingFragmentInvalidations } from './web/internal-pubsub-client';
-import { ensureOpencodeParentWorkspaceAssets } from './workspace-assets';
 
 type CliArgs = {
   alias: string | null;
@@ -119,17 +97,62 @@ function printHelp(cliRegistry: CliPluginEntry[]): void {
   );
 }
 
-function printPluginSchema(alias: string, cliRegistry: CliPluginEntry[]): void {
-  const entry = cliRegistry.find((e) => e.alias === alias);
+async function printPluginSchema(entry: CliPluginEntry): Promise<void> {
+  const aiDefinition = await entry.loadAiDefinition();
 
-  if (!entry) {
-    console.error(`Unknown alias: ${alias}`);
+  if (!aiDefinition) {
+    console.error(`Plugin ${entry.alias} does not export aiDefinition`);
     process.exit(1);
   }
 
   console.log(
-    JSON.stringify(z.toJSONSchema(entry.toolCallSchema as z.ZodType), null, 2),
+    JSON.stringify(
+      z.toJSONSchema(aiDefinition.toolCallSchema as z.ZodType),
+      null,
+      2,
+    ),
   );
+}
+
+let disposeOpencodeSdks: (() => void) | null = null;
+
+type WrapLazyCliAgentProps = {
+  agent: PluginAgentService;
+  ensureOpencodeReady: () => Promise<void>;
+};
+
+function wrapLazyCliAgent({
+  agent,
+  ensureOpencodeReady,
+}: WrapLazyCliAgentProps): PluginAgentService {
+  return {
+    async run(props) {
+      await ensureOpencodeReady();
+
+      return agent.run(props);
+    },
+    async completeText(props) {
+      await ensureOpencodeReady();
+
+      return agent.completeText(props);
+    },
+    getDefaults() {
+      return agent.getDefaults();
+    },
+    getEffectiveModel(props) {
+      return agent.getEffectiveModel(props);
+    },
+    async getAvailableModels(props) {
+      await ensureOpencodeReady();
+
+      return agent.getAvailableModels(props);
+    },
+    async getAvailableModelSources(props) {
+      await ensureOpencodeReady();
+
+      return agent.getAvailableModelSources?.(props) ?? [];
+    },
+  };
 }
 
 function safeJsonParse(
@@ -192,6 +215,11 @@ async function main(): Promise<void> {
 
     const parsed = SessionRenameCliArgsSchema.parse(raw.value);
 
+    const [
+      { openCoreDb },
+      { getAppWeaverSessionWorkspace, renameAppWeaverSession },
+    ] = await Promise.all([import('./db'), import('./session')]);
+
     const db = openCoreDb();
 
     try {
@@ -221,7 +249,7 @@ async function main(): Promise<void> {
   }
 
   if (!toolName) {
-    printPluginSchema(alias, cliRegistry);
+    await printPluginSchema(entry);
 
     return;
   }
@@ -252,8 +280,14 @@ async function main(): Promise<void> {
       : null;
 
   const candidate = { ...rest, type: toolName };
+  const aiDefinition = await entry.loadAiDefinition();
 
-  const parsed = entry.toolCallSchema.safeParse(candidate);
+  if (!aiDefinition) {
+    console.error(`Plugin ${alias} does not export aiDefinition`);
+    process.exit(1);
+  }
+
+  const parsed = aiDefinition.toolCallSchema.safeParse(candidate);
 
   if (!parsed.success) {
     console.error('Validation error:');
@@ -266,45 +300,71 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const module = await import(`../plugins/${alias}/ai`);
-
-  const { aiDefinition } = module as {
-    aiDefinition?: {
-      openDb: () => Database;
-      executeTool: (
-        props: import('./system/ai-definition').AiExecuteToolProps<
-          unknown,
-          Database
-        >,
-      ) => Promise<string>;
-    };
-  };
-
-  if (!aiDefinition) {
-    console.error(`Plugin ${alias} does not export aiDefinition`);
-    process.exit(1);
-  }
+  const [
+    { SimplePool },
+    { capabilityRegistry },
+    { registerCoreModelSource },
+    { createNotificationPublisher },
+    { createPluginAgentService },
+    { getDmCommandPrefix, getWorkspaceTarget, getWotScore, openCoreDb },
+    { loadBotConfig },
+    { registerCoreInferenceEndpoints },
+    { configureOpencodeRuntimeController, opencodeRuntimeController },
+    { flushPendingFragmentInvalidations },
+  ] = await Promise.all([
+    import('nostr-tools/pool'),
+    import('./core/capabilities/registry'),
+    import('./core/model-source'),
+    import('./core/notifications'),
+    import('./core/plugin-agent'),
+    import('./db'),
+    import('./env'),
+    import('./inference/core-provider'),
+    import('./backends/opencode-runtime-controller'),
+    import('./web/internal-pubsub-client'),
+  ]);
 
   const db = aiDefinition.openDb();
   const coreDb = openCoreDb();
   const parentOfBotRoot = getParentWorkspaceRoot();
 
-  await initializeManagedOpencodeConfigs({
-    appweaverRoot: dmBotRoot,
-    parentRoot: parentOfBotRoot,
-  });
+  let opencodeReadyPromise: Promise<void> | null = null;
 
-  ensureOpencodeParentWorkspaceAssets({
-    workspace: getWorkspaceTarget(coreDb),
-    dmBotRoot,
-    parentOfBotRoot,
-  });
+  const ensureOpencodeReady = (): Promise<void> => {
+    opencodeReadyPromise ??= (async () => {
+      const [
+        { initializeManagedOpencodeConfigs },
+        { ensureOpencodeParentWorkspaceAssets },
+        { disposeAllOpencodeSdks },
+      ] = await Promise.all([
+        import('./backends/opencode-managed-config'),
+        import('./workspace-assets'),
+        import('./backends/opencode-sdk'),
+      ]);
+
+      disposeOpencodeSdks = disposeAllOpencodeSdks;
+
+      await initializeManagedOpencodeConfigs({
+        appweaverRoot: dmBotRoot,
+        parentRoot: parentOfBotRoot,
+      });
+
+      ensureOpencodeParentWorkspaceAssets({
+        workspace: getWorkspaceTarget(coreDb),
+        dmBotRoot,
+        parentOfBotRoot,
+      });
+    })();
+
+    return opencodeReadyPromise;
+  };
 
   configureOpencodeRuntimeController({
     appweaver: dmBotRoot,
     parent: parentOfBotRoot,
   });
 
+  opencodeRuntimeController.setBeforePrepare(ensureOpencodeReady);
   registerCoreModelSource({ db: coreDb, dmBotRoot, parentOfBotRoot });
   registerCoreInferenceEndpoints({ db: coreDb, dmBotRoot, parentOfBotRoot });
   capabilityRegistry.finalize();
@@ -325,11 +385,14 @@ async function main(): Promise<void> {
 
     const prefix = getDmCommandPrefix(coreDb);
 
-    const agent = createPluginAgentService({
-      db: coreDb,
-      dmBotRoot,
-      parentOfBotRoot,
-      attachUrl: process.env.BOT_OPENCODE_SERVE_URL ?? null,
+    const agent = wrapLazyCliAgent({
+      agent: createPluginAgentService({
+        db: coreDb,
+        dmBotRoot,
+        parentOfBotRoot,
+        attachUrl: process.env.BOT_OPENCODE_SERVE_URL ?? null,
+      }),
+      ensureOpencodeReady,
     });
 
     const flushInvalidations = () =>
@@ -402,7 +465,7 @@ async function main(): Promise<void> {
     throw error;
   } finally {
     try {
-      disposeAllOpencodeSdks();
+      disposeOpencodeSdks?.();
     } finally {
       coreDb.close();
       pool.destroy();
@@ -411,7 +474,7 @@ async function main(): Promise<void> {
 }
 
 function exitOnSignal(exitCode: number): void {
-  disposeAllOpencodeSdks();
+  disposeOpencodeSdks?.();
   process.exit(exitCode);
 }
 

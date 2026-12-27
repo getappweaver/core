@@ -74,6 +74,7 @@ class OpencodeRuntimeController {
   private cancelRequested = false;
   private admissionWaiters = new Set<() => void>();
   private drainWaiters = new Set<() => void>();
+  private beforePrepare: (() => Promise<void>) | null = null;
   private readonly leaseContext = new AsyncLocalStorage<{ active: boolean }>();
 
   configure(roots: Roots): void {
@@ -81,6 +82,10 @@ class OpencodeRuntimeController {
       parent: resolve(roots.parent),
       appweaver: resolve(roots.appweaver),
     };
+  }
+
+  setBeforePrepare(hook: (() => Promise<void>) | null): void {
+    this.beforePrepare = hook;
   }
 
   workspaceRoot(workspace: WorkspaceTarget): string {
@@ -222,6 +227,10 @@ class OpencodeRuntimeController {
     prepare: () => Promise<TPrepared>;
     run: (prepared: TPrepared) => Promise<TResult>;
   }): Promise<TResult> {
+    if (this.beforePrepare) {
+      await this.beforePrepare();
+    }
+
     const execute = async (prepared: TPrepared): Promise<TResult> => {
       const candidate = prepared as {
         providerId?: string;
