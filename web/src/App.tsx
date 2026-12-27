@@ -583,6 +583,41 @@ function AppInner(): JSX.Element {
   }
 
   const chrome = useChrome();
+
+  const [webFileSuggestionInput, setWebFileSuggestionInput] =
+    createSignal<HTMLTextAreaElement | null>(null);
+
+  function handleWebFileSuggestionInput(
+    input: HTMLTextAreaElement,
+    active: boolean,
+  ): void {
+    if (active) {
+      setWebFileSuggestionInput(input);
+    } else {
+      setWebFileSuggestionInput((current) =>
+        current === input ? null : current,
+      );
+    }
+  }
+
+  function insertWebFileSuggestionPath(value: string): void {
+    const input = webFileSuggestionInput();
+
+    if (!input) {
+      return;
+    }
+
+    input.value = value;
+
+    // The picker restores the selection in a microtask after insertion.
+    // Notify the textarea after that so its query sees the new cursor position.
+    requestAnimationFrame(() => {
+      if (input.isConnected) {
+        input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }
+    });
+  }
+
   let appendingTimelineCatchUp = false;
   let appendingSessionHistory = false;
 
@@ -4112,6 +4147,7 @@ function AppInner(): JSX.Element {
             isWebUiBusy={isWebUiBusyFor}
             getWebEntityPending={getWebEntityPendingFor}
             onRunWebAction={runWebAction}
+            onFileSuggestionInput={handleWebFileSuggestionInput}
             onRunJsonCommand={runJsonCommand}
             onAppendSystem={appendSystemMessage}
             onToggleExpandedDockWidget={toggleExpandedDockWidget}
@@ -4236,6 +4272,7 @@ function AppInner(): JSX.Element {
               isWebUiBusy={isWebUiBusyFor}
               getWebEntityPending={getWebEntityPendingFor}
               onRunWebAction={runWebAction}
+              onFileSuggestionInput={handleWebFileSuggestionInput}
               onRunJsonCommand={runJsonCommand}
               onRunJsonCommandOutput={runJsonCommandOutput}
               onReplaceTimelineItem={replaceTimelineItem}
@@ -4528,13 +4565,7 @@ function AppInner(): JSX.Element {
       <ConnectOverlays auth={auth} connect={connect} />
       <ChromeOverlay
         chrome={chrome}
-        filePickerTransport={{
-          wsConnected,
-          pendingRequests,
-          sendSocketMessage,
-          createId,
-          timelineId,
-        }}
+        onFileSuggestionInput={handleWebFileSuggestionInput}
         currentUserPubkey={(() => {
           const state = auth.authState();
 
@@ -4546,6 +4577,19 @@ function AppInner(): JSX.Element {
         onClose={closeChromeModal}
         onRunWebAction={runWebAction}
       />
+      <Show when={webFileSuggestionInput()}>
+        <ComposerFilePicker
+          wsConnected={wsConnected}
+          pendingRequests={pendingRequests}
+          sendSocketMessage={sendSocketMessage}
+          createId={createId}
+          timelineId={timelineId}
+          textareaRef={() => webFileSuggestionInput() ?? undefined}
+          composerText={() => webFileSuggestionInput()?.value ?? ''}
+          setComposerText={insertWebFileSuggestionPath}
+          floating
+        />
+      </Show>
       <Show when={paymentRequest()} keyed>
         {(payment) => (
           <PaymentModal

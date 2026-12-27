@@ -719,7 +719,7 @@ export const WebBasePropsSchema = z.object({
   stopPropagation: z.boolean().optional(),
   /** `textField`: name submitted with parent `form` (FormData / merge into command `arguments`). */
   formFieldName: z.string().min(1).optional(),
-  /** Enable @workspace-file suggestions when this textarea is shown in a modal. */
+  /** Enable @workspace-file suggestions for this textarea in web widgets and modals. */
   fileSuggestions: z.boolean().optional(),
   /** `textField`: placeholder; display-only, not a command option hint. */
   inputPlaceholder: z.string().optional(),

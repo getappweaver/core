@@ -634,8 +634,8 @@ export function WebTextAreaNode(props: WebTextFieldNodeProps): JSX.Element {
   let stopResizeGesture: (() => void) | null = null;
 
   onCleanup(() => {
-    if (props.element.props?.fileSuggestions && textareaEl) {
-      registerFileInput?.(null);
+    if (textareaEl) {
+      registerFileInput?.(textareaEl, false);
     }
   });
 
@@ -754,7 +754,7 @@ export function WebTextAreaNode(props: WebTextFieldNodeProps): JSX.Element {
             textareaEl = el;
 
             if (props.element.props?.fileSuggestions) {
-              registerFileInput?.(el);
+              registerFileInput?.(el, true);
             }
 
             queueMicrotask(resize);
@@ -769,6 +769,11 @@ export function WebTextAreaNode(props: WebTextFieldNodeProps): JSX.Element {
           }
           readOnly={isReadOnlyTextArea()}
           autocomplete="off"
+          onFocus={() => {
+            if (props.element.props?.fileSuggestions && textareaEl) {
+              registerFileInput?.(textareaEl, true);
+            }
+          }}
           onPointerDown={watchManualResize}
           onInput={resize}
         />

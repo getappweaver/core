@@ -50,6 +50,7 @@ type SingletonDockProps = {
   isWebUiBusy: TimelineViewProps['isWebUiBusy'];
   getWebEntityPending: TimelineViewProps['getWebEntityPending'];
   onRunWebAction: TimelineViewProps['onRunWebAction'];
+  onFileSuggestionInput?: TimelineViewProps['onFileSuggestionInput'];
   onRunJsonCommand: TimelineViewProps['onRunJsonCommand'];
   onAppendSystem: TimelineViewProps['onAppendSystem'];
   onToggleExpandedDockWidget: (key: string) => void;
@@ -313,6 +314,7 @@ function DockCardSlot(props: DockCardSlotProps): JSX.Element {
                   isWebUiBusy={dockProps.isWebUiBusy}
                   getWebEntityPending={dockProps.getWebEntityPending}
                   onRunWebAction={dockProps.onRunWebAction}
+                  onFileSuggestionInput={dockProps.onFileSuggestionInput}
                   onRunJsonCommand={dockProps.onRunJsonCommand}
                   onAppendSystem={dockProps.onAppendSystem}
                   currentUserPubkey={dockProps.currentUserPubkey()}

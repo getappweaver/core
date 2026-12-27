@@ -94,6 +94,7 @@ type TimelineCommandResultCardProps = {
   isWebUiBusy: TimelineViewProps['isWebUiBusy'];
   getWebEntityPending: TimelineViewProps['getWebEntityPending'];
   onRunWebAction: TimelineViewProps['onRunWebAction'];
+  onFileSuggestionInput?: TimelineViewProps['onFileSuggestionInput'];
   onRunJsonCommand: TimelineViewProps['onRunJsonCommand'];
   onAppendSystem: TimelineViewProps['onAppendSystem'];
   currentUserPubkey: TimelineViewProps['currentUserPubkey'];
@@ -726,6 +727,7 @@ export function TimelineCommandResultCard(
               onReplaceRoot={(root) =>
                 props.onReplaceCommandWeb(props.item.id, root)
               }
+              onFileSuggestionInput={props.onFileSuggestionInput}
               onRunAction={(action, params) =>
                 props.onRunWebAction(action, {
                   ...params,

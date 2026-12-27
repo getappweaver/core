@@ -5,6 +5,8 @@ import type { LayoutPrefs } from '../../layout/desktopLayoutPrefs';
 import type { TimelineItem } from '../../types';
 import type { ToolIntervention } from '../../ws-types';
 
+import type { WebFileSuggestionInputHandler } from '../web-node/contexts';
+
 export type TimelineViewProps = {
   activeFormId: string | null;
   timeline: TimelineItem[];
@@ -28,6 +30,7 @@ export type TimelineViewProps = {
     entityKey: string,
   ) => import('../../commands/types').WebEntityPendingState;
   onRunWebAction: (action: WebAction, params?: RunWebActionParams) => void;
+  onFileSuggestionInput?: WebFileSuggestionInputHandler;
   onRunJsonCommand: (props: {
     command: string;
     subcommand: string;

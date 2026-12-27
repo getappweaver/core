@@ -209,6 +209,7 @@ function TimelineItemSlot(props: TimelineItemSlotProps) {
                 isWebUiBusy={viewProps.isWebUiBusy}
                 getWebEntityPending={viewProps.getWebEntityPending}
                 onRunWebAction={viewProps.onRunWebAction}
+                onFileSuggestionInput={viewProps.onFileSuggestionInput}
                 onRunJsonCommand={viewProps.onRunJsonCommand}
                 onAppendSystem={viewProps.onAppendSystem}
                 currentUserPubkey={viewProps.currentUserPubkey}

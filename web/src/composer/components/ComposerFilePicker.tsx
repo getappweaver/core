@@ -591,12 +591,15 @@ export function ComposerFilePicker(props: ComposerFilePickerProps) {
   createEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      const textarea = props.textareaRef();
 
       if (
         !open() ||
         !target ||
         pickerEl?.contains(target) ||
-        props.textareaRef()?.contains(target)
+        (textarea &&
+          (textarea.contains(target) ||
+            event.composedPath().includes(textarea)))
       ) {
         return;
       }
@@ -719,6 +722,9 @@ export function ComposerFilePicker(props: ComposerFilePickerProps) {
 
   createEffect(() => {
     const textarea = props.textareaRef();
+
+    dismissedQueryKey = null;
+    close();
 
     if (!textarea) {
       return;

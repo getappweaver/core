@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.33.0] - 2026-12-27
+
+- feat: support local file links and widget file suggestions (eabf6333)
+
 ## [v15.32.3] - 2026-12-27
 
-- perf: lazy-load plugins and OpenCode config in CLI (57859205)
+- perf: lazy-load plugins and OpenCode config in CLI (dc515641)
 
 ## [v15.32.2] - 2026-12-26
 

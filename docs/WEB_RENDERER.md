@@ -152,9 +152,10 @@ routing/logging, not a plugin sandbox. Source discovery and search don't record
 timeline history. Encoded `#/resource/v1/...` links open after authentication.
 Markdown file previews and chat markdown render `[label](url)` and autolinks as
 real `<a href>` tags: `http(s)`/`mailto` open in a new tab, workspace-relative
-paths and `@folder/file.md` mentions use File `resource-view:v1` hashes, and
-`#heading` jumps to the matching ATX heading. The markdown source delimiters are
-dropped; only the label is shown.
+paths, local `file://` links (`file:///` and `file://localhost/`), and
+`@folder/file.md` mentions use File `resource-view:v1` hashes (validated against
+the active workspace on open), and `#heading` jumps to the matching ATX heading.
+The markdown source delimiters are dropped; only the label is shown.
 
 ### Structured web command parsing and `--`
 
@@ -163,7 +164,7 @@ Web command dispatch runs through `executeBuiltinCommand` and `executeBuiltinJso
 - **Structured web parsing**: `parseStructuredInput` (`src/system/parser-cli.ts`) produces a validated `ParsedCliInvocation` directly from `{ subcommand, arguments, options }` without lossy whitespace splitting (for example preserving multiline text or embedded `--flags`). Unknown argument/option keys are rejected, and variadic strings become single-element arrays to match `ParsedCliInvocationSchema`.
 - **Text `--` separator**: `parseCliInput` (`src/system/parser-cli.ts`) treats bare `--` as end-of-options so all following tokens are parsed positionally even when starting with `-`.
 - **Payload typing boundary**: `PluginInvocationContext.jsonPayload` remains `unknown` because non-form callers (such as `src/commands/skills/handler.ts`) also inspect custom `jsonPayload` shapes.
-- **Remaining adapter migration**: Official plugins including `nr`, `systemone`, `relays`, `job`, `browser`, `monitor`, `translate`, and `teams-todo` use `parseStructuredInput` for web `jsonPayload` invocations; `todo`, `file`, `fips`, `memory`, and `scripts/plugin-template/adapter.ts.template` still invoke `parseCliInput` directly and rely on `executeBuiltinCommand`'s fallback invocation string.
+- **Remaining adapter migration**: Official plugins including `nr`, `systemone`, `relays`, `job`, `browser`, `monitor`, `translate`, `teams-todo`, and `todo` use `parseStructuredInput` for web `jsonPayload` invocations; `file`, `fips`, `memory`, and `scripts/plugin-template/adapter.ts.template` still invoke `parseCliInput` directly and rely on `executeBuiltinCommand`'s fallback invocation string.
 
 ### Web shell and mobile header strip
 

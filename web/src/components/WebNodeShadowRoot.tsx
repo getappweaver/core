@@ -30,6 +30,7 @@ import {
   TreeWidgetBulkExpandContext,
   type TreeBulkExpandState,
   WebFileSuggestionInputContext,
+  type WebFileSuggestionInputHandler,
   type WebRevealFormInput,
   WebRootUpdateEpochContext,
 } from './web-node/contexts';
@@ -81,7 +82,7 @@ type WebNodeShadowRootProps = {
   onError?: (message: string) => void;
   promptRequestId?: string;
   onRunAction?: (action: WebAction, params?: RunWebActionParams) => void;
-  onFileSuggestionInput?: (input: HTMLTextAreaElement | null) => void;
+  onFileSuggestionInput?: WebFileSuggestionInputHandler;
 };
 
 const BASE_STYLE_TEXT = `${baseWebUiCss}\n${webOverflowPanelCss}\n${diffPatchCss}\n${hljsGithubDarkCss}`;

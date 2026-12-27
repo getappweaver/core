@@ -247,6 +247,24 @@ export function resolveMarkdownLink({
     return { href: trimmed, external: false };
   }
 
+  if (/^file:/i.test(trimmed)) {
+    const fileUrl = parseLocalFileUrl(trimmed);
+
+    if (fileUrl === null) {
+      return null;
+    }
+
+    return {
+      href: workspaceFileResourceHref({
+        providerId: fileResourceProviderId,
+        path: fileUrl.path,
+        line: fileUrl.line,
+        heading: fileUrl.heading,
+      }),
+      external: false,
+    };
+  }
+
   if (isUnsafeDestination(trimmed)) {
     return null;
   }
@@ -480,6 +498,93 @@ function decodeHashSlug(raw: string): string {
 
 function isUnsafeDestination(destination: string): boolean {
   return /^(javascript|data|vbscript|file):/i.test(destination.trim());
+}
+
+type ParsedLocalFileUrl = {
+  path: string;
+  line: number | null;
+  heading: string | null;
+};
+
+function isRootOnlyFilePath(path: string): boolean {
+  return path.length === 0 || /^\/+$/.test(path) || /^[A-Za-z]:\/+$/.test(path);
+}
+
+function parseLocalFileUrl(destination: string): ParsedLocalFileUrl | null {
+  if (!/^file:\/\/(?:\/|localhost\/)/i.test(destination)) {
+    return null;
+  }
+
+  let url: URL;
+
+  try {
+    url = new URL(destination);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol.toLowerCase() !== 'file:') {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
+
+  if (host !== '' && host !== 'localhost') {
+    return null;
+  }
+
+  if (
+    url.username.length > 0 ||
+    url.password.length > 0 ||
+    url.port.length > 0 ||
+    url.search.length > 0
+  ) {
+    return null;
+  }
+
+  let decodedPathname: string;
+
+  try {
+    decodedPathname = decodeURIComponent(url.pathname);
+  } catch {
+    return null;
+  }
+
+  if (decodedPathname.includes('\0')) {
+    return null;
+  }
+
+  const normalizedPath = /^\/[A-Za-z]:\//.test(decodedPathname)
+    ? decodedPathname.slice(1)
+    : decodedPathname;
+
+  if (isRootOnlyFilePath(normalizedPath)) {
+    return null;
+  }
+
+  const rawFragment =
+    url.hash.length > 1 ? decodeHashSlug(url.hash.slice(1)) : null;
+
+  const fragmentLineAnchor =
+    rawFragment !== null ? parseMarkdownLineAnchor(rawFragment) : null;
+
+  const pathSplit = splitTrailingLineSuffix(normalizedPath);
+  const path = pathSplit.path;
+
+  if (isRootOnlyFilePath(path)) {
+    return null;
+  }
+
+  const line = fragmentLineAnchor?.line ?? pathSplit.line;
+
+  const heading =
+    fragmentLineAnchor === null &&
+    rawFragment !== null &&
+    rawFragment.length > 0
+      ? rawFragment
+      : null;
+
+  return { path, line, heading };
 }
 
 function isLinkBoundary(char: string | undefined): boolean {
