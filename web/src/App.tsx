@@ -4707,8 +4707,41 @@ function AppInner(): JSX.Element {
         {(inbox) => (
           <NotificationInbox
             inbox={inbox()}
+            currentSessionId={timelineId()}
+            currentUserPubkey={(() => {
+              const state = auth.authState();
+
+              return state.status === 'connected' ? state.pubkey : null;
+            })()}
+            dockAvailable={dockVisible()}
+            isWebUiBusy={isWebUiBusyFor}
+            getWebEntityPending={getWebEntityPendingFor}
             onClose={() => setNotificationsOpen(false)}
-            onOpenAddress={openResourceAddress}
+            onLoadAddress={({ address, title, onResult, onError }) => {
+              void runWebAction(
+                {
+                  type: 'capability',
+                  operation: 'capability:v1:resource-view.open',
+                  consumerAlias: 'core:search',
+                  providerId: address.providerId,
+                  input: {
+                    resourceType: address.resourceType,
+                    resourceId: address.resourceId,
+                  },
+                  selection: 'auto',
+                  surface: address.surface ?? 'modal',
+                  modalTitle: title,
+                },
+                {
+                  onCapabilityResult: (root) => {
+                    onResult(root);
+
+                    return true;
+                  },
+                  onCapabilityError: onError,
+                },
+              );
+            }}
             onRunAction={runWebAction}
             onDismiss={(id) =>
               sendSocketMessage({

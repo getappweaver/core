@@ -80,6 +80,20 @@ export function openSessionQuestion(input: QuestionInput): {
           surface: 'modal',
         },
       },
+      actions: [
+        {
+          label: 'Open Session',
+          action: {
+            type: 'command',
+            command: 'session',
+            subcommand: 'resume',
+            arguments: { session_id: input.sessionId },
+            options: {},
+            surface: 'timeline',
+            recordInTimeline: false,
+          },
+        },
+      ],
     },
   });
 
