@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.34.0] - 2026-12-30
+
+- feat: support batched multi-key fragment refreshes (1144e924)
+
 ## [v15.33.1] - 2026-12-27
 
-- docs: add Skills Manager screenshot (cd7e5ab3)
+- docs: add Skills Manager screenshot (67121dee)
 
 ## [v15.33.0] - 2026-12-27
 

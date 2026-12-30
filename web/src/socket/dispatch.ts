@@ -1,7 +1,7 @@
 import type { WebNodeRoot } from '@src/web/ui-schema';
 
 import { logChatDebug } from '../chat/debug';
-import { refreshWebFragment } from '../components/web-node/fragment-refresh';
+import { queueWebFragmentRefresh } from '../components/web-node/fragment-refresh';
 import type { CommandOutput } from '../types';
 
 import { showProcessRestartNotice } from './process-restart';
@@ -129,7 +129,7 @@ export function handleServerMessage(params: {
 
       return;
     case 'fragment_invalidated':
-      refreshWebFragment(message.key);
+      queueWebFragmentRefresh(message.key);
 
       return;
     case 'agent_permissions':

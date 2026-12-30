@@ -14,7 +14,10 @@ import type {
 } from '@src/web/ui-schema';
 
 import type { ChromeModalState } from '../chrome/types';
-import { refreshWebFragment } from '../components/web-node/fragment-refresh';
+import {
+  refreshWebFragment,
+  refreshWebFragments,
+} from '../components/web-node/fragment-refresh';
 import { getEditableTextSnapshot } from '../editableTextRegistry';
 import { afterNextPaint, createBrowserTrace } from '../monitoring';
 import type { NostrInteractionRecordResult } from '../nostr/interactionState';
@@ -2860,19 +2863,22 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
       onDone: ({ nextSessionId }) => {
         untrackRootRequest(requestId);
 
-        if (commandAction.refreshFragmentKey) {
+        const extraRefreshKeys = commandAction.refreshFragmentKeys ?? [];
+
+        if (commandAction.refreshFragmentKey || extraRefreshKeys.length > 0) {
           console.debug('[fragment-update] command completed', {
             requestId,
             command: commandAction.command,
             subcommand: commandAction.subcommand,
             primary: commandAction.refreshFragmentKey,
+            extra: extraRefreshKeys,
             fallback: commandAction.fallbackRefreshFragmentKey,
             sameTimeline: sessionId === adapters.timelineId(),
           });
         }
 
         if (
-          commandAction.refreshFragmentKey &&
+          (commandAction.refreshFragmentKey || extraRefreshKeys.length > 0) &&
           sessionId === adapters.timelineId()
         ) {
           const revealId = revealAfterRefresh;
@@ -2912,24 +2918,41 @@ export function useCommands(adapters: CommandsAdapters): CommandsHook {
             variantRevealId,
           };
 
-          const primaryAccepted = refreshWebFragment(
-            commandAction.refreshFragmentKey,
-            refreshOptions,
-          );
+          if (extraRefreshKeys.length > 0) {
+            const { primaryAccepted, fallbackAccepted, extraAccepted } =
+              refreshWebFragments({
+                primaryKey: commandAction.refreshFragmentKey ?? null,
+                fallbackKey: commandAction.fallbackRefreshFragmentKey ?? null,
+                extraKeys: extraRefreshKeys,
+                primaryOptions: refreshOptions,
+              });
 
-          const fallbackAccepted =
-            !primaryAccepted && commandAction.fallbackRefreshFragmentKey
-              ? refreshWebFragment(
-                  commandAction.fallbackRefreshFragmentKey,
-                  refreshOptions,
-                )
-              : null;
+            console.debug('[fragment-update] refresh dispatched', {
+              requestId,
+              primaryAccepted,
+              fallbackAccepted,
+              extraAccepted,
+            });
+          } else if (commandAction.refreshFragmentKey) {
+            const primaryAccepted = refreshWebFragment(
+              commandAction.refreshFragmentKey,
+              refreshOptions,
+            );
 
-          console.debug('[fragment-update] refresh dispatched', {
-            requestId,
-            primaryAccepted,
-            fallbackAccepted,
-          });
+            const fallbackAccepted =
+              !primaryAccepted && commandAction.fallbackRefreshFragmentKey
+                ? refreshWebFragment(
+                    commandAction.fallbackRefreshFragmentKey,
+                    refreshOptions,
+                  )
+                : null;
+
+            console.debug('[fragment-update] refresh dispatched', {
+              requestId,
+              primaryAccepted,
+              fallbackAccepted,
+            });
+          }
         }
 
         params?.onCommandSettled?.(null);

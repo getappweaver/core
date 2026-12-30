@@ -21,6 +21,7 @@ import { WebButton } from '../WebButton';
 
 import { WebRevealContext } from './contexts';
 import {
+  type FragmentRefreshBatch,
   watchLocalWebFragmentRefresh,
   watchWebFragmentRefresh,
 } from './fragment-refresh';
@@ -148,7 +149,7 @@ function FragmentPage(props: {
   let refreshCallbacks: Array<() => void> = [];
   let applyCallbacks: Array<() => void> = [];
 
-  async function load(refresh = false) {
+  async function load(refresh = false, commitBatch?: FragmentRefreshBatch) {
     if (request) {
       refreshQueued ||= refresh;
 
@@ -164,6 +165,18 @@ function FragmentPage(props: {
     if (!refresh && nodes() !== undefined) {
       return;
     }
+
+    const finishSlot = commitBatch?.register();
+    let slotSettled = false;
+
+    const settleSlot = (apply: (() => void) | null) => {
+      if (slotSettled) {
+        return;
+      }
+
+      slotSettled = true;
+      finishSlot?.(apply);
+    };
 
     const id = sourceId();
     const callbacks = refreshCallbacks;
@@ -193,6 +206,8 @@ function FragmentPage(props: {
           tail.props?.fragmentContinuation
         ) {
           if (controller.signal.aborted || id !== sourceId()) {
+            settleSlot(null);
+
             return;
           }
 
@@ -223,7 +238,11 @@ function FragmentPage(props: {
       });
 
       if (!controller.signal.aborted && id === sourceId()) {
-        batch(() => {
+        const commit = () => {
+          if (controller.signal.aborted || id !== sourceId()) {
+            return;
+          }
+
           if (pages) {
             pages.save(props.id, nextNodes);
           } else {
@@ -232,22 +251,32 @@ function FragmentPage(props: {
 
           appliedSourceId = id;
           onApply.forEach((callback) => callback());
-        });
 
-        console.debug('[fragment-update] rows applied', {
-          ...trace,
-          rowIds: fragmentRowIds(nodes() ?? []),
-        });
-
-        if (callbacks.length > 0) {
-          queueMicrotask(() => {
-            if (!controller.signal.aborted) {
-              callbacks.forEach((callback) => callback());
-            }
+          console.debug('[fragment-update] rows applied', {
+            ...trace,
+            rowIds: fragmentRowIds(nodes() ?? []),
           });
+
+          if (callbacks.length > 0) {
+            queueMicrotask(() => {
+              if (!controller.signal.aborted) {
+                callbacks.forEach((callback) => callback());
+              }
+            });
+          }
+        };
+
+        if (finishSlot) {
+          settleSlot(commit);
+        } else {
+          batch(commit);
         }
+      } else {
+        settleSlot(null);
       }
     } catch (failure) {
+      settleSlot(null);
+
       console.debug('[fragment-update] fetch failed', {
         ...trace,
         aborted: controller.signal.aborted,
@@ -262,6 +291,8 @@ function FragmentPage(props: {
         );
       }
     } finally {
+      settleSlot(null);
+
       if (controller.signal.aborted || id !== sourceId()) {
         console.debug('[fragment-update] fetch superseded', {
           ...trace,
@@ -381,7 +412,7 @@ function FragmentPage(props: {
           if (alternate && sourceId() !== props.id) {
             cancelVariant();
           } else {
-            void load(true);
+            void load(true, options?.commitBatch);
           }
 
           return true;
