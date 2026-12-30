@@ -50,19 +50,25 @@ export function createPluginAgentService({
 
   return {
     async completeText(props: PluginTextCompletionProps) {
+      props.abortSignal?.throwIfAborted();
       const workspaceTarget = props.workspaceTarget ?? getWorkspaceTarget(db);
       const cwd = workspaceTarget === 'appweaver' ? dmBotRoot : parentOfBotRoot;
 
       return opencodeRuntimeController.withPreparedRun({
         workspace: workspaceTarget,
-        prepare: () =>
-          modelSources.prepareRun(workspaceTarget, 'opencode', {
+        prepare: () => {
+          props.abortSignal?.throwIfAborted();
+
+          return modelSources.prepareRun(workspaceTarget, 'opencode', {
             providerId: props.modelSourceId
               ? modelSources.resolveSourceId(props.modelSourceId)
               : null,
             modelId: props.modelId,
-          }),
+          });
+        },
         run: async (run) => {
+          props.abortSignal?.throwIfAborted();
+
           const backend = createBackend({
             backendName: 'opencode',
             dmBotRoot: cwd,
@@ -75,6 +81,8 @@ export function createPluginAgentService({
             onChunk: () => undefined,
             abortSignal: props.abortSignal ?? new AbortController().signal,
           });
+
+          props.abortSignal?.throwIfAborted();
 
           await modelSources.recordSuccessfulUse(
             workspaceTarget,

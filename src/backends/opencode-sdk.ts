@@ -2879,6 +2879,14 @@ export function createOpencodeSDKBackend({
           ReturnType<typeof client.session.promptAsync>
         >;
 
+        if (streamAbortSignal.aborted) {
+          return {
+            type: 'error',
+            output: 'Request aborted',
+            sessionId,
+          } satisfies AgentErrorResult;
+        }
+
         try {
           promptStartedAt = Date.now();
           promptAsyncResult = await client.session.promptAsync(promptParams);

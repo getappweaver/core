@@ -3,6 +3,7 @@ import { join } from 'path';
 
 import { buildActiveRuntimeContext } from '@src/backends/agent-runtime-context';
 import { getMessageOutput } from '@src/backends/types';
+import { createModelSourceCoordinator } from '@src/core/model-source';
 import { createPluginAgentService } from '@src/core/plugin-agent';
 import {
   deleteToolInvocationRule,
@@ -28,6 +29,8 @@ import {
   upsertCustomSkill,
   type ManagedSkill,
 } from '@src/skills/manager';
+import { publishFragmentInvalidation } from '@src/web/fragment-invalidations';
+import { registerWebFragment } from '@src/web/fragments';
 import type {
   WebAction,
   WebHandlerResult,
@@ -102,6 +105,14 @@ type SkillDraftSession = {
   dirty: boolean;
   revision: number;
   statusMessage: string | null;
+  aiKey: string;
+  aiRun: { id: string; controller: AbortController } | null;
+  aiStatus: string | null;
+  suggestion: { id: string; markdown: string } | null;
+  modelSources: SkillSessionChoices | null;
+  models: SkillSessionChoices | null;
+  modelSourceId: string;
+  catalogRequest: symbol | null;
 };
 
 type RenderSkillLearnCardProps = {
@@ -111,6 +122,8 @@ type RenderSkillLearnCardProps = {
 };
 
 const skillDraftSessions = new Map<string, SkillDraftSession>();
+const WORKSPACE_MODEL_DEFAULT = ':default';
+const SKILL_DRAFT_TIMEOUT_MS = 90_000;
 
 function defaultSkillMarkdownTemplate(skillName: string): string {
   const title = skillName
@@ -137,8 +150,14 @@ function getOrCreateSkillDraftSession(props: {
   skillName: string;
   existingMarkdown: string | null;
   sessionSelector: string | null;
+  timelineId: string | null;
 }): SkillDraftSession {
-  const key = `${props.workspace}:${props.skillName}`;
+  const key = JSON.stringify([
+    props.workspace,
+    props.timelineId,
+    props.skillName,
+  ]);
+
   const existingDraft = skillDraftSessions.get(key);
 
   if (existingDraft) {
@@ -162,6 +181,14 @@ function getOrCreateSkillDraftSession(props: {
     dirty: false,
     revision: 1,
     statusMessage: null,
+    aiKey: `core:skill-studio:${crypto.randomUUID()}`,
+    aiRun: null,
+    aiStatus: null,
+    suggestion: null,
+    modelSources: null,
+    models: null,
+    modelSourceId: WORKSPACE_MODEL_DEFAULT,
+    catalogRequest: null,
   };
 
   skillDraftSessions.set(key, created);
@@ -207,24 +234,14 @@ function openLearnSkillTimelineAction(skillName: string | null): WebAction {
     options: { mode: 'open' },
     recordInTimeline: false,
     surface: 'timeline',
-    pendingUi: {
-      presentation: skillName ? 'entity' : 'widget',
-      label: 'Opening skill studio in timeline...',
-    },
+    pendingUi: { presentation: 'none' },
   };
 }
 
 function learnCardSubmitAction(
   skillName: string,
-  mode: 'chat' | 'save' | 'discard',
-): WebAction {
-  const pendingLabel =
-    mode === 'chat'
-      ? 'Asking AI to update draft...'
-      : mode === 'save'
-        ? 'Saving skill...'
-        : 'Discarding changes...';
-
+  mode: 'chat' | 'save' | 'discard' | 'catalog' | 'cancel' | 'apply',
+): Extract<WebAction, { type: 'command' }> {
   return {
     type: 'command',
     command: 'skills',
@@ -232,10 +249,7 @@ function learnCardSubmitAction(
     arguments: { name: skillName },
     options: { mode },
     recordInTimeline: false,
-    pendingUi: {
-      presentation: 'widget',
-      label: pendingLabel,
-    },
+    pendingUi: { presentation: 'none' },
   };
 }
 
@@ -453,9 +467,7 @@ function toolInvocationRow(rule: ToolInvocationRule): WebNode {
   };
 }
 
-function renderLearnCustomSkillTreeItem(
-  sessionChoices: SkillSessionChoices,
-): WebNode {
+function renderLearnCustomSkillTreeItem(): WebNode {
   return {
     type: 'element',
     tag: 'treeItem',
@@ -483,12 +495,11 @@ function renderLearnCustomSkillTreeItem(
         tag: 'form',
         props: {
           className: 'web-form web-form--stacked skills-manager-inline-form',
-          formOptionFieldNames: ['session'],
           action: openLearnSkillTimelineAction(null),
         },
         children: [
           textBlock(
-            'Opens in the timeline with a conversation on top and an editable SKILL.md draft below.',
+            'Open the editor to write SKILL.md yourself or optionally draft it with AI.',
             'muted',
           ),
           {
@@ -498,28 +509,6 @@ function renderLearnCustomSkillTreeItem(
               formFieldName: 'name',
               inputPlaceholder: 'Skill name (e.g. relay-debug)',
               ariaLabel: 'Custom skill name',
-            },
-          },
-          {
-            type: 'element',
-            tag: 'select',
-            props: {
-              formFieldName: 'session',
-              choices: sessionChoices.choices,
-              choiceLabels: sessionChoices.choiceLabels,
-              value: 'current',
-              ariaLabel: 'Reference session context',
-            },
-          },
-          {
-            type: 'element',
-            tag: 'textArea',
-            props: {
-              formFieldName: 'instructions',
-              maxRows: 4,
-              inputPlaceholder:
-                'Optional initial instructions for AI (or leave empty to open editor directly)...',
-              ariaLabel: 'Initial skill instructions',
             },
           },
           row([
@@ -538,6 +527,224 @@ function renderLearnCustomSkillTreeItem(
       },
     ],
   };
+}
+
+type SkillStudioSubmitProps = {
+  draft: SkillDraftSession;
+  mode: 'chat' | 'save' | 'discard' | 'catalog';
+  label: string;
+  tone: 'warning' | 'muted';
+};
+
+function skillStudioSubmit({
+  draft,
+  mode,
+  label,
+  tone,
+}: SkillStudioSubmitProps): WebNode {
+  return {
+    type: 'element',
+    tag: 'button',
+    props: {
+      label,
+      tone,
+      className: 'web-button',
+      htmlType: 'submit',
+      submitAction: learnCardSubmitAction(draft.skillName, mode),
+    },
+  };
+}
+
+function renderSkillAiStatus(draft: SkillDraftSession): WebNode[] {
+  return [
+    ...(draft.aiStatus ? [textBlock(draft.aiStatus, 'muted')] : []),
+    ...(draft.aiRun
+      ? [
+          row([
+            {
+              type: 'element' as const,
+              tag: 'button' as const,
+              props: {
+                label: 'Cancel',
+                action: {
+                  ...learnCardSubmitAction(draft.skillName, 'cancel'),
+                  options: { mode: 'cancel', id: draft.aiRun.id },
+                },
+              },
+            },
+          ]),
+        ]
+      : []),
+    ...(draft.messages.length > 0
+      ? [
+          {
+            type: 'element' as const,
+            tag: 'box' as const,
+            props: { className: 'skill-studio-chat-log' },
+            children: draft.messages
+              .slice(-8)
+              .map((turn) =>
+                textBlock(
+                  `${turn.role === 'user' ? 'You' : 'AI'}: ${turn.content.slice(0, 2000)}`,
+                ),
+              ),
+          },
+        ]
+      : []),
+    ...(draft.suggestion
+      ? [
+          {
+            type: 'element' as const,
+            tag: 'box' as const,
+            props: {
+              className: 'skill-studio-chat-log skill-studio-suggestion',
+            },
+            children: [textBlock(draft.suggestion.markdown)],
+          },
+          row([
+            {
+              type: 'element',
+              tag: 'button',
+              props: {
+                label: 'Replace editor with AI suggestion',
+                action: {
+                  ...learnCardSubmitAction(draft.skillName, 'apply'),
+                  options: { mode: 'apply', id: draft.suggestion.id },
+                },
+              },
+            },
+          ]),
+        ]
+      : []),
+  ];
+}
+
+function renderSkillModelControls(draft: SkillDraftSession): WebNode {
+  if (!draft.modelSources) {
+    return row([
+      textBlock('Using the workspace model', 'muted'),
+      skillStudioSubmit({
+        draft,
+        mode: 'catalog',
+        label: 'Choose model',
+        tone: 'muted',
+      }),
+    ]);
+  }
+
+  return row([
+    {
+      type: 'element',
+      tag: 'select',
+      props: {
+        formFieldName: 'modelSource',
+        formOptionFieldNames: ['modelSource'],
+        ...draft.modelSources,
+        value: draft.modelSourceId,
+        ariaLabel: 'AI model source',
+        action: learnCardSubmitAction(draft.skillName, 'catalog'),
+      },
+    },
+    {
+      type: 'element',
+      tag: 'select',
+      renderKey: `skill-studio-model:${draft.modelSourceId}`,
+      props: {
+        formFieldName: 'model',
+        ...(draft.models ?? { choices: [WORKSPACE_MODEL_DEFAULT] }),
+        ariaLabel: 'AI model',
+      },
+    },
+    skillStudioSubmit({
+      draft,
+      mode: 'catalog',
+      label: 'Reload models',
+      tone: 'muted',
+    }),
+  ]);
+}
+
+function stopSkillAiRun(draft: SkillDraftSession, status: string | null): void {
+  const run = draft.aiRun;
+  draft.aiRun = null;
+  draft.aiStatus = status;
+  run?.controller.abort();
+  publishFragmentInvalidation(draft.aiKey);
+}
+
+type StartSkillAiDraftProps = {
+  draft: SkillDraftSession;
+  instructions: string;
+  markdown: string;
+  complete: (signal: AbortSignal) => Promise<string>;
+};
+
+function startSkillAiDraft({
+  draft,
+  instructions,
+  markdown,
+  complete,
+}: StartSkillAiDraftProps): void {
+  const run = { id: crypto.randomUUID(), controller: new AbortController() };
+  draft.aiRun = run;
+  draft.aiStatus = 'Drafting with AI… You can keep editing or save.';
+  draft.suggestion = null;
+  publishFragmentInvalidation(draft.aiKey);
+
+  const timer = setTimeout(() => {
+    if (draft.aiRun === run) {
+      stopSkillAiRun(
+        draft,
+        'AI drafting timed out. Use Draft with AI to retry, or choose another model.',
+      );
+    }
+  }, SKILL_DRAFT_TIMEOUT_MS);
+
+  run.controller.signal.addEventListener('abort', () => clearTimeout(timer), {
+    once: true,
+  });
+
+  void complete(run.controller.signal)
+    .then((output) => {
+      if (draft.aiRun !== run) {
+        return;
+      }
+
+      const parsed = parseSkillAiResponse(output, markdown);
+
+      draft.messages.push(
+        { role: 'user', content: instructions },
+        { role: 'assistant', content: parsed.reply },
+      );
+
+      if (parsed.markdown !== markdown) {
+        draft.suggestion = { id: run.id, markdown: parsed.markdown };
+
+        draft.aiStatus =
+          'AI suggestion ready. Review it before replacing the editor contents.';
+      } else {
+        draft.aiStatus = 'AI returned no changes to SKILL.md.';
+      }
+    })
+    .catch((error: unknown) => {
+      if (draft.aiRun === run) {
+        draft.aiStatus = `Could not draft with AI: ${error instanceof Error ? error.message : String(error)}. Use Draft with AI to retry.`;
+      }
+    })
+    .finally(() => {
+      clearTimeout(timer);
+
+      if (draft.aiRun === run) {
+        draft.aiRun = null;
+        publishFragmentInvalidation(draft.aiKey);
+      }
+    });
+}
+
+function skillModelOverride(value: unknown): string | null {
+  return typeof value === 'string' && value && value !== WORKSPACE_MODEL_DEFAULT
+    ? value
+    : null;
 }
 
 function renderSkillLearnCard({
@@ -581,27 +788,14 @@ function renderSkillLearnCard({
             border-left: 2px solid color-mix(in srgb, var(--color-warning) 65%, transparent);
           }
 
-          .web-stack.skill-studio-turn {
-            padding: 0.45rem 0;
-            border-bottom: 1px solid color-mix(in srgb, var(--color-border, currentColor) 40%, transparent);
-          }
-
-          .web-stack.skill-studio-turn:last-child {
-            padding-bottom: 0;
-            border-bottom: 0;
-          }
-
-          .web-text.skill-studio-turn-role {
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--color-warning);
-          }
-
           .web-textArea.skill-studio-markdown-editor textarea {
             min-height: 18rem;
             font-family: var(--font-mono, monospace);
             font-size: 0.84rem;
+          }
+          .web-box.skill-studio-suggestion .web-text {
+            white-space: pre-wrap;
+            font-family: var(--font-mono, monospace);
           }
         `.trim(),
       },
@@ -656,108 +850,16 @@ function renderSkillLearnCard({
         {
           type: 'element',
           tag: 'form',
-          renderKey: `skill-studio-form:${draft.skillName}:${draft.revision}`,
+          renderKey: `skill-studio-form:${draft.skillName}`,
           props: {
             className: 'web-form web-form--stacked',
-            formOptionFieldNames: ['session'],
-            action: learnCardSubmitAction(draft.skillName, 'chat'),
+            formOptionFieldNames: ['session', 'modelSource', 'model'],
+            action: learnCardSubmitAction(draft.skillName, 'save'),
           },
           children: [
             stack(
               [
-                sectionTitle(
-                  'AI Conversation',
-                  `${draft.messages.length} message${draft.messages.length === 1 ? '' : 's'}`,
-                ),
-                {
-                  type: 'element',
-                  tag: 'box',
-                  props: { className: 'skill-studio-chat-log' },
-                  children:
-                    draft.messages.length > 0
-                      ? [
-                          stack(
-                            draft.messages.map((turn, idx) => ({
-                              type: 'element' as const,
-                              tag: 'stack' as const,
-                              renderKey: `turn:${idx}`,
-                              props: {
-                                gap: 'xs' as const,
-                                className: 'skill-studio-turn',
-                              },
-                              children: [
-                                {
-                                  type: 'element' as const,
-                                  tag: 'text' as const,
-                                  props: {
-                                    weight: 'bold' as const,
-                                    className: 'skill-studio-turn-role',
-                                  },
-                                  children: [
-                                    textNode(
-                                      turn.role === 'user' ? 'You' : 'AI',
-                                    ),
-                                  ],
-                                },
-                                textBlock(turn.content),
-                              ],
-                            })),
-                            'xs',
-                          ),
-                        ]
-                      : [
-                          textBlock(
-                            'No messages yet. Ask AI below to generate or revise the skill draft, or edit the markdown directly.',
-                            'muted',
-                          ),
-                        ],
-                },
-                {
-                  type: 'element',
-                  tag: 'select',
-                  props: {
-                    formFieldName: 'session',
-                    choices: sessionChoices.choices,
-                    choiceLabels: sessionChoices.choiceLabels,
-                    value: draft.sessionSelector,
-                    ariaLabel: 'Reference session context',
-                  },
-                },
-                {
-                  type: 'element',
-                  tag: 'textArea',
-                  renderKey: `skill-studio-instructions:${draft.skillName}:${draft.revision}`,
-                  props: {
-                    formFieldName: 'instructions',
-                    value: '',
-                    maxRows: 5,
-                    inputPlaceholder:
-                      'Chat with AI to create or revise the draft (e.g. "Extract the workflow from this session" or "Make section 2 more concise")...',
-                    ariaLabel: 'Message to AI skill author',
-                  },
-                },
-                row([
-                  {
-                    type: 'element',
-                    tag: 'button',
-                    props: {
-                      label: 'Send to AI',
-                      tone: 'warning',
-                      className: 'web-button',
-                      htmlType: 'submit',
-                      submitAction: learnCardSubmitAction(
-                        draft.skillName,
-                        'chat',
-                      ),
-                    },
-                  },
-                ]),
-                {
-                  type: 'element',
-                  tag: 'divider',
-                  props: {},
-                },
-                sectionTitle('Final Markdown Draft (SKILL.md)', 'Editable'),
+                sectionTitle('SKILL.md', 'Editable'),
                 {
                   type: 'element',
                   tag: 'textArea',
@@ -772,35 +874,67 @@ function renderSkillLearnCard({
                   },
                 },
                 row([
-                  {
-                    type: 'element',
-                    tag: 'button',
-                    props: {
-                      label: 'Save',
-                      tone: 'warning',
-                      className: 'web-button',
-                      htmlType: 'submit',
-                      submitAction: learnCardSubmitAction(
-                        draft.skillName,
-                        'save',
-                      ),
-                    },
-                  },
-                  {
-                    type: 'element',
-                    tag: 'button',
-                    props: {
-                      label: 'Discard',
-                      tone: 'muted',
-                      className: 'web-button',
-                      htmlType: 'submit',
-                      submitAction: learnCardSubmitAction(
-                        draft.skillName,
-                        'discard',
-                      ),
-                    },
-                  },
+                  skillStudioSubmit({
+                    draft,
+                    mode: 'save',
+                    label: 'Save',
+                    tone: 'warning',
+                  }),
+                  skillStudioSubmit({
+                    draft,
+                    mode: 'discard',
+                    label: 'Discard',
+                    tone: 'muted',
+                  }),
                 ]),
+                { type: 'element', tag: 'divider' },
+                sectionTitle('Draft with AI', 'Optional'),
+                renderSkillModelControls(draft),
+                {
+                  type: 'element',
+                  tag: 'select',
+                  props: {
+                    formFieldName: 'session',
+                    choices: sessionChoices.choices,
+                    choiceLabels: sessionChoices.choiceLabels,
+                    value: draft.sessionSelector,
+                    ariaLabel: 'Reference session context',
+                  },
+                },
+                {
+                  type: 'element',
+                  tag: 'textArea',
+                  renderKey: `skill-studio-instructions:${draft.skillName}`,
+                  props: {
+                    formFieldName: 'instructions',
+                    value: '',
+                    maxRows: 5,
+                    inputPlaceholder:
+                      'Describe what AI should draft or revise…',
+                    ariaLabel: 'Message to AI skill author',
+                  },
+                },
+                row([
+                  skillStudioSubmit({
+                    draft,
+                    mode: 'chat',
+                    label: 'Draft with AI',
+                    tone: 'warning',
+                  }),
+                ]),
+                {
+                  type: 'element',
+                  tag: 'fragment',
+                  renderKey: draft.aiKey,
+                  props: {
+                    fragmentId: registerWebFragment(() => ({
+                      nodes: renderSkillAiStatus(draft),
+                    })),
+                    fragmentAutoLoad: true,
+                    fragmentAutoLoadOnly: true,
+                    fragmentRefreshKey: draft.aiKey,
+                  },
+                },
               ],
               'sm',
             ),
@@ -992,10 +1126,7 @@ function skillsGroupTreeItem(
   };
 }
 
-function renderSkillsManager(
-  skills: ManagedSkill[],
-  sessionChoices: SkillSessionChoices,
-): WebNodeRoot {
+function renderSkillsManager(skills: ManagedSkill[]): WebNodeRoot {
   const enabledSkills = skills.filter((skill) => skill.enabled);
   const disabledSkills = skills.filter((skill) => !skill.enabled);
 
@@ -1078,7 +1209,7 @@ function renderSkillsManager(
         gap: 'xs',
       },
       children: [
-        renderLearnCustomSkillTreeItem(sessionChoices),
+        renderLearnCustomSkillTreeItem(),
         skillsGroupTreeItem('Enabled', enabledSkills),
         skillsGroupTreeItem('Disabled', disabledSkills),
       ],
@@ -1122,7 +1253,6 @@ function readAgentsMarkdown(
 type RenderConfigurationManagerProps = {
   seenDb: CoreDb;
   skills: ManagedSkill[];
-  sessionChoices: SkillSessionChoices;
   runtimeContext: string;
   workspace: 'parent' | 'appweaver';
   workspaceInstructions: string;
@@ -1134,7 +1264,6 @@ type RenderConfigurationManagerProps = {
 function renderConfigurationManager({
   seenDb,
   skills,
-  sessionChoices,
   runtimeContext,
   workspace,
   workspaceInstructions,
@@ -1142,7 +1271,7 @@ function renderConfigurationManager({
   agentsMarkdown,
   defaultActiveTab,
 }: RenderConfigurationManagerProps): WebHandlerResult {
-  const skillsManager = renderSkillsManager(skills, sessionChoices);
+  const skillsManager = renderSkillsManager(skills);
   const invocationRules = listToolInvocationRules(seenDb);
 
   const metaSubcommand =
@@ -1588,15 +1717,6 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
     return handleError(async () => {
       const workspace = getWorkspaceTarget(ctx.seenDb);
 
-      const currentSessionId =
-        ctx.sessionId ??
-        getState(
-          ctx.seenDb,
-          ctx.source === 'web'
-            ? webSessionStateKey(workspace)
-            : STATE_CURRENT_SESSION,
-        );
-
       const configuredInstructions = getWorkspaceInstructions(
         ctx.seenDb,
         workspace,
@@ -1608,11 +1728,6 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
           db: ctx.seenDb,
           dmBotRoot: ctx.dmBotRoot,
           workspaceRoot: ctx.cwd,
-        }),
-        sessionChoices: buildSkillSessionChoices({
-          db: ctx.seenDb,
-          workspace,
-          currentSessionId,
         }),
         runtimeContext: buildActiveRuntimeContext({
           backendName: 'opencode',
@@ -1735,6 +1850,7 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
         skillName,
         existingMarkdown: existing?.markdown ?? null,
         sessionSelector,
+        timelineId: ctx.source === 'web' ? currentSessionId : null,
       });
 
       const sessionChoices = buildSkillSessionChoices({
@@ -1742,6 +1858,110 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
         workspace,
         currentSessionId,
       });
+
+      const renderCard = () =>
+        renderSkillLearnCard({ draft, savedSkill: existing, sessionChoices });
+
+      if (ctx.source === 'web' && mode === 'open') {
+        return renderCard();
+      }
+
+      if (ctx.source === 'web' && mode === 'catalog') {
+        const source = createModelSourceCoordinator(ctx.seenDb);
+        const sourceId = skillModelOverride(payloadOptions?.modelSource);
+        const request = Symbol();
+        draft.catalogRequest = request;
+
+        try {
+          if (!draft.modelSources) {
+            const sources = await source.listSources(workspace, null);
+
+            if (draft.catalogRequest !== request) {
+              return renderCard();
+            }
+
+            draft.modelSources = {
+              choices: [
+                WORKSPACE_MODEL_DEFAULT,
+                ...sources.map((item) => item.providerId),
+              ],
+              choiceLabels: Object.fromEntries([
+                [WORKSPACE_MODEL_DEFAULT, 'Workspace model source'],
+                ...sources.map((item) => [item.providerId, item.title]),
+              ]),
+            };
+          }
+
+          const snapshot = await source.getSnapshot(
+            workspace,
+            'opencode',
+            sourceId ?? undefined,
+          );
+
+          if (draft.catalogRequest !== request) {
+            return renderCard();
+          }
+
+          const models = snapshot.models.filter(
+            (model) => model.availability.status === 'available',
+          );
+
+          draft.modelSourceId = sourceId ?? WORKSPACE_MODEL_DEFAULT;
+
+          draft.models = {
+            choices: [
+              WORKSPACE_MODEL_DEFAULT,
+              ...models.map((model) => model.id),
+            ],
+            choiceLabels: Object.fromEntries([
+              [
+                WORKSPACE_MODEL_DEFAULT,
+                `Default model (${snapshot.state.effectiveModelId})`,
+              ],
+              ...models.map((model) => [model.id, model.label]),
+            ]),
+          };
+
+          draft.statusMessage = null;
+        } catch (error) {
+          if (draft.catalogRequest === request) {
+            draft.modelSourceId = sourceId ?? WORKSPACE_MODEL_DEFAULT;
+            draft.models = null;
+            draft.statusMessage = `Could not load models: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        } finally {
+          if (draft.catalogRequest === request) {
+            draft.catalogRequest = null;
+          }
+        }
+
+        return renderCard();
+      }
+
+      if (ctx.source === 'web' && mode === 'cancel') {
+        if (draft.aiRun && draft.aiRun.id === payloadOptions?.id) {
+          stopSkillAiRun(draft, 'AI drafting canceled.');
+        }
+
+        return renderCard();
+      }
+
+      if (ctx.source === 'web' && mode === 'apply') {
+        if (draft.suggestion && draft.suggestion.id === payloadOptions?.id) {
+          draft.draftMarkdown = draft.suggestion.markdown;
+          draft.dirty = true;
+          draft.revision += 1;
+          draft.suggestion = null;
+          draft.aiStatus = null;
+
+          draft.statusMessage =
+            'AI suggestion applied. Review and click Save when ready.';
+
+          publishFragmentInvalidation(draft.aiKey);
+        }
+
+        return renderCard();
+      }
 
       if (mode === 'save') {
         const markdownToSave = (
@@ -1774,11 +1994,7 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
 
         draft.statusMessage = `Saved ${saved.name} (${savedManaged?.enabled ? 'enabled' : 'disabled'}).`;
 
-        return renderSkillLearnCard({
-          draft,
-          savedSkill: existing,
-          sessionChoices,
-        });
+        return renderCard();
       }
 
       if (mode === 'discard') {
@@ -1786,6 +2002,8 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
           existing?.markdown ?? defaultSkillMarkdownTemplate(skillName);
 
         draft.messages = [];
+        draft.suggestion = null;
+        stopSkillAiRun(draft, null);
         draft.dirty = false;
         draft.revision += 1;
 
@@ -1793,30 +2011,29 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
           ? `Discarded unsaved changes and restored ${skillName} from database.`
           : 'Discarded unsaved draft.';
 
-        return renderSkillLearnCard({
-          draft,
-          savedSkill: existing,
-          sessionChoices,
-        });
-      }
-
-      if (submittedMarkdown !== null && submittedMarkdown.trim()) {
-        draft.draftMarkdown = submittedMarkdown;
+        return renderCard();
       }
 
       if (!instructions) {
         if (ctx.source === 'web') {
-          draft.statusMessage = null;
+          if (mode === 'chat' && !draft.aiRun) {
+            draft.aiStatus =
+              'Enter a prompt to draft with AI, or edit and save SKILL.md above.';
 
-          return renderSkillLearnCard({
-            draft,
-            savedSkill: existing,
-            sessionChoices,
-          });
+            publishFragmentInvalidation(draft.aiKey);
+          }
+
+          return renderCard();
         }
 
         return `Usage: ${ctx.prefix}skills learn <name> [--session <id|current|none>] <instructions>`;
       }
+
+      if (ctx.source === 'web' && draft.aiRun) {
+        return renderCard();
+      }
+
+      const markdown = submittedMarkdown ?? draft.draftMarkdown;
 
       const reference = resolveSkillReferenceTranscript({
         db: ctx.seenDb,
@@ -1828,7 +2045,7 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
       const promptText = buildSkillLearnPrompt({
         skillName,
         instructions,
-        currentDraftMarkdown: draft.draftMarkdown,
+        currentDraftMarkdown: markdown,
         conversation: draft.messages,
         reference,
       });
@@ -1840,33 +2057,62 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
         attachUrl: ctx.attachUrl,
       });
 
-      const completion = await agent.completeText({
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You are an expert AI skill author for OpenCode. Help the user iteratively design and refine a concise, high-signal SKILL.md file with valid YAML frontmatter.',
-            reasoning: null,
-          },
-          {
-            role: 'user',
-            content: promptText,
-            reasoning: null,
-          },
-        ],
-        workspaceTarget: workspace,
-        modelSourceId: null,
-        modelId: null,
-        abortSignal: null,
-      });
+      const modelSourceId = skillModelOverride(payloadOptions?.modelSource);
+      const modelId = skillModelOverride(payloadOptions?.model);
 
-      const rawOutput = getMessageOutput(completion.outputs).trim();
+      if (
+        ctx.source === 'web' &&
+        modelId &&
+        (draft.modelSourceId !== (modelSourceId ?? WORKSPACE_MODEL_DEFAULT) ||
+          !draft.models?.choices.includes(modelId))
+      ) {
+        draft.aiStatus =
+          'Select a model from the current source before drafting.';
 
-      if (!rawOutput) {
-        throw new Error('Model returned empty response.');
+        publishFragmentInvalidation(draft.aiKey);
+
+        return renderCard();
       }
 
-      const parsed = parseSkillAiResponse(rawOutput, draft.draftMarkdown);
+      const complete = async (
+        abortSignal: AbortSignal | null,
+      ): Promise<string> => {
+        const completion = await agent.completeText({
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert AI skill author for OpenCode. Help the user iteratively design and refine a concise, high-signal SKILL.md file with valid YAML frontmatter.',
+              reasoning: null,
+            },
+            {
+              role: 'user',
+              content: promptText,
+              reasoning: null,
+            },
+          ],
+          workspaceTarget: workspace,
+          modelSourceId,
+          modelId,
+          abortSignal,
+        });
+
+        const rawOutput = getMessageOutput(completion.outputs).trim();
+
+        if (!rawOutput || rawOutput === '(no output)') {
+          throw new Error('Model returned an empty response');
+        }
+
+        return rawOutput;
+      };
+
+      if (ctx.source === 'web') {
+        startSkillAiDraft({ draft, instructions, markdown, complete });
+
+        return renderCard();
+      }
+
+      const parsed = parseSkillAiResponse(await complete(null), markdown);
 
       draft.messages.push(
         { role: 'user', content: instructions },
@@ -1876,17 +2122,6 @@ export const handleSkillsRoot: BuiltinHandler = async (ctx) => {
       draft.draftMarkdown = parsed.markdown;
       draft.dirty = true;
       draft.revision += 1;
-
-      draft.statusMessage =
-        'Draft updated by AI (not saved yet). Review or edit below, then click Save.';
-
-      if (ctx.source === 'web') {
-        return renderSkillLearnCard({
-          draft,
-          savedSkill: existing,
-          sessionChoices,
-        });
-      }
 
       const saved = upsertCustomSkill({
         db: ctx.seenDb,

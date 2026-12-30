@@ -4,9 +4,13 @@ All notable changes for each version are listed under the corresponding `v*.*.*`
 Tags and this file are updated by the post-commit hook when you commit with `--patch`, `--minor`, or `--major` (see CONTRIBUTING.md).
 You can also run `bun run release:changelog` to rewrite this file from tags.
 
+## [v15.35.1] - 2026-12-30
+
+- fix: open custom skill editor before AI drafting (d9ae429b)
+
 ## [v15.35.0] - 2026-12-30
 
-- feat: upgrade notification inbox to expandable tree with inline review (#599) (817121da)
+- feat: upgrade notification inbox to expandable tree with inline review (#599) (d00b7f6c)
 
 ## [v15.34.0] - 2026-12-30
 
